@@ -45,7 +45,16 @@ export default function AccountRecoveryPage() {
         <form className="space-y-4" onSubmit={requestReset}>
           <div className="space-y-2">
             <Label htmlFor="recovery-email" className={recoveryLabel}>Institutional email</Label>
-            <Input id="recovery-email" className={recoveryInput} type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} required />
+            <Input 
+              id="recovery-email" 
+              className={recoveryInput} 
+              type="email" 
+              autoComplete="username" 
+              placeholder="e.g. jbestrada1234lag@student.fatima.edu.ph"
+              value={email} onChange={(event) => 
+              setEmail(event.target.value)} 
+              required 
+            />
           </div>
           <Button className={recoveryAction} disabled={busy || available === false} type="submit">{busy ? "Requesting reset..." : "Send password reset link"}</Button>
         </form>

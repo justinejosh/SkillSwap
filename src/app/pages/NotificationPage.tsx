@@ -1,7 +1,7 @@
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
 import { useState, useEffect, useRef } from "react";
-import { Link, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import {
   Tabs,
@@ -14,12 +14,27 @@ import {
   AvatarFallback,
   AvatarImage,
 } from "@/app/components/ui/avatar";
-import { ArrowLeft, Loader2, Repeat, Check, X, Trash2 } from "lucide-react";
+import {
+  ArrowLeft,
+  Loader2,
+  Repeat,
+  Check,
+  X,
+  Trash2,
+  FileCheck,
+  ArrowUpRight,
+} from "lucide-react";
 import { API_BASE_URL } from "@/config";
+
+const primaryButtonClass =
+  "bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500";
+
+const secondaryButtonClass =
+  "border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200";
 
 export default function NotificationPage() {
   const navigate = useNavigate();
-  const [error,setError] = useState("");
+  const [error, setError] = useState("");
   const requestSequence = useRef(0);
   const [swaps, setSwaps] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,16 +48,24 @@ export default function NotificationPage() {
       setCurrentUserId(JSON.parse(userString).id);
     }
     void fetchSwaps();
-    const sync=()=>{if(document.visibilityState!=="hidden")void fetchSwaps(true);};
-    window.addEventListener("focus",sync);window.addEventListener("pageshow",sync);
-    const timer=window.setInterval(sync,10000);
-    return()=>{requestSequence.current++;window.removeEventListener("focus",sync);window.removeEventListener("pageshow",sync);window.clearInterval(timer);};
+    const sync = () => {
+      if (document.visibilityState !== "hidden") void fetchSwaps(true);
+    };
+    window.addEventListener("focus", sync);
+    window.addEventListener("pageshow", sync);
+    const timer = window.setInterval(sync, 10000);
+    return () => {
+      requestSequence.current++;
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("pageshow", sync);
+      window.clearInterval(timer);
+    };
   }, []);
 
   const fetchSwaps = async (quiet = false) => {
-    const sequence=++requestSequence.current;
+    const sequence = ++requestSequence.current;
     try {
-      if(!quiet)setLoading(true);
+      if (!quiet) setLoading(true);
       const token =
         localStorage.getItem("knoxite_token") || localStorage.getItem("token");
 
@@ -56,12 +79,20 @@ export default function NotificationPage() {
 
       if (res.ok) {
         const data = await res.json();
-        if(sequence===requestSequence.current){setSwaps(data);setError("");}
-      } else {const data=await res.json();if(sequence===requestSequence.current)setError(data.error||"Unable to load swap requests.");}
+        if (sequence === requestSequence.current) {
+          setSwaps(data);
+          setError("");
+        }
+      } else {
+        const data = await res.json();
+        if (sequence === requestSequence.current)
+          setError(data.error || "Unable to load swap requests.");
+      }
     } catch (err) {
-      if(sequence===requestSequence.current)setError("Unable to load swap requests. Please retry.");
+      if (sequence === requestSequence.current)
+        setError("Unable to load swap requests. Please retry.");
     } finally {
-      if(sequence===requestSequence.current)setLoading(false);
+      if (sequence === requestSequence.current) setLoading(false);
     }
   };
 
@@ -117,15 +148,20 @@ export default function NotificationPage() {
     try {
       const token =
         localStorage.getItem("knoxite_token") || localStorage.getItem("token");
-      const res = await authenticatedFetch(`${API_BASE_URL}/swaps/cancel/request/${id}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const res = await authenticatedFetch(
+        `${API_BASE_URL}/swaps/cancel/request/${id}`,
+        {
+          method: "DELETE",
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
 
       if (res.ok) {
         fetchSwaps();
       } else {
-        setError("The request could not be withdrawn. Refresh and try again.");
+        setError(
+          "The request could not be withdrawn. Refresh and try again.",
+        );
       }
     } catch (err) {
       setError("Unable to withdraw this request. Please retry.");
@@ -154,7 +190,7 @@ export default function NotificationPage() {
         variant="outline"
         size="sm"
         onClick={() => navigate("/knox-hub")}
-        className="mt-2 rounded-xl text-xs font-bold border-slate-200 dark:border-slate-800 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800"
+        className={`mt-2 rounded-xl text-xs font-bold ${secondaryButtonClass}`}
       >
         Explore KnoxHub
       </Button>
@@ -163,8 +199,6 @@ export default function NotificationPage() {
 
   return (
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
-
-      {/* FLOATING GLASS HEADER */}
       <div className="sticky top-4 z-30 px-4 sm:px-6">
         <header className="max-w-4xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div className="flex items-center gap-2.5">
@@ -197,22 +231,16 @@ export default function NotificationPage() {
         </header>
       </div>
 
-      {/* MAIN CONTENT */}
       <main className="flex-1 max-w-4xl mx-auto w-full px-4 sm:px-6 pt-8 space-y-6 relative z-10">
-        <div className="space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400 block">
-            Exchange Inquiries
-          </span>
-          <h1 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-            Swap Requests
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Review incoming skill swap requests, check sent requests, and
-            manage exchange history.
+        {error && (
+          <p
+            role="alert"
+            className="rounded-xl border border-red-300 p-3 text-sm text-red-700 dark:text-red-300"
+          >
+            {error}
           </p>
-        </div>
+        )}
 
-        {error && <p role="alert" className="rounded-xl border border-red-300 p-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
         <Tabs defaultValue="incoming" className="space-y-6">
           <TabsList className="grid grid-cols-3 w-full bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 h-12 p-1 rounded-2xl shadow-2xs">
             <TabsTrigger
@@ -235,63 +263,61 @@ export default function NotificationPage() {
             </TabsTrigger>
           </TabsList>
 
-          {loading ? <LoadingContent layout="list" label="Loading swap requests..." /> : <>
-          <TabsContent value="incoming" className="space-y-4 mt-0">
-            {incomingPending.length === 0 ? (
-              renderEmptyState("No new skill swap requests.")
-            ) : (
-              incomingPending.map((swap) => (
-                <SwapRequestItem
-                  key={swap.id}
-                  swap={swap}
-                  isReceiver={true}
-                  onAction={handleSwapAction}
-                  isLoading={actionLoading === swap.id}
-                />
-              ))
-            )}
-          </TabsContent>
+          {loading ? (
+            <LoadingContent layout="list" label="Loading swap requests..." />
+          ) : (
+            <>
+              <TabsContent value="incoming" className="space-y-4 mt-0">
+                {incomingPending.length === 0 ? (
+                  renderEmptyState("No new skill swap requests.")
+                ) : (
+                  incomingPending.map((swap) => (
+                    <SwapRequestItem
+                      key={swap.id}
+                      swap={swap}
+                      isReceiver={true}
+                      onAction={handleSwapAction}
+                      onNavigate={navigate}
+                      isLoading={actionLoading === swap.id}
+                    />
+                  ))
+                )}
+              </TabsContent>
 
-          <TabsContent value="outgoing" className="space-y-4 mt-0">
-            {loading ? (
-              <div className="flex flex-col items-center justify-center py-20">
-                <Loader2 className="animate-spin text-blue-600 size-8 mb-2" />
-              </div>
-            ) : outgoingRequests.length === 0 ? (
-              renderEmptyState("You haven't sent any requests yet.")
-            ) : (
-              outgoingRequests.map((swap) => (
-                <SwapRequestItem
-                  key={swap.id}
-                  swap={swap}
-                  isReceiver={false}
-                  onCancel={() => handleCancelRequest(swap.id, "request")}
-                  isLoading={actionLoading === swap.id}
-                />
-              ))
-            )}
-          </TabsContent>
+              <TabsContent value="outgoing" className="space-y-4 mt-0">
+                {outgoingRequests.length === 0 ? (
+                  renderEmptyState("You haven't sent any requests yet.")
+                ) : (
+                  outgoingRequests.map((swap) => (
+                    <SwapRequestItem
+                      key={swap.id}
+                      swap={swap}
+                      isReceiver={false}
+                      onCancel={() => handleCancelRequest(swap.id, "request")}
+                      onNavigate={navigate}
+                      isLoading={actionLoading === swap.id}
+                    />
+                  ))
+                )}
+              </TabsContent>
 
-          <TabsContent value="history" className="space-y-4 mt-0">
-            {loading ? (
-              <div className="flex flex-col items-center justify-center py-20">
-                <Loader2 className="animate-spin text-blue-600 size-8 mb-2" />
-              </div>
-            ) : historicalSwaps.length === 0 ? (
-              renderEmptyState("No historical records found.")
-            ) : (
-              historicalSwaps.map((swap) => (
-                <SwapRequestItem
-                  key={swap.id}
-                  swap={swap}
-                  isReceiver={swap.receiverId === currentUserId}
-
-                  isLoading={actionLoading === swap.id}
-                />
-              ))
-            )}
-          </TabsContent>
-          </>}
+              <TabsContent value="history" className="space-y-4 mt-0">
+                {historicalSwaps.length === 0 ? (
+                  renderEmptyState("No historical records found.")
+                ) : (
+                  historicalSwaps.map((swap) => (
+                    <SwapRequestItem
+                      key={swap.id}
+                      swap={swap}
+                      isReceiver={swap.receiverId === currentUserId}
+                      onNavigate={navigate}
+                      isLoading={actionLoading === swap.id}
+                    />
+                  ))
+                )}
+              </TabsContent>
+            </>
+          )}
         </Tabs>
       </main>
     </div>
@@ -303,12 +329,22 @@ function SwapRequestItem({
   isReceiver,
   onAction,
   onCancel,
+  onNavigate,
   isLoading,
 }: any) {
   const isPending = swap.status === "PENDING";
   const partner = isReceiver ? swap.requester : swap.receiver;
   const exchangeStatus = swap.linkedSwap?.status || swap.status;
-  const labels: Record<string,string> = {PENDING:"Pending",ACCEPTED:"Request accepted",PENDING_AGREEMENT:"Agreement pending",CONFIRMED:"In progress",COMPLETED:"Completed",CANCELLED:"Cancelled",REJECTED:"Declined",WITHDRAWN:"Withdrawn"};
+  const labels: Record<string, string> = {
+    PENDING: "Pending",
+    ACCEPTED: "Request accepted",
+    PENDING_AGREEMENT: "Agreement pending",
+    CONFIRMED: "In progress",
+    COMPLETED: "Completed",
+    CANCELLED: "Cancelled",
+    REJECTED: "Declined",
+    WITHDRAWN: "Withdrawn",
+  };
 
   return (
     <div
@@ -387,20 +423,39 @@ function SwapRequestItem({
         </p>
       )}
 
-      {swap.status === "ACCEPTED" && swap.linkedSwap?.id && (
-        <div className="flex flex-wrap gap-4"><Link
-          className="text-sm text-blue-700 underline dark:text-blue-300"
-          to={`/swap-agreement/${swap.linkedSwap.id}`}
-        >
-          {swap.linkedSwap.status === "PENDING_AGREEMENT" ? "Review Agreement" : "View Agreement"}
-        </Link><Link className="text-sm text-blue-700 underline dark:text-blue-300" to={`/swap-details/${swap.linkedSwap.id}`}>View Exchange</Link></div>
-      )}
       <div className="flex flex-wrap items-center gap-2.5 pt-1">
+        {swap.status === "ACCEPTED" && swap.linkedSwap?.id && (
+          <>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className={`rounded-lg text-xs font-bold ${secondaryButtonClass}`}
+              onClick={() => onNavigate?.(`/swap-agreement/${swap.linkedSwap.id}`)}
+            >
+              <FileCheck className="size-3.5" aria-hidden="true" />
+              {swap.linkedSwap.status === "PENDING_AGREEMENT"
+                ? "Review Agreement"
+                : "View Agreement"}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className={`rounded-lg text-xs font-bold ${secondaryButtonClass}`}
+              onClick={() => onNavigate?.(`/swap-details/${swap.linkedSwap.id}`)}
+            >
+              <ArrowUpRight className="size-3.5" aria-hidden="true" />
+              Track Swap
+            </Button>
+          </>
+        )}
+
         {isPending && isReceiver && onAction && (
           <>
             <Button
               disabled={isLoading}
-              className="bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold h-10 px-5 shadow-xs"
+              className={`${primaryButtonClass} rounded-xl text-xs font-bold h-10 px-5 shadow-xs`}
               onClick={() => onAction(swap.id, "ACCEPTED")}
             >
               {isLoading ? (

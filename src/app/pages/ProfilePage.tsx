@@ -25,6 +25,12 @@ import {
 } from "lucide-react";
 import { API_BASE_URL } from "@/config";
 
+const primaryButtonClass =
+  "bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500";
+
+const secondaryButtonClass =
+  "border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200";
+
 export default function ProfilePage() {
   const navigate = useNavigate();
 
@@ -33,7 +39,6 @@ export default function ProfilePage() {
   const [isSaving, setIsSaving] = useState(false);
   const [showTermsModal, setShowTermsModal] = useState(false);
 
-  // Form states
   const [name, setName] = useState("");
   const [bio, setBio] = useState("");
   const [gender, setGender] = useState("Prefer not to say");
@@ -73,16 +78,21 @@ export default function ProfilePage() {
 
       if (response.ok) {
         const data = await response.json();
-        // Navigation no longer refetches the guard's identity. Keep display-only
-        // fields current after a profile edit, without changing verified roles
-        // or allowing an old account's response to overwrite a new session.
         if (localStorage.getItem("knoxite_token") === token) {
           try {
             const current = JSON.parse(localStorage.getItem("knoxite_user") || "{}");
-            if (current.id === data.id) localStorage.setItem("knoxite_user", JSON.stringify({
-              ...current, name: data.name, email: data.email, avatarUrl: data.avatarUrl,
-            }));
-          } catch { /* Display caching never establishes authentication. */ }
+            if (current.id === data.id) {
+              localStorage.setItem(
+                "knoxite_user",
+                JSON.stringify({
+                  ...current,
+                  name: data.name,
+                  email: data.email,
+                  avatarUrl: data.avatarUrl,
+                }),
+              );
+            }
+          } catch {}
         }
         setProfile(data);
         setProgramId(data.programId || "");
@@ -103,7 +113,6 @@ export default function ProfilePage() {
     }
   };
 
-  // --- Smart Image Upload & Compression Logic ---
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -182,18 +191,18 @@ export default function ProfilePage() {
         setProfileError(data.error || "Profile update failed.");
       }
     } catch (error) {
-      setProfileError(error instanceof Error ? error.message : "Unable to save your profile. Please retry.");
+      setProfileError(
+        error instanceof Error
+          ? error.message
+          : "Unable to save your profile. Please retry.",
+      );
     } finally {
       setIsSaving(false);
     }
   };
 
-
   return (
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
-      {/* SUBTLE ARCHITECTURAL GRID */}
-
-      {/* 1. FLOATING GLASS HEADER */}
       <div className="sticky top-3 z-30 px-4 sm:px-6">
         <header className="max-w-4xl mx-auto flex items-center justify-between px-4 sm:px-5 py-2.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div className="flex items-center gap-2.5">
@@ -225,270 +234,287 @@ export default function ProfilePage() {
         </header>
       </div>
 
-      {/* 2. MAIN CONTENT CONTAINER */}
       <main className="max-w-2xl mx-auto w-full px-4 sm:px-6 pt-5 pb-12 space-y-4 relative z-10">
-        {isLoading ? <LoadingContent layout="profile" label="Loading your profile..." /> : <>
-
-        <div className="space-y-0.5 text-center sm:text-left">
-          <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-            Profile Configuration
-          </h1>
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Update your campus identity, avatar, and academic biography.
-          </p>
-        </div>
-
-        <Card className="border-slate-200/90 dark:border-slate-800 shadow-sm rounded-3xl overflow-hidden bg-white dark:bg-slate-900">
-          <CardContent className="pt-6 px-5 sm:px-8 pb-6">
-            {/* Identity & Avatar Section */}
-            <div className="flex flex-col items-center text-center mb-5 pb-5 border-b border-slate-100 dark:border-slate-800">
-              <div className="relative group mb-3">
-                <Avatar className="size-24 rounded-2xl border-4 border-white dark:border-slate-800 shadow-md ring-1 ring-slate-200 dark:ring-slate-700">
-                  <AvatarImage src={avatarUrl} className="object-cover" />
-                  <AvatarFallback className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-2xl font-black rounded-2xl">
-                    {name ? name.charAt(0).toUpperCase() : "U"}
-                  </AvatarFallback>
-                </Avatar>
-
-                {/* Upload Trigger Button */}
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  className="absolute -bottom-1 -right-1 bg-blue-600 text-white p-2 rounded-xl shadow-md border-2 border-white dark:border-slate-900 hover:bg-blue-700 transition-colors"
-                  title="Change Avatar"
-                >
-                  <Camera className="size-3.5" />
-                </button>
-                <input
-                  type="file"
-                  ref={fileInputRef}
-                  onChange={handleImageChange}
-                  accept="image/png, image/jpeg, image/webp"
-                  className="hidden"
-                />
-              </div>
-
-              <h2 className="text-xl font-black text-slate-900 dark:text-white">
-                {profile?.name}
-              </h2>
-              <p className="text-slate-500 dark:text-slate-400 text-xs font-medium mt-0.5 max-w-full [overflow-wrap:anywhere]">
-                {profile?.email}
+        {isLoading ? (
+          <LoadingContent layout="profile" label="Loading your profile..." />
+        ) : (
+          <>
+            <div className="space-y-0.5 text-center sm:text-left">
+              <h1 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                Profile Configuration
+              </h1>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Update your campus identity, avatar, and academic biography.
               </p>
-
-              {/* Performance Stats */}
-              <div role="group" aria-label="Exchange statistics" className="grid grid-cols-2 gap-3 mt-4 py-3 px-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 w-full max-w-xs">
-                <div className="min-w-0 text-center">
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-widest block mb-0.5">
-                    Peer Rating
-                  </span>
-                  <div className="flex items-center justify-center gap-1">
-                    <Star className="size-3.5 fill-amber-400 text-amber-400" />
-                    <span className={`${profile?.metrics?.averageRating == null ? "text-sm font-semibold" : "text-lg font-black"} text-slate-900 dark:text-white`}>
-                      {profile?.metrics?.averageRating == null
-                        ? "No reviews yet"
-                        : Number(profile.metrics.averageRating).toFixed(1)}
-                    </span>
-                  </div>
-                </div>
-                <div className="min-w-0 text-center border-l border-slate-200/80 dark:border-slate-700 pl-3">
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-widest block mb-0.5">
-                    Swaps
-                  </span>
-                  <div className="flex items-center justify-center gap-1">
-                    <Repeat className="size-3.5 text-blue-600 dark:text-blue-400" />
-                    <span className={`${profile?.metrics?.completedSwaps == null ? "text-sm font-semibold" : "text-lg font-black"} text-slate-900 dark:text-white`}>
-                      {profile?.metrics?.completedSwaps == null
-                        ? "Awaiting validation"
-                        : profile.metrics.completedSwaps}
-                    </span>
-                  </div>
-                </div>
-              </div>
             </div>
 
-            {/* Profile Update Form */}
-            <form onSubmit={handleSave} className="space-y-4 max-w-2xl mx-auto">
-              {profileNotice && <p role="status" className="text-sm text-green-800 dark:text-green-300">{profileNotice}</p>}
-              {profileError && (
-                <p role="alert" className="text-sm text-red-700 dark:text-red-300">
-                  {profileError}
-                </p>
-              )}
-              <div className="space-y-2">
-                <Label htmlFor="program">College program</Label>
-                <select
-                  required
-                  id="program"
-                  value={programId}
-                  onChange={(e) => {
-                    setProgramId(e.target.value);
-                    setYearLevelId("");
-                  }}
-                  className="w-full rounded-lg border p-2 dark:bg-slate-800"
-                >
-                  <option value="">Choose college program</option>
-                  {academicOptions.programs.map((d) => (
-                    <option key={d.id} value={d.id}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="year-level">Year level</Label>
-                <select
-                  required
-                  id="year-level"
-                  value={yearLevelId}
-                  onChange={(e) => setYearLevelId(e.target.value)}
-                  className="w-full rounded-lg border p-2 dark:bg-slate-800"
-                >
-                  <option value="">Choose year level</option>
-                  {(
-                    academicOptions.programs.find((p) => p.id === programId)
-                      ?.yearLevels || []
-                  ).map((y: any) => (
-                    <option key={y.id} value={y.id}>
-                      {y.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-300">
-                Program and year level are self-reported. Department is derived
-                from your program after official mapping confirmation. Academic
-                similarity compares department and year level, never physical
-                distance.
-              </p>
-              {academicOptions.programs.find((p) => p.id === programId)
-                ?.proposedDepartment && (
-                <p className="text-xs text-amber-700 dark:text-amber-300">
-                  Proposed college:{" "}
-                  {
-                    academicOptions.programs.find((p) => p.id === programId)
-                      ?.proposedDepartment.name
-                  }
-                  . Campus confirmation is pending; this draft is excluded from
-                  academic similarity in match scores.
-                </p>
-              )}
-              {(!academicOptions.programs.length ||
-                !academicOptions.yearLevels.length) && (
-                <p className="text-xs">
-                  Official academic choices are awaiting administrator
-                  configuration.
-                </p>
-              )}
+            <Card className="border-slate-200/90 dark:border-slate-800 shadow-sm rounded-3xl overflow-hidden bg-white dark:bg-slate-900">
+              <CardContent className="pt-6 px-5 sm:px-8 pb-6">
+                <div className="flex flex-col items-center text-center mb-5 pb-5 border-b border-slate-100 dark:border-slate-800">
+                  <div className="relative group mb-3">
+                    <Avatar className="size-24 rounded-2xl border-4 border-white dark:border-slate-800 shadow-md ring-1 ring-slate-200 dark:ring-slate-700">
+                      <AvatarImage src={avatarUrl} className="object-cover" />
+                      <AvatarFallback className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-2xl font-black rounded-2xl">
+                        {name ? name.charAt(0).toUpperCase() : "U"}
+                      </AvatarFallback>
+                    </Avatar>
 
-              <div className="space-y-1">
-                <Label
-                  htmlFor="name"
-                  className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider"
-                >
-                  Display Name
-                </Label>
-                <Input
-                  id="name"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus-visible:ring-blue-600 h-10 font-semibold rounded-xl text-xs"
-                />
-              </div>
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="absolute -bottom-1 -right-1 bg-blue-600 text-white p-2 rounded-xl shadow-md border-2 border-white dark:border-slate-900 hover:bg-blue-700 transition-colors"
+                      title="Change Avatar"
+                    >
+                      <Camera className="size-3.5" />
+                    </button>
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      onChange={handleImageChange}
+                      accept="image/png, image/jpeg, image/webp"
+                      className="hidden"
+                    />
+                  </div>
 
-              <div className="space-y-1">
-                <Label
-                  htmlFor="gender"
-                  className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider"
-                >
-                  Gender Identity
-                </Label>
-                <select
-                  id="gender"
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                >
-                  <option value="Prefer not to say">Prefer not to say</option>
-                  <option value="Male">Male</option>
-                  <option value="Female">Female</option>
-                </select>
-              </div>
+                  <h2 className="text-xl font-black text-slate-900 dark:text-white">
+                    {profile?.name}
+                  </h2>
+                  <p className="text-slate-500 dark:text-slate-400 text-xs font-medium mt-0.5 max-w-full [overflow-wrap:anywhere]">
+                    {profile?.email}
+                  </p>
 
-              <div className="space-y-1">
-                <Label
-                  htmlFor="bio"
-                  className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider"
-                >
-                  Academic Biography
-                </Label>
-                <textarea
-                  id="bio"
-                  rows={3}
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
-                  placeholder="Summarize your academic strengths and learning goals..."
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 text-xs font-medium text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 min-h-[75px] resize-none"
-                />
-              </div>
-
-              <div className="pt-1 space-y-3">
-                <Button
-                  type="submit"
-                  disabled={isSaving}
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white h-10 rounded-xl font-bold text-xs shadow-sm shadow-blue-600/20 active:scale-[0.99] transition-all"
-                >
-                  {isSaving ? (
-                    <Loader2 className="animate-spin mr-2 size-3.5" />
-                  ) : (
-                    <Save className="mr-2 size-3.5" />
-                  )}
-                  Save Profile Configuration
-                </Button>
-
-                {/* Accessible Legal Documents Link */}
-                <div className="text-center pt-1 border-t border-slate-100 dark:border-slate-800/80">
-                  <button
-                    type="button"
-                    onClick={() => setShowTermsModal(true)}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                  <div
+                    role="group"
+                    aria-label="Exchange statistics"
+                    className="grid grid-cols-2 gap-3 mt-4 py-3 px-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 w-full max-w-xs"
                   >
-                    <FileText className="size-3.5 text-blue-500" />
-                    <span>View Terms of Service & Privacy Policy</span>
-                  </button>
+                    <div className="min-w-0 text-center">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-widest block mb-0.5">
+                        Peer Rating
+                      </span>
+                      <div className="flex items-center justify-center gap-1">
+                        <Star className="size-3.5 fill-amber-400 text-amber-400" />
+                        <span
+                          className={`${
+                            profile?.metrics?.averageRating == null
+                              ? "text-sm font-semibold"
+                              : "text-lg font-black"
+                          } text-slate-900 dark:text-white`}
+                        >
+                          {profile?.metrics?.averageRating == null
+                            ? "No reviews yet"
+                            : Number(profile.metrics.averageRating).toFixed(1)}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="min-w-0 text-center border-l border-slate-200/80 dark:border-slate-700 pl-3">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-widest block mb-0.5">
+                        Swaps
+                      </span>
+                      <div className="flex items-center justify-center gap-1">
+                        <Repeat className="size-3.5 text-blue-600 dark:text-blue-400" />
+                        <span
+                          className={`${
+                            profile?.metrics?.completedSwaps == null
+                              ? "text-sm font-semibold"
+                              : "text-lg font-black"
+                          } text-slate-900 dark:text-white`}
+                        >
+                          {profile?.metrics?.completedSwaps == null
+                            ? "Awaiting validation"
+                            : profile.metrics.completedSwaps}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <form onSubmit={handleSave} className="space-y-4 max-w-2xl mx-auto">
+                  {profileNotice && (
+                    <p role="status" className="text-sm text-green-800 dark:text-green-300">
+                      {profileNotice}
+                    </p>
+                  )}
+                  {profileError && (
+                    <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+                      {profileError}
+                    </p>
+                  )}
+                  <div className="space-y-2">
+                    <Label htmlFor="program">College program</Label>
+                    <select
+                      required
+                      id="program"
+                      value={programId}
+                      onChange={(e) => {
+                        setProgramId(e.target.value);
+                        setYearLevelId("");
+                      }}
+                      className="w-full rounded-lg border p-2 dark:bg-slate-800"
+                    >
+                      <option value="">Choose college program</option>
+                      {academicOptions.programs.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="year-level">Year level</Label>
+                    <select
+                      required
+                      id="year-level"
+                      value={yearLevelId}
+                      onChange={(e) => setYearLevelId(e.target.value)}
+                      className="w-full rounded-lg border p-2 dark:bg-slate-800"
+                    >
+                      <option value="">Choose year level</option>
+                      {(
+                        academicOptions.programs.find((p) => p.id === programId)
+                          ?.yearLevels || []
+                      ).map((y: any) => (
+                        <option key={y.id} value={y.id}>
+                          {y.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <p className="text-xs text-slate-500 dark:text-slate-300">
+                    Program and year level are self-reported. Department is derived
+                    from your program after official mapping confirmation. Academic
+                    similarity compares department and year level, never physical
+                    distance.
+                  </p>
+                  {academicOptions.programs.find((p) => p.id === programId)
+                    ?.proposedDepartment && (
+                    <p className="text-xs text-amber-700 dark:text-amber-300">
+                      Proposed college:{" "}
+                      {
+                        academicOptions.programs.find((p) => p.id === programId)
+                          ?.proposedDepartment.name
+                      }
+                      . Campus confirmation is pending; this draft is excluded from
+                      academic similarity in match scores.
+                    </p>
+                  )}
+                  {(!academicOptions.programs.length ||
+                    !academicOptions.yearLevels.length) && (
+                    <p className="text-xs">
+                      Official academic choices are awaiting administrator
+                      configuration.
+                    </p>
+                  )}
+
+                  <div className="space-y-1">
+                    <Label
+                      htmlFor="name"
+                      className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider"
+                    >
+                      Display Name
+                    </Label>
+                    <Input
+                      id="name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus-visible:ring-blue-600 h-10 font-semibold rounded-xl text-xs"
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label
+                      htmlFor="gender"
+                      className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider"
+                    >
+                      Gender Identity
+                    </Label>
+                    <select
+                      id="gender"
+                      value={gender}
+                      onChange={(e) => setGender(e.target.value)}
+                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
+                    >
+                      <option value="Prefer not to say">Prefer not to say</option>
+                      <option value="Male">Male</option>
+                      <option value="Female">Female</option>
+                    </select>
+                  </div>
+
+                  <div className="space-y-1">
+                    <Label
+                      htmlFor="bio"
+                      className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider"
+                    >
+                      Academic Biography
+                    </Label>
+                    <textarea
+                      id="bio"
+                      rows={3}
+                      value={bio}
+                      onChange={(e) => setBio(e.target.value)}
+                      placeholder="Summarize your academic strengths and learning goals..."
+                      className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3 text-xs font-medium text-slate-900 dark:text-white placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-600 min-h-[75px] resize-none"
+                    />
+                  </div>
+
+                  <div className="pt-1 space-y-3">
+                    <Button
+                      type="submit"
+                      disabled={isSaving}
+                      className="w-full bg-blue-600 hover:bg-blue-700 text-white h-10 rounded-xl font-bold text-xs shadow-sm shadow-blue-600/20 active:scale-[0.99] transition-all"
+                    >
+                      {isSaving ? (
+                        <Loader2 className="animate-spin mr-2 size-3.5" />
+                      ) : (
+                        <Save className="mr-2 size-3.5" />
+                      )}
+                      Save Profile Configuration
+                    </Button>
+
+                    <div className="text-center pt-1 border-t border-slate-100 dark:border-slate-800/80">
+                      <button
+                        type="button"
+                        onClick={() => setShowTermsModal(true)}
+                        className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                      >
+                        <FileText className="size-3.5 text-blue-500" />
+                        <span>View Terms of Service & Privacy Policy</span>
+                      </button>
+                    </div>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+
+            {profile && profile.role !== "ADMIN" && (
+              <div className="mx-auto mt-6 max-w-4xl rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <h2 className="mb-4 text-lg font-bold">My Skill Portfolio</h2>
+                <PortfolioContent profile={profile} />
+                <div className="mt-5 flex flex-wrap gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
+                  <Button
+                    className={primaryButtonClass}
+                    onClick={() => navigate(`/students/${profile.id}`)}
+                  >
+                    View Public Profile
+                  </Button>
+                  <Button
+                    variant="outline"
+                    className={secondaryButtonClass}
+                    onClick={() => navigate("/my-skills")}
+                  >
+                    Manage Skills
+                  </Button>
                 </div>
               </div>
-            </form>
-          </CardContent>
-        </Card>
-        {profile && profile.role !== "ADMIN" && (
-          <div className="mx-auto mt-6 max-w-4xl rounded-2xl border bg-white p-5 dark:border-slate-800 dark:bg-slate-900">
-            <h2 className="mb-4 text-lg font-bold">My Skill Portfolio</h2>
-            <PortfolioContent profile={profile} />
-            <Button
-              className="mt-4"
-              onClick={() => navigate(`/students/${profile.id}`)}
-            >
-              View Public Profile
-            </Button>
-            <Button
-              variant="outline"
-              className="ml-2 mt-4"
-              onClick={() => navigate("/my-skills")}
-            >
-              Manage Skills
-            </Button>
-          </div>
+            )}
+          </>
         )}
-
-        </>}
       </main>
 
-      <LegalNoticeDialog document={showTermsModal ? "summary" : null} onClose={() => setShowTermsModal(false)} />
-
-      {/* Website Version */}
-      <div className="px-4 pb-3 text-right select-none text-[11px] font-mono tracking-wider text-slate-500 dark:text-slate-400">
-        Knoxite v1.0
-      </div>
+      <LegalNoticeDialog
+        document={showTermsModal ? "summary" : null}
+        onClose={() => setShowTermsModal(false)}
+      />
     </div>
   );
 }

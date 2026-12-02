@@ -1,4 +1,4 @@
-import { academicInfo, academicSelect } from "../services/academics";
+import { academicInfo, academicSelect, eligibleStudentWhere } from "../services/academics";
 import express from "express";
 import { PrismaClient } from "@prisma/client";
 import { actor, requireStudent } from "../middleware/authMiddleware";
@@ -8,9 +8,11 @@ import { loadUserMetrics } from "../services/userMetrics";
 import { academicProximity } from "../services/academicProximity";
 import { compareMatches, wrmr } from "../services/wrmr";
 import { AppConfig, studentEmailAllowed } from "../lib/config";
+
 export function matchesRouter(db: PrismaClient, config: AppConfig) {
   const router = express.Router();
   router.use(requireStudent);
+
   router.get("/", async (req, res) => {
     const userId = actor(req);
     const me = await db.user.findUnique({
@@ -107,5 +109,116 @@ export function matchesRouter(db: PrismaClient, config: AppConfig) {
     // Keep unranked reciprocal candidates visible; never truncate the pool before scoring.
     res.json(matches);
   });
+
+  // Marketplace endpoint: returns all active eligible students with skills on their profile
+  router.get("/hub", async (req, res) => {
+    const userId = actor(req);
+    const me = await db.user.findUnique({
+      where: { id: userId },
+      select: {
+        ...academicSelect,
+        offeringLinks: { where: { isActive: true }, select: { skillId: true } },
+        wantedSkills: { select: { id: true } },
+      },
+    });
+    if (!me) throw new HttpError(404, "User not found.");
+
+    const offered = me.offeringLinks.map((o) => o.skillId);
+    const wanted = me.wantedSkills.map((s) => s.id);
+
+    const [swaps, requests, candidates] = await Promise.all([
+      db.swap.findMany({
+        where: {
+          OR: [{ requesterId: userId }, { receiverId: userId }],
+          status: { in: ["PENDING_AGREEMENT", "CONFIRMED"] },
+        },
+        select: { requesterId: true, receiverId: true },
+      }),
+      db.swapRequest.findMany({
+        where: {
+          OR: [{ requesterId: userId }, { receiverId: userId }],
+          status: "PENDING",
+        },
+        select: { requesterId: true, receiverId: true },
+      }),
+      db.user.findMany({
+        where: {
+          id: { not: userId },
+          ...eligibleStudentWhere(config),
+          OR: [
+            { offeringLinks: { some: { isActive: true } } },
+            { wantedSkills: { some: {} } },
+          ],
+        },
+        select: { ...portfolioSelect, email: true, emailVerifiedAt: true },
+      }),
+    ]);
+
+    const busyPeerIds = new Set(
+      [...swaps, ...requests].map((s) =>
+        s.requesterId === userId ? s.receiverId : s.requesterId,
+      ),
+    );
+
+    const eligible = candidates.filter(
+      (c) =>
+        studentEmailAllowed(c.email, config) &&
+        (!config.verificationRequired || c.emailVerifiedAt),
+    );
+
+    const metrics = await loadUserMetrics(
+      db,
+      eligible.map((c) => c.id),
+    );
+
+    const hubListings = eligible
+      .map((c) => {
+        const publicUser = publicPortfolio(c);
+        const m = metrics.get(c.id)!;
+        const proximity = academicProximity(academicInfo(me), academicInfo(c));
+        const calculated = wrmr(
+          m.averageRating,
+          m.completionRate,
+          proximity.value,
+        );
+        const matchingOfferedSkills = publicUser.offeredSkills.filter((s) =>
+          wanted.includes(s.id),
+        );
+        const matchingWantedSkills = publicUser.wantedSkills.filter((s) =>
+          offered.includes(s.id),
+        );
+        const isReciprocal =
+          matchingOfferedSkills.length > 0 && matchingWantedSkills.length > 0;
+
+        return {
+          ...publicUser,
+          metrics: m,
+          rating: m.averageRating,
+          isReciprocal,
+          hasActiveSwap: busyPeerIds.has(c.id),
+          matchScore: calculated.score,
+          matchDetails: {
+            ...calculated,
+            metricPolicy: m.metricPolicy,
+            uniqueRatingPartners: m.uniqueRatingPartners,
+            uniqueCompletedPartners: m.uniqueCompletedPartners,
+            proximity,
+            averageRating: m.averageRating,
+            ratingCount: m.ratingCount,
+            completionRate: m.completionRate,
+            eligibleConcludedSwaps: m.eligibleConcludedSwaps,
+          },
+          matchingOfferedSkills,
+          matchingWantedSkills,
+        };
+      })
+      .sort((a, b) => {
+        if (a.isReciprocal !== b.isReciprocal) return a.isReciprocal ? -1 : 1;
+        return compareMatches(a, b);
+      });
+
+    res.json(hubListings);
+  });
+
   return router;
 }

@@ -13,7 +13,7 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/app/components/ui/tabs";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { api } from "@/app/lib/api";
 import { MetricPolicyNotice } from "@/app/components/MetricPolicyNotice";
 
@@ -59,7 +59,6 @@ export default function LeaderboardPage() {
 
   if (isLoading) return <PageSkeleton layout="table" label="Loading leaderboard..." />;
 
-
   return (
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
       {/* SUBTLE ARCHITECTURAL GRID */}
@@ -98,17 +97,13 @@ export default function LeaderboardPage() {
       </div>
 
       {/* 2. MAIN CONTENT */}
-      <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 pt-8 space-y-6 relative z-10">
+      <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 pt-8 pb-24 space-y-6 relative z-10">
         <div className="space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400 block">
-            Merit & Reputation
-          </span>
           <h1 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-            Knoxite Leaderboard
+            Leaderboard
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Recognize top-rated peer mentors and the most active bilateral
-            swappers on campus.
+            See top-rated mentors and the most active skill swappers on campus.
           </p>
         </div>
 
@@ -116,18 +111,19 @@ export default function LeaderboardPage() {
         {error && (
           <p
             role="alert"
-            className="rounded border border-red-400 p-3 text-red-700 dark:text-red-300"
+            className="rounded-2xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 px-4 py-3 text-sm text-red-700 dark:text-red-300"
           >
             {error}
           </p>
         )}
         {viewer && !viewer.eligible && (
-          <p role="status" className="rounded border p-3 text-sm">
-            {viewer.reasons?.length
-              ? [...new Set<string>(viewer.reasons)].join(" ")
-              : "Complete exchanges with two different students to join the leaderboard."}{" "}
-            You can still discover reciprocal matches
-            and request swaps.
+          <p
+            role="status"
+            className="rounded-2xl bg-slate-50/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 px-4 py-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed"
+          >
+            Complete exchanges with at least 2 different partners to qualify for
+            the leaderboard. You can still browse matches and send swap requests
+            in the meantime.
           </p>
         )}
         <Tabs
@@ -135,7 +131,7 @@ export default function LeaderboardPage() {
           onValueChange={(val: any) => setActiveTab(val)}
           className="space-y-6"
         >
-          <TabsList className="grid grid-cols-2 w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 h-12 p-1= rounded-2xl shadow-xs">
+          <TabsList className="grid grid-cols-2 w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 h-12 p-1 rounded-2xl shadow-xs">
             <TabsTrigger
               value="mentors"
               style={{
@@ -176,8 +172,7 @@ export default function LeaderboardPage() {
                   Top Mentors
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Ranked by partner-balanced peer rating from validated
-                  exchanges.
+                  Ranked by peer ratings across completed swaps.
                 </p>
               </div>
 
@@ -254,9 +249,8 @@ export default function LeaderboardPage() {
                   Most Active Swappers
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Ranked by distinct completed-exchange partners, then
-                  partner-balanced completion rate. Raw swap totals are shown as
-                  history.
+                  Ranked by how many different partners you have completed swaps
+                  with, followed by completion rate.
                 </p>
               </div>
 

@@ -12,13 +12,11 @@ import { Label } from "@/app/components/ui/label";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/app/components/ui/card";
-import { Loader2, UserPlus } from "lucide-react";
+import { Loader2 } from "lucide-react";
 
-// 1. IMPORT YOUR CONFIG
 import { API_BASE_URL } from "@/config";
 
 export default function SignupPage() {
@@ -29,7 +27,7 @@ export default function SignupPage() {
   const [options, setOptions] = useState<{
     programs: any[];
     yearLevels: any[];
-    registrationPolicy?: {available:boolean;noticeVersion:string|null;approved:boolean};
+    registrationPolicy?: { available: boolean; noticeVersion: string | null; approved: boolean };
   }>({ programs: [], yearLevels: [] });
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -46,6 +44,7 @@ export default function SignupPage() {
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [optionsError, setOptionsError] = useState("");
   const optionsRequest = useRef<AbortController | null>(null);
+
   const loadAcademicOptions = useCallback(async () => {
     optionsRequest.current?.abort();
     const controller = new AbortController();
@@ -53,10 +52,11 @@ export default function SignupPage() {
     setOptionsLoading(true);
     setOptionsError("");
     try {
-      const result = await api<{ programs: any[]; yearLevels: any[]; registrationPolicy?: {available:boolean;noticeVersion:string|null;approved:boolean} }>(
-        "/auth/academic-options",
-        { signal: controller.signal },
-      );
+      const result = await api<{
+        programs: any[];
+        yearLevels: any[];
+        registrationPolicy?: { available: boolean; noticeVersion: string | null; approved: boolean };
+      }>("/auth/academic-options", { signal: controller.signal });
       if (
         !Array.isArray(result.programs) ||
         !Array.isArray(result.yearLevels) ||
@@ -123,14 +123,21 @@ export default function SignupPage() {
     setIsLoading(true);
 
     try {
-      // 2. USE API_BASE_URL AND BYPASS TUNNEL
       const response = await fetch(`${API_BASE_URL}/auth/register`, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
           "bypass-tunnel-reminder": "true",
         },
-        body: JSON.stringify({ name, email, password, programId, yearLevelId, termsAccepted: agreedToTerms, noticeVersion: options.registrationPolicy?.noticeVersion }),
+        body: JSON.stringify({
+          name,
+          email,
+          password,
+          programId,
+          yearLevelId,
+          termsAccepted: agreedToTerms,
+          noticeVersion: options.registrationPolicy?.noticeVersion,
+        }),
       });
 
       const data = await response.json();
@@ -139,7 +146,10 @@ export default function SignupPage() {
         throw new Error(data.error || "Registration failed.");
       }
 
-      setCreatedMessage(data.message || "Your account was created. Sign in to request an institutional email verification link.");
+      setCreatedMessage(
+        data.message ||
+          "Your account was created. Sign in to request an institutional email verification link.",
+      );
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -147,33 +157,80 @@ export default function SignupPage() {
     }
   };
 
-  if (createdMessage) return <main className="min-h-dvh knoxite-surface flex items-center justify-center p-4 text-slate-900 dark:text-slate-100"><Card className="w-full max-w-md rounded-3xl"><CardHeader><CardTitle>Account created</CardTitle></CardHeader><CardContent className="space-y-5"><p role="status" className="text-sm leading-relaxed">{createdMessage}</p><p className="text-sm text-slate-600 dark:text-slate-300">Email ownership must be verified before you can sign in. If you need another link, request it on the sign-in page.</p><Button className="h-12 w-full rounded-xl bg-blue-600 text-white hover:bg-blue-700" onClick={()=>navigate("/login")}>Continue to Sign In</Button></CardContent></Card></main>;
-
-  if (suspension) return <AccountSuspensionNotice notice={suspension} onBack={()=>{setSuspension(null);navigate("/login");}}/>;
-  return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 via-white to-blue-100 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 p-6 relative">
-      <div className="w-full max-w-md sm:max-w-xl">
-        <div className="flex justify-center mb-6">
-          <div className="bg-blue-600 p-3 rounded-2xl shadow-lg shadow-blue-200">
-            <UserPlus className="text-white size-8" />
-          </div>
-        </div>
-
-        <Card className="shadow-2xl border-blue-50 bg-white/95 dark:border-slate-800 dark:bg-slate-900/95 backdrop-blur-sm rounded-3xl overflow-hidden">
-          <CardHeader className="space-y-1 pb-4">
-            <CardTitle className="text-2xl font-bold text-center text-blue-900 dark:text-blue-100">
-              Join Knoxite
+  if (createdMessage)
+    return (
+      <main className="min-h-dvh bg-[#F8FAFC] flex items-center justify-center p-4 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+        <Card className="w-full max-w-md rounded-3xl border-slate-200/90 shadow-lg shadow-slate-900/5">
+          <CardHeader>
+            <CardTitle className="text-slate-900 dark:text-slate-100">
+              Account created
             </CardTitle>
-            <CardDescription className="text-center text-blue-500 font-medium">
-              For OLFU Santa Rosa college students
-            </CardDescription>
           </CardHeader>
-          <CardContent className="sm:px-8 sm:pb-8">
-            <GoogleSignIn onSuspended={notice=>{setPassword("");setConfirmPassword("");setSuspension(notice);}} signup onOnboardingChange={setGoogleOnboarding} />
+          <CardContent className="space-y-5">
+            <p role="status" className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+              {createdMessage}
+            </p>
+            <p className="text-sm text-slate-500 dark:text-slate-400">
+              Email ownership must be verified before you can sign in. If you
+              need another link, request it on the sign-in page.
+            </p>
+            <Button
+              className="h-12 w-full rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700"
+              onClick={() => navigate("/login")}
+            >
+              Continue to Sign In
+            </Button>
+          </CardContent>
+        </Card>
+      </main>
+    );
+
+  if (suspension)
+    return (
+      <AccountSuspensionNotice
+        notice={suspension}
+        onBack={() => {
+          setSuspension(null);
+          navigate("/login");
+        }}
+      />
+    );
+
+  const fieldClasses =
+    "h-12 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100";
+
+  const labelClasses =
+    "text-xs uppercase tracking-wider font-semibold text-blue-600 dark:text-blue-400 ml-0.5";
+
+  return (
+    <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-slate-950 p-6 relative">
+      <div className="w-full max-w-md sm:max-w-xl">
+        <Card className="shadow-lg shadow-slate-900/5 border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-900 rounded-3xl overflow-hidden">
+         <CardHeader className="space-y-3 pt-8 pb-4 text-center">
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="mx-auto inline-flex items-center gap-2 group cursor-pointer"
+            >
+              <div className="size-8 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-base shadow-xs shadow-blue-600/20 group-hover:bg-blue-700 transition-colors">
+                K
+              </div>
+            </button>
+
+            <CardTitle className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
+              Sign up
+            </CardTitle>
+          </CardHeader>
+
+          <CardContent className="sm:px-8 sm:pb-8 space-y-5">
             {!googleOnboarding && (
-              <form noValidate onSubmit={handleSubmit} className="min-w-0 w-full space-y-4 rounded-2xl dark:bg-slate-950 dark:p-4">
+              <form
+                noValidate
+                onSubmit={handleSubmit}
+                className="min-w-0 w-full space-y-4 rounded-2xl dark:bg-slate-950 dark:p-4"
+              >
                 {optionsLoading && (
-                  <p role="status" className="text-sm text-slate-600">
+                  <p role="status" className="text-sm text-slate-500">
                     Loading college programs and year levels...
                   </p>
                 )}
@@ -193,52 +250,46 @@ export default function SignupPage() {
                   </div>
                 )}
                 {error && (
-                  <div role="alert" className="p-3 text-xs font-bold text-red-700 bg-red-50 border border-red-100 rounded-xl text-center dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+                  <div
+                    role="alert"
+                    className="p-3 text-xs font-semibold text-red-700 bg-red-50 border border-red-100 rounded-xl text-center dark:border-red-900 dark:bg-red-950 dark:text-red-300"
+                  >
                     {error}
                   </div>
                 )}
 
                 <div className="space-y-1.5">
-                  <Label
-                    htmlFor="name"
-                    className="text-xs uppercase tracking-wider font-bold text-blue-600 dark:text-blue-400 ml-1"
-                  >
+                  <Label htmlFor="name" className={labelClasses}>
                     Full Name
                   </Label>
                   <Input
                     id="name"
                     type="text"
-                    placeholder="e.g. Steven Rivera"
+                    placeholder="e.g. Justine Jan Bolo Estrada"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
-                    className="h-12 border-blue-100 bg-blue-50/30 focus:ring-blue-600 rounded-xl dark:border-blue-900 dark:bg-slate-900 dark:text-slate-100"
+                    className={fieldClasses}
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label
-                    htmlFor="email"
-                    className="text-xs uppercase tracking-wider font-bold text-blue-600 dark:text-blue-400 ml-1"
-                  >
+                  <Label htmlFor="email" className={labelClasses}>
                     Email Address
                   </Label>
                   <Input
                     id="email"
                     type="email"
-                    placeholder="Your institutional email"
+                    placeholder="e.g. jbestrada1234lag@student.fatima.edu.ph"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
-                    className="h-12 border-blue-100 bg-blue-50/30 focus:ring-blue-600 rounded-xl dark:border-blue-900 dark:bg-slate-900 dark:text-slate-100"
+                    className={fieldClasses}
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label
-                    htmlFor="password"
-                    className="text-xs uppercase tracking-wider font-bold text-blue-600 dark:text-blue-400 ml-1"
-                  >
+                  <Label htmlFor="password" className={labelClasses}>
                     Password
                   </Label>
                   <PasswordInput
@@ -248,15 +299,12 @@ export default function SignupPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
-                    className="h-12 border-blue-100 bg-blue-50/30 focus:ring-blue-600 rounded-xl dark:border-blue-900 dark:bg-slate-900 dark:text-slate-100"
+                    className={fieldClasses}
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label
-                    htmlFor="confirmPassword"
-                    className="text-xs uppercase tracking-wider font-bold text-blue-600 dark:text-blue-400 ml-1"
-                  >
+                  <Label htmlFor="confirmPassword" className={labelClasses}>
                     Confirm Password
                   </Label>
                   <PasswordInput
@@ -267,18 +315,20 @@ export default function SignupPage() {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     required
-                    className="h-12 border-blue-100 bg-blue-50/30 focus:ring-blue-600 rounded-xl dark:border-blue-900 dark:bg-slate-900 dark:text-slate-100"
+                    className={fieldClasses}
                   />
                 </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="signup-program" className="text-xs uppercase tracking-wider font-bold text-blue-600 dark:text-blue-400 ml-1">College program</Label>
+                <div className="space-y-1.5">
+                  <Label htmlFor="signup-program" className={labelClasses}>
+                    College Program
+                  </Label>
                   <select
                     required
                     id="signup-program"
                     disabled={
                       optionsLoading ||
-                    !options.registrationPolicy?.available ||
+                      !options.registrationPolicy?.available ||
                       !!optionsError ||
                       !options.programs.length
                     }
@@ -287,7 +337,7 @@ export default function SignupPage() {
                       setProgramId(e.target.value);
                       setYearLevelId("");
                     }}
-                    className="w-full min-w-0 rounded-xl border border-blue-100 p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-blue-900 dark:bg-slate-900 dark:text-slate-100"
+                    className={`${fieldClasses} disabled:bg-slate-50 disabled:text-slate-400`}
                   >
                     <option value="">Choose your program</option>
                     {options.programs.map((program) => (
@@ -297,15 +347,18 @@ export default function SignupPage() {
                     ))}
                   </select>
                 </div>
-                <div className="space-y-2">
-                  <Label htmlFor="signup-year" className="text-xs uppercase tracking-wider font-bold text-blue-600 dark:text-blue-400 ml-1">Year level</Label>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="signup-year" className={labelClasses}>
+                    Year Level
+                  </Label>
                   <select
                     required
                     id="signup-year"
                     disabled={optionsLoading || !!optionsError || !programId}
                     value={yearLevelId}
                     onChange={(e) => setYearLevelId(e.target.value)}
-                    className="w-full min-w-0 rounded-xl border border-blue-100 p-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-blue-600 dark:border-blue-900 dark:bg-slate-900 dark:text-slate-100"
+                    className={`${fieldClasses} disabled:bg-slate-50 disabled:text-slate-400`}
                   >
                     <option value="">Choose your year level</option>
                     {(
@@ -318,11 +371,13 @@ export default function SignupPage() {
                     ))}
                   </select>
                 </div>
-                <p className="text-xs text-slate-600 dark:text-slate-300">
+
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
                   Use your institutional email. Campus eligibility follows the
                   configured Santa Rosa email rule and email ownership
                   verification.
                 </p>
+
                 {/* Terms of Service & Privacy Policy Checkbox */}
                 <div className="flex items-start gap-2.5 pt-1">
                   <input
@@ -335,11 +390,11 @@ export default function SignupPage() {
                       if (isChecked) setError("");
                     }}
                     required
-                    className="mt-1 size-4 shrink-0 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
+                    className="mt-1 size-4 shrink-0 rounded border-slate-300 text-blue-600 focus:ring-blue-500 cursor-pointer accent-blue-600"
                   />
                   <label
                     htmlFor="terms"
-                    className="text-xs text-blue-900/80 dark:text-blue-100/80 leading-snug cursor-pointer select-none"
+                    className="text-xs text-slate-600 dark:text-slate-300 leading-snug cursor-pointer select-none"
                   >
                     I agree to the{" "}
                     <button
@@ -360,7 +415,12 @@ export default function SignupPage() {
                   </label>
                 </div>
 
-                <p className="text-xs text-slate-600 dark:text-slate-300">{options.registrationPolicy?.available ? `Notice: ${options.registrationPolicy.noticeVersion}${options.registrationPolicy.approved ? "" : " — development draft; not approved for real student registration"}` : "New registration is unavailable until the reviewed notice and consent storage are configured. Existing accounts can still sign in."}</p>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {options.registrationPolicy?.available
+                    ? `Notice: ${options.registrationPolicy.noticeVersion}${options.registrationPolicy.approved ? "" : " — development draft; not approved for real student registration"}`
+                    : "New registration is unavailable until the reviewed notice and consent storage are configured. Existing accounts can still sign in."}
+                </p>
+
                 <Button
                   type="submit"
                   disabled={
@@ -370,7 +430,7 @@ export default function SignupPage() {
                     !!optionsError ||
                     !options.programs.length
                   }
-                  className="w-full bg-blue-600 hover:bg-blue-700 text-white h-12 rounded-xl shadow-lg shadow-blue-100 dark:shadow-none mt-2 text-base font-bold transition-all active:scale-[0.98]"
+                  className="w-full bg-blue-600 hover:bg-blue-700 text-white h-12 rounded-xl shadow-md shadow-blue-600/20 dark:shadow-none mt-2 text-base font-bold transition-all active:scale-[0.98]"
                 >
                   {isLoading ? (
                     <div className="flex items-center gap-2">
@@ -384,12 +444,32 @@ export default function SignupPage() {
               </form>
             )}
 
-            <div className="mt-6 text-center space-y-2">
-              <p className="text-sm text-blue-400">
-                Already part of the community?{" "}
+            {!googleOnboarding && (
+              <div className="relative flex items-center py-1">
+                <div className="w-full border-t border-slate-200 dark:border-slate-800" />
+                <span className="px-3 text-xs font-medium uppercase tracking-wider text-slate-400 bg-white dark:bg-slate-900">
+                  or
+                </span>
+                <div className="w-full border-t border-slate-200 dark:border-slate-800" />
+              </div>
+            )}
+
+            <GoogleSignIn
+              onSuspended={(notice) => {
+                setPassword("");
+                setConfirmPassword("");
+                setSuspension(notice);
+              }}
+              signup
+              onOnboardingChange={setGoogleOnboarding}
+            />
+
+            <div className="pt-2 text-center space-y-2">
+              <p className="text-sm text-slate-500 dark:text-slate-400">
+                Already have an account?{" "}
                 <button
                   onClick={() => navigate("/login")}
-                  className="text-blue-600 font-bold hover:underline"
+                  className="text-blue-600 font-semibold hover:underline"
                 >
                   Sign in
                 </button>
@@ -398,7 +478,7 @@ export default function SignupPage() {
               <p className="text-xs">
                 <button
                   onClick={() => navigate("/")}
-                  className="text-blue-600 font-bold hover:underline"
+                  className="text-slate-500 hover:text-blue-600 font-medium hover:underline transition-colors"
                 >
                   Back to Home
                 </button>
@@ -408,12 +488,10 @@ export default function SignupPage() {
         </Card>
       </div>
 
-      <LegalNoticeDialog document={legalDocument} onClose={() => setLegalDocument(null)} />
-
-      {/* Website Version Display */}
-      <div className="fixed bottom-3 right-4 z-40 pointer-events-none select-none text-[11px] font-mono tracking-wider text-slate-400   dark:text-slate-500">
-        Knoxite v1.0
-      </div>
+      <LegalNoticeDialog
+        document={legalDocument}
+        onClose={() => setLegalDocument(null)}
+      />
     </div>
   );
 }
