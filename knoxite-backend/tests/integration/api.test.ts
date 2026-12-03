@@ -1079,12 +1079,19 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
       }
       // Invalid legacy evidence may not suppress otherwise reciprocal discovery or requests.
       await db.swap.update({where:{id:historyIds[0]},data:{integrityVerified:false}});
+      const general=await db.user.create({data:{name:"SYNTHETIC NONRECIPROCAL MARKETPLACE",email:`${prefix}-marketlag@fixture.example`,emailVerifiedAt:new Date(),offeringLinks:{create:{skillId:skillA.id}}}});
       const legacy = await call("GET", "/matches/hub",ta);
       const versioned = await call("GET", "/matches/hub?format=discovery-v1",ta);
-      assert.ok(Array.isArray(legacy.data));assert.deepEqual(versioned.data.listings,legacy.data);assert.ok(Array.isArray(versioned.data.skillTrends));
+      assert.ok(Array.isArray(legacy.data));assert.deepEqual(versioned.data.listings.map((p:any)=>p.id),legacy.data.map((p:any)=>p.id));assert.ok(Array.isArray(versioned.data.skillTrends));
       assert.equal((await call("GET","/matches/hub?format=unknown",ta)).status,422);
       const peer=legacy.data.find((p:any)=>p.id===b.id);assert.ok(peer.isReciprocal);assert.equal(peer.matchScore,null);
-      const nonreciprocal=legacy.data.find((p:any)=>!p.isReciprocal);if(nonreciprocal){assert.equal(nonreciprocal.matchScore,null);assert.equal(nonreciprocal.matchDetails,null);}
+      const nonreciprocal=versioned.data.listings.find((p:any)=>p.id===general.id);assert.equal(nonreciprocal.isReciprocal,false);assert.equal(nonreciprocal.matchScore,null);assert.equal(nonreciprocal.matchDetails,null);
+      const oldListing=legacy.data.find((p:any)=>p.id===general.id);assert.equal(oldListing.matchScore,null);assert.equal(oldListing.matchDetails.uniqueRatingPartners,0);assert.ok(Array.isArray(oldListing.matchDetails.missing));assert.equal(oldListing.matchDetails.proximity.value,null);assert.equal(oldListing.matchDetails.contributions,undefined);
+      // Entirely different reciprocal skills with the same partner remain valid too.
+      const java=await call("POST","/profile/skills/offer",ta,{presetKey:"java-programming-fundamentals"});
+      const excel=await call("POST","/profile/skills/offer",tb,{presetKey:"microsoft-excel-fundamentals"});
+      await call("POST","/profile/skills/want",ta,{skillId:excel.data.skill.id});await call("POST","/profile/skills/want",tb,{skillId:java.data.skill.id});
+      const different=await call("POST","/swaps/request",ta,{receiverId:b.id,offeredSkillId:java.data.skill.id,wantedSkillId:excel.data.skill.id});assert.equal(different.status,201);assert.equal((await call("DELETE",`/swaps/cancel/request/${different.data.id}`,ta)).status,200);
       const repeat=await call("POST","/swaps/request",ta,{receiverId:b.id,offeredSkillId:skillA.id,wantedSkillId:skillB.id});assert.equal(repeat.status,201);
       assert.equal((await call("DELETE",`/swaps/cancel/request/${repeat.data.id}`,ta)).status,200);
       await db.swap.update({where:{id:historyIds[0]},data:{integrityVerified:true}});

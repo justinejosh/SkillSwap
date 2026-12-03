@@ -301,7 +301,19 @@ export function matchesRouter(db: PrismaClient, config: AppConfig) {
 
     // Legacy consumers retain an array. New discovery clients explicitly opt in.
     if (req.query.format === undefined) {
-      res.json(hubListings);
+      res.json(hubListings.map(listing => listing.isReciprocal ? listing : {
+        ...listing,
+        // The deployed array client dereferences this descriptive DTO even
+        // for marketplace profiles. Preserve its shape without a WRMR score.
+        matchDetails: {
+          averageRating: listing.metrics.averageRating,
+          ratingCount: listing.metrics.ratingCount,
+          uniqueRatingPartners: listing.metrics.uniqueRatingPartners,
+          completionRate: listing.metrics.completionRate,
+          proximity: { value: null, reason: "Not a reciprocal skill match." },
+          missing: ["Not a reciprocal skill match."],
+        },
+      }));
     } else if (req.query.format === "discovery-v1") {
       res.json({ listings: hubListings, skillTrends: Array.from(trendMap.values()) });
     } else {

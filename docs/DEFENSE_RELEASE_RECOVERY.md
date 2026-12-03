@@ -19,7 +19,7 @@ WRMR, partner-balanced aggregation, academic proximity, outcome eligibility and 
 - `GET /api/matches/hub` returns the legacy array.
 - `GET /api/matches/hub?format=discovery-v1` returns `{ listings, skillTrends }`.
 - Unknown formats return 422. The new client accepts both shapes.
-- Nonreciprocal marketplace listings have null `matchScore` and `matchDetails`; WRMR is calculated only for reciprocal listings.
+- Nonreciprocal marketplace listings have null `matchScore`; WRMR is calculated only for reciprocal listings. The versioned response uses null `matchDetails`. The legacy array preserves a descriptive, nonscoring details object because the deployed card dereferences its fields.
 - Supply/demand means eligible skill listings, not certified or available mentors. Discovery filters do not implement server-enforced privacy.
 
 Deploy the recovered backend first, with Advanced access disabled; then deploy the new frontend. The backend supports explicit legacy timestamps and the legacy hub array. The new frontend requires the completed-now backend contract. Do not deploy frontend first against the old backend.
@@ -59,3 +59,13 @@ Validation results are recorded in the final recovery report. Diagnostic runs ma
 No schema migration is introduced by this recovery. Existing schema-readiness and migration-preservation checks still apply before any future hosted release. Render/Vercel configuration and academic-content authorization require operator review and separate approval.
 
 Rollback sequence: restore the prior frontend build first, then restore the prior backend build/configuration if necessary. Keep Advanced disabled. Preserve all database records and migrations; do not run a destructive down-migration. Locally, keep the integration checkpoints and baseline tag; do not reset the original assessment worktree. Any history reconciliation requires evidence and separate authorization.
+
+## Local infrastructure corrections
+
+Fresh sandbox setup now uses the repository's existing release migration chain rather than the incomplete historical bootstrap. Existing nonempty targets are compared read-only against the release schema and are not silently upgraded. Synthetic registration supplies its draft notice consent and canonical preset keys. Branch exceptions are limited to `integration/defense-release` in the dedicated `SkillSwap-Integration` worktree; database topology, ownership and signed-instance checks remain enforced.
+
+The Prisma client readiness check accounts for generated alignment and relocation of model-level directives, preserving quoted defaults and version/model checks. This prevents needless Windows engine-DLL replacement for a semantically matching schema.
+
+The only dependency change is a development-only override of `@tailwindcss/oxide`'s vulnerable `tar` dependency to 8.1.1, compatible with the existing Node 22 validation environment. Application dependencies and WRMR services were not upgraded.
+
+A failed initial synthetic namespace is retained for diagnosis, with no student records and no reset. Validation uses a separately owned `recovery-3` namespace under the private backup directory; original sandbox settings and selection are untouched.
