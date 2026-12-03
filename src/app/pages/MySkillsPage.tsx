@@ -456,7 +456,9 @@ export default function MySkillsPage() {
                     Basic multiple-choice assessment passed (demonstrates
                     foundational familiarity, not formal certification).
                   </li>
+                  <li><span className="font-semibold text-slate-800 dark:text-slate-200">Verified:</span> passed a Knoxite Advanced scenario-based assessment. This is not an observed practical test.</li>
                 </ul>
+                <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">Badges apply to individual skills and are not professional certifications. New Advanced assessments remain subject to academic content review and authorization.</p>
               </details>
 
               <TabsContent value="offered" className="mt-0">

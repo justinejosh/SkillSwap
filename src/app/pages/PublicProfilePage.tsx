@@ -1,3 +1,5 @@
+import { AssessmentLegend } from "@/app/components/AssessmentBadge";
+import { MetricPolicyNotice } from "@/app/components/MetricPolicyNotice";
 import { Button } from "@/app/components/ui/button";
 import { ArrowLeft, GraduationCap, Star, Repeat, Users } from "lucide-react";
 import { LoadingContent } from "@/app/components/PageSkeleton";
@@ -38,6 +40,7 @@ export function PortfolioContent({ profile }: { profile: PublicProfile }) {
   const academicParts = [
     profile.program?.label,
     profile.yearLevel?.name,
+    profile.department?.name,
   ].filter(Boolean);
 
   return (
@@ -50,6 +53,9 @@ export function PortfolioContent({ profile }: { profile: PublicProfile }) {
         </p>
       )}
 
+      {!profile.department && <p className="text-xs text-slate-600 dark:text-slate-300">Department unavailable. Academic similarity requires a validated program-to-department mapping.</p>}
+      <MetricPolicyNotice />
+      <AssessmentLegend />
       {/* Profile Header */}
       <div className="flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-5">
         {profile.avatarUrl ? (
@@ -78,7 +84,7 @@ export function PortfolioContent({ profile }: { profile: PublicProfile }) {
             </p>
           </div>
 
-          {/* Non-Static Academic Info Pills (Program & Year Level only) */}
+          {/* Academic details include only a validated department */}
           {academicParts.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 pt-0.5">
               {academicParts.map((item, idx) => (

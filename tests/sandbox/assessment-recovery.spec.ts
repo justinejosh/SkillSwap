@@ -13,7 +13,7 @@ test("rollback-isolated MySQL: retirement resume, inactive history and canonical
     await f.call("POST", "/auth/register", 201, undefined, { name: "SYNTHETIC RECOVERY FIXTURE", email, password: f.password, programId: p.id, yearLevelId: p.yearLevels[0].id });
     await f.call("POST", "/auth/verify-email", 200, undefined, { token: new URL(f.deliveries.get(email)!).hash.slice(7) });
     const user = await f.call("POST", "/auth/login", 200, undefined, { email, password: f.password });
-    const offer = await f.call("POST", "/profile/skills/offer", 201, user.token, { presetKey: "java-programming-fundamentals" });
+    const offer = await f.call("POST", "/profile/skills/offer", 201, user.token, { presetKey: "digital-illustration" });
     const id = offer.offering.id;
     const versions: any = {};
     for (const level of ["BASIC", "ADVANCED"]) {
@@ -57,7 +57,7 @@ test("rollback-isolated MySQL: retirement resume, inactive history and canonical
     await page.goto(`http://localhost:5180/assessments/${advanced.id}`);
     await expect(page.getByText(/This teaching skill was removed/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Submit Assessment" })).toBeDisabled();
-    const restored = await f.call("POST", "/profile/skills/offer", 201, user.token, { presetKey: "java-programming-fundamentals" });
+    const restored = await f.call("POST", "/profile/skills/offer", 201, user.token, { presetKey: "digital-illustration" });
     expect(restored.offering.id).toBe(id); expect(restored.offering.tier).toBe("AMATEUR");
     profile = await f.call("GET", "/profile", 200, user.token); expect(profile.offeredSkills[0].activeAdvancedAttemptId).toBe(advanced.id);
     const secondTab = await page.context().newPage();

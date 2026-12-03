@@ -335,7 +335,7 @@ test("institutional Google rejection leaves explicit email sign-in and recovery 
   await fixture(page, { errorStatus: 403, error: "Use an eligible institutional Google Workspace account under the approved Santa Rosa college-student policy." });
   await page.goto("/login"); await page.getByRole("button", { name: "Sign in with Google", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("eligible institutional");
-  await expect(page.getByRole("heading", { name: "Sign in with Email", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
   await expect(page.getByRole("button", { name: "Forgot password?", exact: true })).toBeVisible();
 });

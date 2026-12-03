@@ -54,7 +54,7 @@ for (const role of ["USER", "ADMIN"]) {
 
 test("chat polling handles expired authentication, removes private UI and stops polling", async ({ page }) => {
   const state = await fixture(page);
-  await page.goto("/chat");
+  await page.goto("/chat"); if ((page.viewportSize()?.width ?? 1280) < 768) await page.getByText("Synthetic Partner", { exact: true }).click();
   await expect(page.getByText("Synthetic private message")).toBeVisible();
   state.expired = true;
   await expect(page).toHaveURL(/\/login$/, { timeout: 8000 });

@@ -139,6 +139,7 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => navigate("/")}
+              aria-label="Back to Knoxite home"
               className="mx-auto inline-flex items-center gap-2 group cursor-pointer"
             >
               <div className="size-8 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-base shadow-xs shadow-blue-600/20 group-hover:bg-blue-700 transition-colors">

@@ -1,3 +1,4 @@
+import { MetricPolicyNotice } from "@/app/components/MetricPolicyNotice";
 import { PageSkeleton } from "@/app/components/PageSkeleton";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
@@ -107,11 +108,11 @@ export default function LeaderboardPage() {
             role="status"
             className="rounded-2xl bg-slate-50/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 px-4 py-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed"
           >
-            Complete swaps with at least 2 different partners to qualify for
-            the leaderboard. You can still browse matches and send swap requests
-            in the meantime.
+            {[...new Set<string>(viewer.reasons ?? [])].join(" ")} You can still browse matches and request swaps in the meantime.
           </p>
         )}
+        <MetricPolicyNotice leaderboard />
+        <p className="text-xs text-slate-600 dark:text-slate-300">Raw swap totals are shown as history.</p>
         <Tabs
           value={activeTab}
           onValueChange={(val: any) => setActiveTab(val)}

@@ -2,6 +2,12 @@
 
 Date: **2026-11-14 (Asia/Manila)**. Checkout: `C:\KNOXITE\SkillSwap`; branch: `dev-justine`.
 
+## December 1 sandbox expansion
+
+The verified `recovery-1` sandbox now has **30 published test-only versions across 15 skills**. Basic and Advanced were added for Java Programming Fundamentals, HTML & CSS Fundamentals, SQL Fundamentals, Database Management Basics, Computer Networking Basics, Computer Troubleshooting, Git & GitHub Basics, and Microsoft Excel Fundamentals. Verification matched all 14 original versions and all 16 added versions against their expected test-only content. The original seven-skill counts and procedures below document the initial release.
+
+On a schema-compatible sandbox checkout with the private draft files available locally, use `node knoxite-backend/development/assessmentDemo.cjs check-expanded` to verify the eight additions. The explicit `prepare-expanded` command uses the same authenticated, sandbox-only import flow and writes a separate private manifest. Drafts remain excluded from Git and future assessment publication to real students requires separate review. The running `recovery-1` application uses the schema-compatible local build at `de7ec03`. Starting the current branch against that older database can break login.
+
 ## Result and boundary
 
 **You can now take assessments in the normal browser at http://localhost:5180.** The verified `recovery-1` sandbox has **14 persistent test-only banks**: Basic and Advanced for seven existing presets, totalling 112 questions. Refresh an assessment page that was already open so it reloads availability. No application restart is needed for these database-backed bank additions.

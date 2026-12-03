@@ -210,6 +210,7 @@ export default function SignupPage() {
             <button
               type="button"
               onClick={() => navigate("/")}
+              aria-label="Back to Knoxite home"
               className="mx-auto inline-flex items-center gap-2 group cursor-pointer"
             >
               <div className="size-8 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-base shadow-xs shadow-blue-600/20 group-hover:bg-blue-700 transition-colors">
@@ -321,7 +322,7 @@ export default function SignupPage() {
 
                 <div className="space-y-1.5">
                   <Label htmlFor="signup-program" className={labelClasses}>
-                    College Program
+                    College program
                   </Label>
                   <select
                     required
@@ -350,7 +351,7 @@ export default function SignupPage() {
 
                 <div className="space-y-1.5">
                   <Label htmlFor="signup-year" className={labelClasses}>
-                    Year Level
+                    Year level
                   </Label>
                   <select
                     required

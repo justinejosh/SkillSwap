@@ -1,4 +1,21 @@
 import { test, expect, Page } from "@playwright/test";
+import { formatAssessmentQuestionText, syntheticAssessmentPrefix } from "../../src/app/lib/assessmentQuestionText";
+
+test("question presentation recognizes authored keys while retaining technical text", () => {
+  for (const [source, expected] of [
+    ["html-css-fundamentals-B09: Does @media (max-width: 600px) include 600px?", "Does @media (max-width: 600px) include 600px?"],
+    ["python-basics-B03: What does values[1:3] return?", "What does values[1:3] return?"],
+    ["javascript-fundamentals-A07: What does const do?", "What does const do?"],
+    ["sql-fundamentals-A10: SELECT name FROM users WHERE name IS NULL", "SELECT name FROM users WHERE name IS NULL"],
+    ["future-skill-2040-A123: What is <label for=\"name\">?", "What is <label for=\"name\">?"],
+    ["CSS: What does specificity mean?", "CSS: What does specificity mean?"],
+    ["What is the difference between HTML and CSS?", "What is the difference between HTML and CSS?"],
+    ["lambda x: x + 1", "lambda x: x + 1"],
+    ["skill-name-C01: Unknown tier", "skill-name-C01: Unknown tier"],
+    ["skill-name-B01:", "skill-name-B01:"],
+  ]) expect(formatAssessmentQuestionText(source)).toBe(expected);
+  expect(formatAssessmentQuestionText(syntheticAssessmentPrefix + "\nhtml-css-fundamentals-B09: What is CSS?")).toBe("What is CSS?");
+});
 
 async function fixture(page: Page, inactive = false, wantedOnly = false) {
   await page.addInitScript(() => {
@@ -37,7 +54,78 @@ test("missing Advanced bank is clearly unavailable and wanted skills have no ass
   await fixture(page, false, true); await page.goto("/assessments/offerings/offering");
   await expect(page.getByText("Assessment is unavailable for this skill and level.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Take Advanced Assessment" })).toBeDisabled();
-  await page.goto("/my-skills"); await page.getByRole("tab", { name: /Wants to Learn/ }).click();
+  await page.goto("/my-skills"); await page.getByRole("tab", { name: /Want to Learn/ }).click();
   await expect(page.getByText("Synthetic supported skill")).toBeVisible();
   await expect(page.getByRole("button", { name: /Assessment/ })).toHaveCount(0);
+});
+
+for (const theme of ["light", "dark"]) {
+  test(`assessment toolbar, answers and test disclosure stay readable in ${theme}`, async ({ page }, info) => {
+    await page.clock.install();
+    await fixture(page);
+    await page.route("**/api/assessments/attempts/resume", route => route.fulfill({ json: {
+      id: "resume", offeringId: "offering", skillName: "JavaScript Fundamentals", level: "BASIC",
+      status: "IN_PROGRESS", tier: "NOT_ASSESSED", assessmentVersion: 1, passingPercent: 80,
+      learningOutcomes: "SYNTHETIC TESTING ONLY — NOT SUBJECT-REVIEWED",
+      expiresAt: new Date(Date.now() + 600_000).toISOString(), score: null,
+      questions: Array.from({ length: 10 }, (_, i) => ({
+        id: `q${i}`, prompt: `SYNTHETIC TESTING ONLY — NOT SUBJECT-REVIEWED\nfuture-skill-${i % 2 ? "A" : "B"}${String(10 - i).padStart(2, "0")}: Question text ${i + 1}`,
+        options: [{ id: `a${i}`, text: "First answer" }, { id: `b${i}`, text: "Second answer " + "long-technical-value".repeat(8) }],
+      })),
+    } }));
+    await page.goto("/assessments/resume");
+    await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), theme === "dark");
+    await expect(page.getByRole("note")).toContainText("Test content has not been subject-reviewed");
+    await expect(page.locator("fieldset")).toHaveCount(10);
+    await expect(page.locator("legend").first()).toHaveText("Question 1Question text 1");
+    await expect(page.locator("legend").last()).toHaveText("Question 10Question text 10");
+    await expect(page.locator("legend").filter({ hasText: "future-skill" })).toHaveCount(0);
+    await expect(page.locator("legend").filter({ hasText: "SYNTHETIC TESTING ONLY" })).toHaveCount(0);
+    await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "0");
+    const first = page.locator("fieldset").first();
+    await first.getByRole("radio", { name: "First answer", exact: true }).check();
+    await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+    await first.getByRole("radio", { name: "First answer", exact: true }).focus();
+    await page.keyboard.press("ArrowDown");
+    await expect(first.getByRole("radio").nth(1)).toBeChecked();
+    await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+    await page.getByRole("button", { name: "Submit Assessment", exact: true }).scrollIntoViewIfNeeded();
+    await expect(page.getByRole("timer")).toBeInViewport();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`assessment-${theme}.png`) });
+    await expect(page.getByRole("timer")).toHaveClass(/text-blue-800/);
+    await page.clock.fastForward(301_000);
+    await expect(page.getByRole("timer")).toHaveClass(/text-amber-800/);
+    await page.clock.fastForward(240_000);
+    await expect(page.getByRole("timer")).toHaveClass(/text-red-800/);
+    page.once("dialog", async dialog => { expect(dialog.message()).toContain("9 unanswered"); await dialog.dismiss(); });
+    await page.getByRole("button", { name: "Submit Assessment", exact: true }).click();
+    await expect(first.getByRole("radio").nth(1)).toBeChecked();
+    await page.route("**/api/assessments/attempts/resume/submit", route => route.fulfill({ status: 503, json: { error: "Synthetic submission unavailable" } }));
+    const submission = page.waitForRequest(request => request.url().endsWith("/attempts/resume/submit"));
+    page.once("dialog", dialog => dialog.accept());
+    await page.getByRole("button", { name: "Submit Assessment", exact: true }).click();
+    expect((await submission).postDataJSON()).toEqual({ answers: [{ questionId: "q0", optionId: "b0" }] });
+
+  });
+}
+
+ test("restricted Advanced attempts retain history and Verified tiers without exposing questions", async ({page})=>{
+  await fixture(page);
+  await page.route("**/api/assessments/attempts/restricted",route=>route.fulfill({json:{id:"restricted",offeringId:"offering",offeringActive:true,skillName:"Synthetic supported skill",level:"ADVANCED",status:"IN_PROGRESS",tier:"VERIFIED",assessmentRestricted:true,restrictionReason:"Advanced assessments are temporarily unavailable pending academic content review and authorization.",assessmentVersion:3,passingPercent:80,expiresAt:new Date(Date.now()+60000).toISOString(),score:null,questions:[]}}));
+  await page.goto("/assessments/restricted");await expect(page.getByRole("status",{name:"Assessment access restriction"})).toContainText("academic content review");await expect(page.getByRole("radio")).toHaveCount(0);await expect(page.getByRole("button",{name:"Submit Assessment",exact:true})).toHaveCount(0);await expect(page.getByText("Verified",{exact:true})).toBeVisible();
+});
+
+test("temporary Advanced restriction preserves unexpired answer drafts without extending the deadline",async({page})=>{
+  await fixture(page);await page.goto("/assessments/resume");
+  const result=await page.evaluate(async()=>{
+    const drafts=await import(String("/src/app/lib/assessmentDraft.ts"));
+    const active={id:"held-advanced",status:"IN_PROGRESS",expiresAt:new Date(Date.now()+60000).toISOString(),questions:[{id:"q",options:[{id:"a"}]}]};
+    drafts.saveAssessmentDraft(active,{q:"a"});const key="knoxite-assessment-draft:owner:held-advanced";const before=sessionStorage.getItem(key);
+    const restricted={...active,assessmentRestricted:true,questions:[]};drafts.saveAssessmentDraft(restricted,{});
+    const preserved=sessionStorage.getItem(key)===before;const hidden=drafts.restoreAssessmentDraft(restricted);const resumed=drafts.restoreAssessmentDraft(active);
+    drafts.saveAssessmentDraft({...restricted,expiresAt:new Date(Date.now()-1).toISOString()},{});
+    return{preserved,hidden,resumed,expiredCleared:sessionStorage.getItem(key)===null};
+  });
+  expect(result).toEqual({preserved:true,hidden:{},resumed:{q:"a"},expiredCleared:true});
 });

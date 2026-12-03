@@ -260,7 +260,7 @@ test("expired reset links offer a retry path and recovery pages fit both themes"
   await expect(page.getByRole("alert")).toContainText("invalid or expired");
 
   async function checkLayout() {
-    await expect(page.getByText("Knoxite", { exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Back to Knoxite home", exact: true })).toBeVisible();
     for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 720 });
       let lightBackground: string | undefined;

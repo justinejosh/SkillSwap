@@ -292,12 +292,12 @@ export default function ProfilePage() {
                     aria-label="Exchange statistics"
                     className="grid grid-cols-3 divide-x divide-slate-200/80 dark:divide-slate-700 mt-4 py-3 px-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 w-full max-w-md"
                   >
-                    <div className="min-w-0 text-center px-2">
+                    <div className="min-w-0 text-center px-1 sm:px-2">
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-widest block mb-0.5">
                         Rating
                       </span>
                       <div className="flex items-center justify-center gap-1">
-                        <Star className="size-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                        <Star className="hidden sm:block size-3.5 fill-amber-400 text-amber-400 shrink-0" />
                         <span
                           className={`${
                             profile?.metrics?.averageRating == null
@@ -306,13 +306,13 @@ export default function ProfilePage() {
                           } text-slate-900 dark:text-white`}
                         >
                           {profile?.metrics?.averageRating == null
-                            ? "No reviews"
+                            ? "No reviews yet"
                             : Number(profile.metrics.averageRating).toFixed(1)}
                         </span>
                       </div>
                     </div>
 
-                    <div className="min-w-0 text-center px-2">
+                    <div className="min-w-0 text-center px-1 sm:px-2">
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-widest block mb-0.5">
                         Swaps
                       </span>
@@ -326,13 +326,13 @@ export default function ProfilePage() {
                           } text-slate-900 dark:text-white`}
                         >
                           {profile?.metrics?.completedSwaps == null
-                            ? "Pending"
+                            ? "Awaiting validation"
                             : profile.metrics.completedSwaps}
                         </span>
                       </div>
                     </div>
 
-                    <div className="min-w-0 text-center px-2">
+                    <div className="min-w-0 text-center px-1 sm:px-2">
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-widest block mb-0.5">
                         Partners
                       </span>
@@ -346,7 +346,7 @@ export default function ProfilePage() {
                           } text-slate-900 dark:text-white`}
                         >
                           {profile?.metrics?.uniqueRatingPartners == null
-                            ? "0"
+                            ? "Unavailable"
                             : profile.metrics.uniqueRatingPartners}
                         </span>
                       </div>
@@ -374,6 +374,7 @@ export default function ProfilePage() {
                       {profileError}
                     </p>
                   )}
+                  <div className="space-y-2"><Label htmlFor="gender">Gender Identity</Label><select id="gender" value={gender} onChange={e=>setGender(e.target.value)} className="w-full rounded-lg border bg-white p-2 dark:bg-slate-800"><option>Prefer not to say</option><option>Male</option><option>Female</option></select></div>
                   <div className="space-y-2">
                     <Label htmlFor="program">College program</Label>
                     <select

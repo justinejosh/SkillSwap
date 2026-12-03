@@ -4,18 +4,18 @@ import { readFileSync } from "node:fs";
 import { randomBytes, createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { privateSandbox } from "./state";
+import { privateSandbox, assertSandboxCheckout } from "./state";
 
 // Test-only: all fixture writes stay inside one uncommitted transaction. Nested
 // application transactions reuse that connection; teardown rolls back ONLY
 // fixture work. No schema commands, shared publication or production bypass.
-export async function isolatedAssessmentApp() {
+export async function isolatedAssessmentApp(options: { sessionTimeouts?: boolean } = {}) {
   const root = process.cwd(), require = createRequire(join(root, "package.json"));
   const { settings, directory, profile } = privateSandbox();
   const dev = join(root, "knoxite-backend/development");
   const ownership = require(join(dev, "databaseIdentity.cjs")), identity = require(join(dev, "identity.cjs"));
   function check(ok: boolean) { if (!ok) throw new Error("Isolated assessment fixture guard failed"); }
-  check(spawnSync("git", ["branch", "--show-current"], { encoding: "utf8" }).stdout.trim() === "dev-justine");
+  assertSandboxCheckout();
   const inspect = (args: string[]) => { const r = spawnSync("docker", args, { encoding: "utf8", windowsHide: true }); check(r.status === 0); return JSON.parse(r.stdout)[0]; };
   const metadata = { container: inspect(["inspect", profile.container]), volume: inspect(["volume", "inspect", profile.volume]) };
   const text = readFileSync(join(directory, "settings.json"), "utf8");
@@ -62,16 +62,18 @@ export async function isolatedAssessmentApp() {
   const { loadConfig } = require(join(root, "knoxite-backend/dist/lib/config.js"));
   const { createApp } = require(join(root, "knoxite-backend/dist/app.js"));
   const deliveries = new Map<string, string>();
-  const config = loadConfig({ NODE_ENV: "development", JWT_SECRET: randomBytes(48).toString("base64url"), INSTITUTION_EMAIL_DOMAINS: "assessment.knoxite.test", CAMPUS_EMAIL_SUFFIX: "lag", EMAIL_VERIFICATION_REQUIRED: "true", PUBLIC_APP_URL: "http://localhost:5180", CORS_ORIGINS: "http://localhost:5180,http://localhost:5181,http://127.0.0.1:5174", GOOGLE_SIGN_IN_ENABLED: "false" });
+  const config = loadConfig({ NODE_ENV: "development", SESSION_TIMEOUTS_ENABLED: options.sessionTimeouts ? "true" : "false", ADVANCED_ASSESSMENTS_ENABLED: "true", JWT_SECRET: randomBytes(48).toString("base64url"), INSTITUTION_EMAIL_DOMAINS: "assessment.knoxite.test", CAMPUS_EMAIL_SUFFIX: "lag", EMAIL_VERIFICATION_REQUIRED: "true", PUBLIC_APP_URL: "http://localhost:5180", CORS_ORIGINS: "http://localhost:5180,http://localhost:5181,http://127.0.0.1:5174", GOOGLE_SIGN_IN_ENABLED: "false", REGISTRATION_CONSENT_ENABLED: "true", REGISTRATION_NOTICE_VERSION: "DRAFT_ISOLATED_ASSESSMENT_v1" });
   server = createApp(db, config, async (email: string, link: string) => { deliveries.set(email, link); }).listen(0, "127.0.0.1");
   await once(server, "listening");
   const api = `http://127.0.0.1:${server.address().port}/api`;
   async function call(method: string, path: string, status: number, token?: string, body?: unknown) {
+    // Synthetic fixture registration explicitly accepts its development draft notice.
+    if(path === "/auth/register" && body && typeof body === "object") body={termsAccepted:true,noticeVersion:config.registrationConsent.version,...body};
     const r = await fetch(api + path, { method, redirect: "error", headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
     if (r.status !== status) throw new Error(`${method} ${path} expected ${status}, received ${r.status}`);
     return r.json() as Promise<any>;
   }
-  return { db, api, call, password, admin, deliveries,
+  return { db, api, call, password, admin, deliveries, access: config,
     async sharedUnchanged() { check(await snapshot() === before); },
     async close() {
       try {

@@ -50,7 +50,7 @@ test("initial authentication is a neutral skeleton and an expired session never 
 
 for (const item of [
   { route: "/dashboard", path: "/api/swaps", after: 0, layout: "dashboard", label: "Loading dashboard..." },
-  { route: "/knox-hub", path: "/api/matches", after: 0, layout: "cards", label: "Loading matches..." },
+  { route: "/knox-hub", path: "/api/matches/hub", after: 0, layout: "cards", label: "Loading matches..." },
   { route: "/my-skills", path: "/api/profile", after: 1, layout: "cards", label: "Loading your skills..." },
   { route: "/profile", path: "/api/profile", after: 1, layout: "profile", label: "Loading your profile..." },
   { route: "/chat", path: "/api/swaps", after: 0, layout: "messages", label: "Loading conversations..." },

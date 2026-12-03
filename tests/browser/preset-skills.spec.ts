@@ -81,7 +81,7 @@ test("every category supplies ten presets, with case-insensitive keyboard select
 test("wanted skills select the same catalog reference by touch or mouse", async ({ page }) => {
   const state = await fixture(page);
   await page.getByLabel("Exchange Direction", { exact: true }).click();
-  await page.getByRole("option", { name: "Wants to Learn (Request a skill)", exact: true }).click();
+  await page.getByRole("option", { name: "Want to Learn (Request a skill)", exact: true }).click();
   await category(page, "Language");
   await page.getByLabel("Choose a Skill", { exact: true }).fill("grammar");
   await page.getByRole("option", { name: "English Grammar", exact: true }).click();

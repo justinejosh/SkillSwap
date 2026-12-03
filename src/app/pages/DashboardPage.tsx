@@ -239,9 +239,9 @@ export default function DashboardPage() {
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
+    <div className="knoxite-surface min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
       <div className="sticky top-4 z-30 px-4 sm:px-6">
-        <header className="max-w-7xl mx-auto flex items-center justify-between px-5 py-3 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <header className="max-w-7xl mx-auto flex items-center justify-between gap-2 px-3 sm:px-5 py-3 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div
             onClick={() => navigate("/dashboard")}
             className="flex items-center gap-2.5 cursor-pointer"
@@ -250,13 +250,13 @@ export default function DashboardPage() {
               K
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
+              <span className="hidden min-[360px]:inline text-xl font-black text-slate-900 dark:text-white tracking-tight">
                 Knoxite
               </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
             {successMessage && (
               <Badge className="bg-emerald-600 text-white font-semibold px-3 py-1 rounded-lg mr-2">
                 {successMessage}
@@ -379,7 +379,7 @@ export default function DashboardPage() {
                       aria-pressed={isDarkMode}
                       className="w-full flex items-center justify-between px-3 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors text-left group"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex shrink-0 items-center gap-1 sm:gap-3">
                         <div className="size-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 group-hover:bg-transparent group-hover:text-blue-600 flex items-center justify-center transition-colors">
                           {isDarkMode ? (
                             <Sun className="size-4 text-amber-500" />

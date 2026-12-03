@@ -221,7 +221,7 @@ async function fixture(page: Page, initialTier = "NOT_ASSESSED") {
     else if (path === "/swaps/request" && method === "POST") {
       state.requests.push(body);
       data = { id: "synthetic-request", status: "PENDING" };
-    } else if (path === "/matches") data = state.matches;
+    } else if ((path === "/matches" || path === "/matches/hub")) data = state.matches;
     else if (["/swaps", "/swap-requests"].includes(path)) data = [];
     else {
       await route.fulfill({
@@ -417,7 +417,7 @@ test("server-authoritative roles recover a tampered browser role without a redir
   await page.goto("/admin/assessments");
   await expect(page).toHaveURL(/\/dashboard$/);
   await expect(
-    page.getByRole("heading", { name: "Compatible Peer Matches" }),
+    page.getByRole("heading", { name: "Compatible Student Matches" }),
   ).toBeVisible();
   expect(
     await page.evaluate(
@@ -457,6 +457,8 @@ test("reciprocal match cards show evidence gaps and provide a working public-pro
       { id: "s1", name: "Fixture teaching", tier: "NOT_ASSESSED" },
     ],
     wantedSkills: [{ id: "s2", name: "Fixture learning" }],
+    matchingOfferedSkills: [{id:"s1",name:"Fixture teaching"}],
+    matchingWantedSkills: [{id:"s2",name:"Fixture learning"}],
     matchDetails: {
       averageRating: null,
       ratingCount: 0,
@@ -465,7 +467,7 @@ test("reciprocal match cards show evidence gaps and provide a working public-pro
       missing: ["No validated peer ratings", "Incomplete academic information"],
     },
   });
-  await page.goto("/knox-hub");
+  await page.goto("/knox-hub"); await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
   await expect(page.getByText("Unranked", { exact: true })).toBeVisible();
   await expect(page.getByText("4.8", { exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "View Profile", exact: true }).click();
@@ -512,7 +514,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
       localStorage.setItem("knoxite_onboarding_completed", "true"),
     );
     state.matches.push(unrankedPeer());
-    await page.goto(path);
+    await page.goto(path); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
     const group = page.getByRole("region", {
       name: "Matches awaiting enough evidence (1)",
       exact: true,
@@ -574,7 +576,7 @@ test("mixed cohorts keep unranked matches in a separate visible group without as
     },
     peer,
   );
-  await page.goto("/knox-hub");
+  await page.goto("/knox-hub"); await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
   await expect(
     page.getByRole("region", { name: "Matches awaiting enough evidence (1)" }),
   ).toBeVisible();
@@ -606,7 +608,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
       matchDetails: { averageRating: rating, completionRate: completion, ratingCount: 1,
         uniqueRatingPartners: 1, proximity: { value: proximity, reason: "Synthetic academic fixture." }, missing: [] },
     })), unrankedPeer());
-    await page.goto(path);
+    await page.goto(path); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
     const scored = page.getByRole("region", { name: "Peers with match scores (3)", exact: true });
     await expect(scored.getByRole("article")).toHaveCount(3);
     await expect(scored.getByRole("article").getByRole("heading", { level: 3 })).toHaveText(["User B", "User D", "User C"]);
@@ -631,7 +633,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     state.matches.push(...[100, 88.76, 88.7, 0, null].map((score, i) => ({
       ...unrankedPeer(`format-${i}`, `Formatting Peer ${i}`), matchScore: score,
     })));
-    await page.goto(path);
+    await page.goto(path); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
     const ranked = page.getByRole("region", { name: "Peers with match scores (4)", exact: true });
     await expect(ranked.getByRole("article").getByRole("heading", { level: 3 })).toHaveText(["Formatting Peer 0", "Formatting Peer 1", "Formatting Peer 2", "Formatting Peer 3"]);
     for (const label of ["100.0% Match Score", "88.8% Match Score", "88.7% Match Score", "0.0% Match Score"])
@@ -708,7 +710,7 @@ test("activity order follows distinct partners rather than larger raw swap total
   const names = page.getByRole("tabpanel").getByRole("heading", { level: 3 });
   await expect(names).toHaveText(["Diverse Student", "Repeat Student"]);
   await expect(
-    page.getByText("100 recorded completed swaps", { exact: false }),
+    page.getByText("100", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByText("Raw swap totals are shown as history.", { exact: false }),
@@ -1038,10 +1040,10 @@ test("empty catalog responses never appear as usable registration choices", asyn
 for(const path of ["/dashboard","/knox-hub"]){
   test(`minimal compatible peer header counts matches without a standalone tab at ${path}`,async({page})=>{
     const state=await fixture(page);await page.addInitScript(()=>localStorage.setItem("knoxite_onboarding_completed","true"));
-    state.matches.push(unrankedPeer("only","Synthetic Only Peer"));await page.goto(path);
+    state.matches.push(unrankedPeer("only","Synthetic Only Peer"));await page.goto(path); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
     await expect(page.getByRole("heading",{name:"Compatible peers",exact:true})).toBeVisible();await expect(page.getByText("1 match found",{exact:true})).toBeVisible();await expect(page.getByRole("navigation",{name:"Match groups",exact:true})).toHaveCount(0);
     await expect(page.getByText("0.0% Match Score",{exact:true})).toHaveCount(0);await expect(page.getByRole("button",{name:"Request Swap",exact:true})).toBeEnabled();
-    state.matches.push({...unrankedPeer("two","Synthetic Scored Peer"),matchScore:88.7},unrankedPeer("three","Synthetic Third Peer"));await page.reload();
+    state.matches.push({...unrankedPeer("two","Synthetic Scored Peer"),matchScore:88.7},unrankedPeer("three","Synthetic Third Peer"));await page.reload(); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
     await expect(page.getByText("3 matches found",{exact:true})).toBeVisible();await expect(page.getByText("88.7% Match Score",{exact:true})).toBeVisible();
     await expect(page.getByRole("region",{name:"Matches awaiting enough evidence (2)",exact:true}).getByRole("article")).toHaveCount(2);
     await expect(page.getByText("Ranked Matches",{exact:false})).toHaveCount(0);await page.getByText("How matching works",{exact:true}).click();await expect(page.getByText("Match scores combine peer ratings",{exact:false})).toBeVisible();

@@ -1,22 +1,22 @@
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Clock3 } from "lucide-react";
 import { LoadingContent } from "@/app/components/PageSkeleton";
+import { AdvancedAssessmentScope } from "@/app/components/AdvancedAssessmentScope";
 import { FormEvent, useContext, useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { api, ApiError } from "@/app/lib/api";
 import { Button } from "@/app/components/ui/button";
 import {
   AssessmentBadge,
+  AssessmentLegend,
   AssessmentTier,
 } from "@/app/components/AssessmentBadge";
-import {
-  restoreAssessmentDraft,
-  saveAssessmentDraft,
-} from "@/app/lib/assessmentDraft";
+import { AssessmentPrompt } from "@/app/components/AssessmentPrompt";
+import { restoreAssessmentDraft, saveAssessmentDraft } from "@/app/lib/assessmentDraft";
 import { SessionTimeoutContext } from "@/app/components/SessionGuardian";
-
+import { formatAssessmentQuestionText, syntheticAssessmentPrefix } from "@/app/lib/assessmentQuestionText";
 type Level = "BASIC" | "ADVANCED";
-
 interface Availability {
+  advancedAssessmentsEnabled?: boolean;
   offeringId: string;
   isActive?: boolean;
   skillName: string;
@@ -43,8 +43,9 @@ interface Availability {
     startedAt: string;
   }[];
 }
-
 interface Attempt {
+  assessmentRestricted?: boolean;
+  restrictionReason?: string | null;
   id: string;
   offeringActive?: boolean;
   offeringId: string;
@@ -68,13 +69,6 @@ interface Attempt {
     options: { id: string; text: string }[];
   }[];
 }
-
-const primaryButtonClass =
-  "bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500";
-
-const secondaryButtonClass =
-  "border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200";
-
 export default function AssessmentPage() {
   const sessionPolicyActive = useContext(SessionTimeoutContext);
   const { offeringId, attemptId } = useParams();
@@ -86,16 +80,14 @@ export default function AssessmentPage() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(Date.now());
-
+  const [advancedPrompt, setAdvancedPrompt] = useState(false);
   useEffect(() => {
     if (sessionPolicyActive && attempt) saveAssessmentDraft(attempt, answers);
   }, [sessionPolicyActive, attempt, answers]);
-
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
-
   useEffect(() => {
     let live = true;
     setLoading(true);
@@ -103,7 +95,7 @@ export default function AssessmentPage() {
     setAttempt(null);
     setAvailability(null);
     setAnswers({});
-
+    setAdvancedPrompt(false);
     const load = async () => {
       if (attemptId) {
         const a = await api<Attempt>(`/assessments/attempts/${attemptId}`);
@@ -115,6 +107,13 @@ export default function AssessmentPage() {
         );
         if (!live) return;
         setAvailability(info);
+        setAdvancedPrompt(
+          a.status === "PASSED" &&
+            a.level === "BASIC" &&
+            a.tier === "AMATEUR" &&
+            !a.advancedPromptDismissed &&
+            info.levels.some((l) => l.level === "ADVANCED" && l.supported),
+        );
       } else if (offeringId) {
         const info = await api<Availability>(
           `/assessments/offerings/${offeringId}`,
@@ -122,7 +121,6 @@ export default function AssessmentPage() {
         if (live) setAvailability(info);
       }
     };
-
     void load()
       .catch((e) => {
         if (live) setError(e.message);
@@ -130,12 +128,10 @@ export default function AssessmentPage() {
       .finally(() => {
         if (live) setLoading(false);
       });
-
     return () => {
       live = false;
     };
   }, [offeringId, attemptId]);
-
   function showError(e: any) {
     setError(
       e.message +
@@ -144,7 +140,6 @@ export default function AssessmentPage() {
           : ""),
     );
   }
-
   async function start(level: Level) {
     setBusy(true);
     setError("");
@@ -160,7 +155,6 @@ export default function AssessmentPage() {
       setBusy(false);
     }
   }
-
   async function submit(event: FormEvent) {
     event.preventDefault();
     if (!attempt) return;
@@ -194,184 +188,129 @@ export default function AssessmentPage() {
         `/assessments/offerings/${result.offeringId}`,
       );
       setAvailability(info);
+      setAdvancedPrompt(
+        info.advancedAssessmentsEnabled !== false &&
+          result.status === "PASSED" &&
+          result.level === "BASIC" &&
+          result.tier === "AMATEUR" &&
+          !result.advancedPromptDismissed &&
+          info.levels.some((l) => l.level === "ADVANCED" && l.supported),
+      );
     } catch (e) {
       showError(e);
     } finally {
       setBusy(false);
     }
   }
-
   const remaining = attempt
     ? Math.max(
         0,
         Math.ceil((new Date(attempt.expiresAt).getTime() - now) / 1000),
       )
     : 0;
-
-  const basicLevels =
-    availability?.levels.filter((level) => level.level === "BASIC") || [];
-  const basicAttempts =
-    availability?.attempts.filter((a) => a.level === "BASIC") || [];
-
+  const answered = attempt?.questions.filter(q => q.options.some(o => o.id === answers[q.id])).length ?? 0;
+  const synthetic = !!attempt && (attempt.learningOutcomes?.includes(syntheticAssessmentPrefix) || attempt.questions.some(q => q.prompt.startsWith(syntheticAssessmentPrefix)));
   return (
-    <main className="min-h-screen knoxite-surface p-4 text-slate-900 dark:text-slate-100">
+    <main className="knoxite-surface min-h-screen p-4 text-slate-900 dark:text-slate-100">
       <div className="mx-auto max-w-3xl space-y-5">
-        <Button
-          asChild
-          variant="outline"
-          size="sm"
-          className={`rounded-lg ${secondaryButtonClass}`}
-        >
-          <Link to="/my-skills">
-            <ArrowLeft className="size-4" aria-hidden="true" />
-            Back to My Skills
-          </Link>
-        </Button>
-
+        <Button asChild variant="outline" size="sm" className="rounded-lg"><Link to="/my-skills"><ArrowLeft className="size-4" aria-hidden="true" />Back to My Skills</Link></Button>
         <div className="space-y-6 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-2xl font-bold capitalize">
-              {attempt?.skillName ||
-                availability?.skillName ||
-                "Skill assessment"}
-            </h1>
-            {(attempt || availability) && (
-              <AssessmentBadge tier={attempt?.tier || availability!.tier} />
-            )}
-          </div>
-
+          <h1 className="text-2xl font-bold capitalize">
+            {attempt?.skillName ||
+              availability?.skillName ||
+              "Skill assessment"}
+          </h1>
           {error && (
             <p
               role="alert"
-              className="rounded-xl border border-red-300 bg-red-50/70 p-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
+              className="rounded border border-red-300 p-3 text-red-700 dark:text-red-300"
             >
               {error}
             </p>
           )}
-
-          {loading && (
-            <LoadingContent layout="form" label="Loading assessment..." />
+          {loading && <LoadingContent layout="form" label="Loading assessment..." />}
+          {(attempt || availability) && (
+            <AssessmentBadge tier={attempt?.tier || availability!.tier} />
           )}
-
-          {(attempt?.offeringActive === false ||
-            availability?.isActive === false) && (
-            <p
-              role="status"
-              className="rounded-xl border border-amber-300 bg-amber-50/70 p-3 text-sm text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200"
-            >
-              This teaching skill was removed. Your history and earned tier are
-              retained. Restore the skill in My Skills before continuing an
-              assessment.
-            </p>
+          {(attempt?.offeringActive === false || availability?.isActive === false) && (
+            <p role="status">This teaching skill was removed. Your history and earned tier are retained. Restore the skill in My Skills before continuing an assessment.</p>
           )}
-
-          {attempt?.learningOutcomes && (
-            <p className="whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">
-              <strong className="text-slate-900 dark:text-white">
+          {attempt?.level === "ADVANCED" && <AdvancedAssessmentScope />}
+          {attempt?.learningOutcomes && attempt.learningOutcomes !== syntheticAssessmentPrefix && (
+            <p className="whitespace-pre-wrap text-sm">
+              <strong>
                 Learning outcomes for version {attempt.assessmentVersion}:
               </strong>{" "}
               {attempt.learningOutcomes}
             </p>
           )}
-
           {attempt ? (
             attempt.status === "IN_PROGRESS" ? (
+              attempt.assessmentRestricted ? <p role="status" aria-label="Assessment access restriction" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">{attempt.restrictionReason} Your saved attempt is retained. No questions or grading are available while access is restricted.</p> :
               <form onSubmit={submit} className="space-y-7">
-                <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200/80 bg-slate-50/80 px-4 py-3 text-sm dark:border-slate-800 dark:bg-slate-800/50">
-                  <p className="flex flex-wrap items-center gap-y-1 text-slate-600 dark:text-slate-300">
-                    <span>Basic knowledge assessment</span>
-                    <span
-                      aria-hidden="true"
-                      className="mx-2 text-slate-300 dark:text-slate-700"
-                    >
-                      |
-                    </span>
-                    <span>Version {attempt.assessmentVersion}</span>
-                    <span
-                      aria-hidden="true"
-                      className="mx-2 text-slate-300 dark:text-slate-700"
-                    >
-                      |
-                    </span>
-                    <span>Passing threshold {attempt.passingPercent}%</span>
-                  </p>
-                  <p
-                    role="timer"
-                    aria-label="Time remaining"
-                    className="font-mono font-bold text-blue-600 dark:text-blue-400"
-                  >
-                    {Math.floor(remaining / 60)}:
-                    {String(remaining % 60).padStart(2, "0")}
-                  </p>
+                <div className="sticky top-0 z-10 -mx-2 space-y-3 border-b border-slate-200 bg-white px-2 py-3 dark:border-slate-700 dark:bg-slate-900" aria-label="Assessment progress">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                      <p className="font-medium text-slate-900 dark:text-slate-100">{attempt.level === "BASIC" ? "Basic knowledge assessment" : "Advanced applied assessment"}</p>
+                      <p>Version {attempt.assessmentVersion} · {attempt.questions.length} questions · Pass at {attempt.passingPercent}%</p>
+                    </div>
+                    <div role="timer" aria-label="Time remaining" className={`flex shrink-0 items-center gap-2 rounded-lg border px-3 py-2 ${remaining <= 60 ? "border-red-300 bg-red-50 text-red-800 dark:border-red-800 dark:bg-red-950 dark:text-red-200" : remaining <= 300 ? "border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200" : "border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200"}`}>
+                      <Clock3 className="size-4" aria-hidden="true" />
+                      <div><p className="text-xs font-medium">Time Remaining</p><p className="text-xl font-semibold tabular-nums">{String(Math.floor(remaining / 60)).padStart(2, "0")}:{String(remaining % 60).padStart(2, "0")}</p></div>
+                    </div>
+                  </div>
+                  <div>
+                    <p className="mb-1.5 text-sm text-slate-600 dark:text-slate-300" aria-live="polite">{answered} of {attempt.questions.length} questions answered</p>
+                    <div role="progressbar" aria-label="Answered questions" aria-valuemin={0} aria-valuemax={attempt.questions.length} aria-valuenow={answered} className="h-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700">
+                      <div className="h-full bg-blue-600 dark:bg-blue-400" style={{ width: `${attempt.questions.length ? answered / attempt.questions.length * 100 : 0}%` }} />
+                    </div>
+                  </div>
                 </div>
-
-                {!remaining && (
-                  <p
-                    role="alert"
-                    className="text-sm font-medium text-red-700 dark:text-red-300"
-                  >
-                    This attempt has expired. Refresh to view your retake
-                    eligibility.
-                  </p>
-                )}
-
-                <p className="text-sm text-slate-600 dark:text-slate-300">
-                  Starting an attempt counts toward the retake limit. Refreshing
-                  keeps the same questions and deadline; unsent answer
-                  selections{" "}
-                  {sessionPolicyActive
-                    ? "are saved in this tab until the attempt expires or you log out."
-                    : "may need to be selected again."}
+                {synthetic && <p role="note" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">Sandbox assessment · Test content has not been subject-reviewed.</p>}
+                {!remaining && <p role="alert">This attempt has expired. Refresh to view your retake eligibility.</p>}
+                <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                  Select one answer per question. Submission is final. Refreshing keeps the same deadline; unsent selections {sessionPolicyActive ? "are saved in this tab until expiry or logout." : "may need to be selected again."}
                 </p>
-
                 {attempt.questions.map((q, index) => (
                   <fieldset
                     key={q.id}
-                    disabled={
-                      busy || !remaining || attempt.offeringActive === false
-                    }
-                    className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700"
+                    disabled={busy || !remaining || attempt.offeringActive === false}
+                    className="min-w-0 space-y-3 rounded-xl border border-slate-200 p-4 sm:p-5 dark:border-slate-700"
                   >
-                    <legend className="max-w-full whitespace-pre-wrap break-words px-1 font-semibold">
-                      {index + 1}. {q.prompt}
+                    <legend className="max-w-full whitespace-pre-wrap px-1 text-base leading-relaxed font-semibold [overflow-wrap:anywhere]">
+                      <span className="mb-1 block text-sm font-medium text-slate-600 dark:text-slate-300">Question {index + 1}</span>
+                      {formatAssessmentQuestionText(q.prompt)}
                     </legend>
                     {q.options.map((option) => (
                       <label
                         key={option.id}
-                        className="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-200 p-3 hover:bg-slate-50/70 focus-within:ring-2 focus-within:ring-blue-600 dark:border-slate-700 dark:hover:bg-slate-800/50"
+                        className={`flex min-h-12 items-start gap-3 rounded-lg border p-3 text-sm leading-relaxed focus-within:ring-2 focus-within:ring-blue-600 focus-within:ring-offset-2 dark:focus-within:ring-blue-400 dark:focus-within:ring-offset-slate-900 ${busy || !remaining || attempt.offeringActive === false ? "cursor-default opacity-70" : "cursor-pointer"} ${answers[q.id] === option.id ? "border-blue-500 bg-blue-50 dark:border-blue-400 dark:bg-blue-950" : "border-slate-200 hover:border-slate-400 hover:bg-slate-50 dark:border-slate-700 dark:hover:border-slate-500 dark:hover:bg-slate-800"}`}
                       >
                         <input
-                          className="mt-1"
+                          className="mt-1 size-4 shrink-0 accent-blue-600 dark:accent-blue-400"
                           type="radio"
                           name={q.id}
                           value={option.id}
                           checked={answers[q.id] === option.id}
-                          onChange={() =>
-                            setAnswers((a) => {
-                              const next = { ...a, [q.id]: option.id };
-                              if (sessionPolicyActive)
-                                saveAssessmentDraft(attempt, next);
-                              return next;
-                            })
-                          }
+                          onChange={() => setAnswers((a) => {
+                            const next = { ...a, [q.id]: option.id };
+                            if (sessionPolicyActive) saveAssessmentDraft(attempt, next);
+                            return next;
+                          })}
                         />
-                        <span className="whitespace-pre-wrap break-words">
+                        <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
                           {option.text}
                         </span>
                       </label>
                     ))}
                   </fieldset>
                 ))}
-
-                <Button
-                  type="submit"
-                  className={primaryButtonClass}
-                  disabled={
-                    busy || !remaining || attempt.offeringActive === false
-                  }
-                >
-                  {busy ? "Submitting..." : "Submit Assessment"}
-                </Button>
+                <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5 dark:border-slate-700">
+                  <div className="text-sm"><p className="font-medium">{answered} of {attempt.questions.length} answered</p><p className="mt-1 text-slate-600 dark:text-slate-300">Review your answers before submitting.</p></div>
+                  <Button type="submit" className="w-full rounded-lg bg-blue-600 text-white hover:bg-blue-700 sm:w-auto" disabled={busy || !remaining || attempt.offeringActive === false}>
+                    {busy ? "Submitting..." : "Submit Assessment"}
+                  </Button>
+                </footer>
               </form>
             ) : (
               <div className="space-y-4" role="status">
@@ -383,30 +322,23 @@ export default function AssessmentPage() {
                       : "Passing threshold not reached"}
                 </h2>
                 {attempt.score !== null && (
-                  <p className="text-sm text-slate-600 dark:text-slate-300">
+                  <p>
                     {attempt.earnedPoints}/{attempt.possiblePoints} points (
-                    {attempt.score.toFixed(1)}%)
-                    <span
-                      aria-hidden="true"
-                      className="mx-2 text-slate-300 dark:text-slate-700"
-                    >
-                      |
-                    </span>
-                    Passing threshold: {attempt.passingPercent}%
+                    {attempt.score.toFixed(1)}%). Passing threshold:{" "}
+                    {attempt.passingPercent}%.
                   </p>
                 )}
-                <p className="text-sm text-slate-600 dark:text-slate-300">
+                <p>
                   Your current skill tier is{" "}
-                  <strong className="text-slate-900 dark:text-white">
-                    {attempt.tier === "NOT_ASSESSED"
-                      ? "Not Assessed"
-                      : "Amateur"}
-                  </strong>
+                  {attempt.tier === "NOT_ASSESSED"
+                    ? "Not Assessed"
+                    : attempt.tier === "AMATEUR"
+                      ? "Amateur"
+                      : "Verified"}
                   . Previously earned tiers are preserved.
                 </p>
                 <Button
                   variant="outline"
-                  className={secondaryButtonClass}
                   onClick={() =>
                     navigate(`/assessments/offerings/${attempt.offeringId}`)
                   }
@@ -418,92 +350,75 @@ export default function AssessmentPage() {
           ) : (
             availability && (
               <>
-                <p className="text-sm text-slate-600 dark:text-slate-300">
-                  Up to three starts per skill in seven days. Failed or expired
-                  attempts have a 24-hour cooldown. Removing a skill does not
-                  reset attempts.
+                <p className="text-sm">
+                  Up to three starts per skill and level in seven days. Failed
+                  or expired attempts have a 24-hour cooldown. Removing a skill
+                  does not reset attempts.
                 </p>
-
-                <div className="space-y-4">
-                  {basicLevels.map((level) => (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {availability.levels.map((level) => (
                     <section
                       key={level.level}
-                      className="space-y-3 rounded-xl border border-slate-200/90 bg-slate-50/60 p-5 dark:border-slate-800 dark:bg-slate-800/40"
+                      className="space-y-3 rounded-xl border p-4 dark:border-slate-700"
                     >
-                      <h2 className="font-bold text-slate-900 dark:text-white">
-                        Basic → Amateur
+                      <h2 className="font-bold">
+                        {level.level === "BASIC"
+                          ? "Basic → Amateur"
+                          : "Advanced → Verified"}
                       </h2>
-                      <p className="text-sm text-slate-600 dark:text-slate-300">
-                        {level.reason}
-                      </p>
+                      {level.level === "ADVANCED" && (
+                        <AdvancedAssessmentScope />
+                      )}
+                      <p>{level.reason}</p>
                       {level.learningOutcomes && (
-                        <p className="whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-300">
-                          <strong className="text-slate-900 dark:text-white">
-                            Learning outcomes:
-                          </strong>{" "}
+                        <p className="whitespace-pre-wrap text-sm">
+                          <strong>Learning outcomes:</strong>{" "}
                           {level.learningOutcomes}
                         </p>
                       )}
                       {level.passingPercent !== null && (
-                        <p className="text-sm text-slate-600 dark:text-slate-300">
-                          Passing threshold: {level.passingPercent}%
-                          <span
-                            aria-hidden="true"
-                            className="mx-2 text-slate-300 dark:text-slate-700"
-                          >
-                            |
-                          </span>
+                        <p className="text-sm">
+                          Passing threshold: {level.passingPercent}% ·{" "}
                           {level.questionCount} items
                         </p>
                       )}
                       {level.nextEligibleAt && (
-                        <p className="text-sm text-slate-600 dark:text-slate-300">
+                        <p className="text-sm">
                           Next eligible:{" "}
                           {new Date(level.nextEligibleAt).toLocaleString()}
                         </p>
                       )}
                       <Button
-                        className={primaryButtonClass}
                         disabled={!level.eligible || busy}
                         onClick={() => void start(level.level)}
                       >
                         {level.activeAttemptId
                           ? "Resume Assessment"
-                          : "Take Basic Assessment"}
+                          : level.level === "BASIC"
+                            ? "Take Basic Assessment"
+                            : "Take Advanced Assessment"}
                       </Button>
                     </section>
                   ))}
                 </div>
-
-                <section className="border-t border-slate-100 pt-5 dark:border-slate-800">
+                <section>
                   <h2 className="mb-3 text-lg font-bold">
                     Your assessment history
                   </h2>
-                  {!basicAttempts.length ? (
-                    <p className="text-sm text-slate-500 dark:text-slate-400">
-                      No attempts yet.
-                    </p>
+                  {!availability.attempts.length ? (
+                    <p>No attempts yet.</p>
                   ) : (
                     <ul className="space-y-2">
-                      {basicAttempts.map((a) => (
-                        <li
-                          key={a.id}
-                          className="flex flex-wrap items-center gap-y-1 text-sm"
-                        >
+                      {availability.attempts.map((a) => (
+                        <li key={a.id}>
                           <Link
-                            className="font-medium text-blue-600 underline hover:text-blue-700 dark:text-blue-400 dark:hover:text-blue-300"
+                            className="text-blue-700 underline dark:text-blue-300"
                             to={`/assessments/${a.id}`}
                           >
-                            Attempt {a.attemptNumber}:{" "}
+                            {a.level} attempt {a.attemptNumber}:{" "}
                             {a.status.replaceAll("_", " ")}
                           </Link>
-                          <span
-                            aria-hidden="true"
-                            className="mx-2 text-slate-300 dark:text-slate-700"
-                          >
-                            |
-                          </span>
-                          <span className="text-slate-500 dark:text-slate-400">
+                          <span className="ml-2 text-sm">
                             {new Date(a.startedAt).toLocaleDateString()}
                           </span>
                         </li>
@@ -514,7 +429,15 @@ export default function AssessmentPage() {
               </>
             )
           )}
+          {attempt?.status !== "IN_PROGRESS" && <AssessmentLegend />}
         </div>
+        {advancedPrompt && attempt && (
+          <AssessmentPrompt
+            offeringId={attempt.offeringId}
+            level="ADVANCED"
+            onClose={() => setAdvancedPrompt(false)}
+          />
+        )}
       </div>
     </main>
   );

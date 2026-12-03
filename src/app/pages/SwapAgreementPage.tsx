@@ -1,3 +1,4 @@
+import { schedulableSessionNumbers } from "@/app/lib/sessionScheduling";
 import { PageSkeleton } from "@/app/components/PageSkeleton";
 import { ExchangeSummary } from "@/app/components/ExchangeSummary";
 import { api } from "@/app/lib/api";
@@ -297,14 +298,7 @@ export default function SwapAgreementPage() {
               </div>
             </div>
 
-            <Button
-              variant="outline"
-              size="sm"
-              className={`h-9 shrink-0 rounded-xl px-3.5 text-xs font-bold ${secondaryButtonClass}`}
-              onClick={handleReturnFromReadOnly}
-            >
-              {returnLabel}
-            </Button>
+
           </header>
         </div>
 
@@ -356,6 +350,7 @@ export default function SwapAgreementPage() {
                       >
                         View Swap Tracking
                       </Button>
+                      <Button variant="outline" className={secondaryButtonClass} onClick={() => navigate(`/calendar?swapId=${swap.id}`)}>{schedulableSessionNumbers(swap).length ? "Schedule Sessions" : "View Sessions"}</Button>
                     </div>
                   )}
                   <section

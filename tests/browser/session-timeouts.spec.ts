@@ -59,14 +59,27 @@ for (const role of ["USER", "ADMIN"] as const) {
 }
 test("chat/status polling and reload do not renew idle time; expiry clears chat and stops polling", async ({ page, context }) => {
   const f = await fixture(context); await page.clock.install(); await page.goto("/chat");
+  const mobile=(page.viewportSize()?.width ?? 1280)<768;
+  if(mobile) await page.getByText("Synthetic Partner",{exact:true}).click();
   await expect(page.getByText("Synthetic private message")).toBeVisible();
-  await f.advance(page, 60_000); await page.reload();
+  await expect.poll(()=>f.state.activity).toBe(mobile?1:0);
+  const beforePolling=f.state.activity;
+  await f.advance(page,60_000);expect(f.state.activity).toBe(beforePolling);
+  await page.reload();
+  if(mobile) await expect(page.getByText("Synthetic Partner",{exact:true})).toBeVisible();
+  else await expect(page.getByText("Synthetic private message")).toBeVisible();
+  expect(f.state.activity).toBe(beforePolling); // Reload and server reads do not renew idle time.
+  if(mobile) await page.getByText("Synthetic Partner",{exact:true}).click();
   await expect(page.getByText("Synthetic private message")).toBeVisible();
-  expect(f.state.activity).toBe(0);
-  await f.advance(page, f.idle); await expect(page).toHaveURL(/\/login$/);
+  // Explicit conversation selection is genuine user activity, unlike polling.
+  await expect.poll(()=>f.state.activity).toBe(beforePolling+(mobile?1:0));
+  const beforeExpiry=f.state.activity;
+  await f.advance(page,f.idle);await expect(page).toHaveURL(/\/login$/);
+  expect(f.state.activity).toBe(beforeExpiry);
   await expect(page.getByText("Synthetic private message")).toHaveCount(0);
-  const requests = f.state.chat; await f.advance(page, 10_000); expect(f.state.chat).toBe(requests);
+  const requests=f.state.chat;await f.advance(page,10_000);expect(f.state.chat).toBe(requests);
 });
+
 test("activity in another tab resynchronizes deadlines; manual logout ends both tabs", async ({ page, context }) => {
   const f = await fixture(context); await page.clock.install(); await page.goto("/dashboard");
   await expect.poll(() => f.state.status).toBeGreaterThan(0);

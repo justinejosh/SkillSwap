@@ -58,7 +58,7 @@ Validation results are recorded in the final recovery report. Diagnostic runs ma
 
 No schema migration is introduced by this recovery. Existing schema-readiness and migration-preservation checks still apply before any future hosted release. Render/Vercel configuration and academic-content authorization require operator review and separate approval.
 
-Rollback sequence: restore the prior frontend build first, then restore the prior backend build/configuration if necessary. Keep Advanced disabled. Preserve all database records and migrations; do not run a destructive down-migration. Locally, keep the integration checkpoints and baseline tag; do not reset the original assessment worktree. Any history reconciliation requires evidence and separate authorization.
+Rollback sequence: restore the prior frontend build first while retaining the recovered backward-compatible backend. A backend rollback must retain the server-side Advanced restriction; older builds ignore the new flag and are not a safe fallback while unreviewed Advanced banks remain published. If no previously validated gated backend build exists, stop the rollout and use an approved maintenance procedure rather than re-exposing questions. Keep Advanced disabled. Preserve all database records and migrations; do not run a destructive down-migration. Locally, keep the integration checkpoints and baseline tag; do not reset the original assessment worktree. Any history reconciliation requires evidence and separate authorization.
 
 ## Local infrastructure corrections
 
@@ -69,3 +69,13 @@ The Prisma client readiness check accounts for generated alignment and relocatio
 The only dependency change is a development-only override of `@tailwindcss/oxide`'s vulnerable `tar` dependency to 8.1.1, compatible with the existing Node 22 validation environment. Application dependencies and WRMR services were not upgraded.
 
 A failed initial synthetic namespace is retained for diagnosis, with no student records and no reset. Validation uses a separately owned `recovery-3` namespace under the private backup directory; original sandbox settings and selection are untouched.
+
+## Guarded validation details
+
+The final selected sandbox scenarios exercise the complete Basic/Advanced implementation on rollback-isolated app instances, both Advanced access configurations, unexpired local answer draft restoration, authoritative deadlines, immutable historical tiers/results and the real multi-partner exchange/WRMR lifecycle. The persistent validation API remains Advanced-disabled. No private flag or question bank is copied to a hosted environment.
+
+Temporary Advanced restriction preserves unexpired answer-ID drafts without rendering them or overwriting them with the withheld question collection. Expiry and logout still clear drafts normally. The UI's completion-time input has a concise accessible name and separate help text; restriction notices are distinct from loading status.
+
+Browser fixture updates distinguish genuine mobile conversation selection (which is user activity) from polling and reload (which must not renew idle time). Both renewal and non-renewal are asserted. Historical decorative-background assertions now check the approved flat theme, no animation, readable content and no overflow.
+
+Remaining authorization: real student-facing Basic banks require genuine academic content review/publication authorization. New Advanced starts remain closed until equivalent review and explicit authorization. Local automated software validation does not supply either approval. Hosted configuration/schema state, external delivery/provider credentials and real-device/network performance are not verified by these isolated tests.

@@ -45,17 +45,17 @@ async function fixture(page:Page,{role="ADMIN",theme="light",empty=false}={}) {
 async function nav(page:Page,name:string){const toggle=page.getByRole("button",{name:"Administrator navigation",exact:true});if(await toggle.isVisible())await toggle.click();await page.getByRole("navigation",{name:"Admin navigation",exact:true}).getByRole("link",{name,exact:true}).click();}
 
 for (const theme of ["light", "dark"]) {
-  test(`${theme} peer evaluations link matches Overview and supports server filters and pagination`, async ({page},info) => {
+  test(`${theme} student evaluations link matches Overview and supports server filters and pagination`, async ({page},info) => {
     const state=await fixture(page,{theme});
     const exemplar=state.evaluations[0];
     state.evaluations=Array.from({length:25},(_,i)=>({...exemplar,id:`review-${i}`,rating:i%5+1,createdAt:`2026-11-${String(i+1).padStart(2,"0")}T12:00:00Z`,comment:i===0?null:`Synthetic feedback ${i}`}));
     state.evaluations.push({...exemplar,id:"excluded",isValidated:false,countedInOverview:false,comment:"Synthetic unvalidated feedback"});
     await page.goto("/admin-dashboard");
-    const metric=page.locator(".admin-metric").filter({has:page.getByRole("heading",{name:"Peer Evaluations",exact:true})});
+    const metric=page.locator(".admin-metric").filter({has:page.getByRole("heading",{name:"Student Evaluations",exact:true})});
     await expect(metric.locator(".admin-metric-value")).toHaveText("25");
-    await metric.getByRole("link",{name:"Peer Evaluations",exact:true}).click();
+    await metric.getByRole("link",{name:"Student Evaluations",exact:true}).click();
     await expect(page).toHaveURL(/section=evaluations/);
-    const table=page.getByRole("table",{name:"Peer evaluations",exact:true});
+    const table=page.getByRole("table",{name:"Student evaluations",exact:true});
     await expect(table.locator("tbody tr")).toHaveCount(20);
     await expect(page.getByRole("status")).toHaveText("Showing 20 of 25 matching evaluations.");
     await expect(table).toContainText("Python Programming Fundamentals ⇄ SQL Fundamentals");
@@ -89,14 +89,14 @@ test("peer evaluation loading, failures, retry and empty results stay distinct",
   const pending=new Promise<void>(resolve=>{release=resolve;});
   await page.route("**/api/admin/peer-evaluations?**",async route=>{await pending;await route.fallback();});
   await page.goto("/admin-dashboard?section=evaluations");
-  await expect(page.getByRole("status",{name:"Loading peer evaluations...",exact:true})).toBeVisible();
+  await expect(page.getByRole("status",{name:"Loading student evaluations...",exact:true})).toBeVisible();
   state.failure="/api/admin/peer-evaluations";release();
   await expect(page.getByRole("alert")).toContainText("Synthetic endpoint unavailable");
-  await expect(page.getByText("No peer evaluations match this view.",{exact:true})).toHaveCount(0);
+  await expect(page.getByText("No student evaluations match this view.",{exact:true})).toHaveCount(0);
   state.failure="";await page.getByRole("button",{name:"Retry evaluations",exact:true}).click();
-  await expect(page.getByRole("table",{name:"Peer evaluations",exact:true})).toBeVisible();
+  await expect(page.getByRole("table",{name:"Student evaluations",exact:true})).toBeVisible();
   await page.getByLabel("Search student names",{exact:true}).fill("Absent Student");
-  await expect(page.getByText("No peer evaluations match this view.",{exact:true})).toBeVisible();
+  await expect(page.getByText("No student evaluations match this view.",{exact:true})).toBeVisible();
   await expect(page.getByRole("alert")).toHaveCount(0);await expect(page.getByRole("table")).toHaveCount(0);
   expect(state.mutations).toHaveLength(0);
 });
@@ -167,7 +167,7 @@ test("student server role cannot mount administrative workspaces or fetch privat
 });
 test("shared admin navigation supports all workspaces, direct links, Back and truthful overview metrics",async({page},info)=>{
   const state=await fixture(page);await page.goto("/admin-dashboard");await expect(page.getByRole("heading",{name:"Registered Students",exact:true}).locator("..")).toContainText("2");await expect(page.getByRole("heading",{name:"Completed Swaps",exact:true}).locator("..")).toContainText("4");await expect(page.getByText("All registered accounts (includes ADMIN)",{exact:true}).locator("..")).toContainText("3");
-  for(const title of ["Analytics & Trends","Peer Evaluations","Student Management","Assessment Management","Forum Moderation","Reports","Leaderboard Audit","Integrity Review","Academic Configuration","Overview"]){await nav(page,title);await expect(page.getByRole("heading",{level:1,name:title,exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
+  for(const title of ["Analytics & Trends","Student Evaluations","Student Management","Assessment Management","Forum Moderation","Reports","Leaderboard Audit","Integrity Review","Academic Configuration","Overview"]){await nav(page,title);await expect(page.getByRole("heading",{level:1,name:title,exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
   await page.reload();await page.getByRole("button",{name:"Refresh data",exact:true}).click();expect(state.mutations).toHaveLength(0);await page.screenshot({path:info.outputPath("overview.png"),fullPage:true});await page.goto("/analytics");await expect(page).toHaveURL(/section=analytics/);await expect(page.getByRole("heading",{name:"Skill Supply vs. Demand",exact:true})).toBeVisible();
 });
 test("supply/demand filters, sorting, zero and missing values keep full skill names and readable chart data",async({page},info)=>{
@@ -229,7 +229,7 @@ test("forum inspection and reports preserve explicit moderation actions and case
   const state=await fixture(page);await page.goto("/admin-dashboard?section=forum");await page.getByRole("button",{name:"Inspect",exact:true}).click();await expect(page.getByRole("region",{name:"Thread inspection",exact:true})).toContainText("Synthetic reply");await page.getByRole("button",{name:"Delete thread",exact:true}).click();await page.getByRole("button",{name:"Cancel",exact:true}).click();expect(state.mutations).toHaveLength(0);await page.goto("/admin/assessments?section=reports");await page.getByLabel("Resolution notes for Synthetic Reported Student",{exact:true}).fill("Synthetic reviewed disposition");await page.getByRole("button",{name:"Dismiss",exact:true}).click();await page.getByRole("button",{name:"Confirm",exact:true}).click();await expect(page.getByText("Resolution: Synthetic reviewed disposition",{exact:true})).toBeVisible();expect(state.mutations.map((m:any)=>m.path)).toEqual(["/api/admin/reports/report"]);
 });
 test("leaderboard audit shows approved metrics and honest empty states without invented points",async({page})=>{
-  const state=await fixture(page);await page.goto("/admin-dashboard?section=leaderboard");await expect(page.getByRole("table")).toContainText("4.5/5");await page.getByRole("tab",{name:"Most Active",exact:true}).click();await expect(page.getByRole("table")).toContainText("80.0%");await expect(page.getByRole("columnheader",{name:"Raw completed exchanges",exact:true})).toBeVisible();state.mentors=[];state.activity=[];await page.getByRole("button",{name:"Refresh data",exact:true}).click();await expect(page.getByRole("status")).toContainText("two distinct completed partners");expect(state.mutations).toHaveLength(0);
+  const state=await fixture(page);await page.goto("/admin-dashboard?section=leaderboard");await expect(page.getByRole("table")).toContainText("4.5/5");await page.getByRole("tab",{name:"Most Active",exact:true}).click();await expect(page.getByRole("table")).toContainText("80.0%");await expect(page.getByRole("columnheader",{name:"Raw completed exchanges",exact:true})).toBeVisible();state.mentors=[];state.activity=[];await page.getByRole("button",{name:"Refresh data",exact:true}).click();await expect(page.getByRole("status")).toContainText("two different students");expect(state.mutations).toHaveLength(0);
 });
 test("dark mode persists across admin routes, and read failures do not fabricate empty records",async({page},info)=>{
   const state=await fixture(page,{theme:"dark",empty:true});await page.goto("/admin-dashboard");await expect(page.locator("html")).toHaveClass(/dark/);await page.goto("/admin/assessments");await expect(page.getByRole("status")).toContainText("No question banks");await page.goto("/admin/integrity");await expect(page.getByText("No repeated-partner signals are available.",{exact:true})).toBeVisible();await page.reload();await expect(page.locator("html")).toHaveClass(/dark/);await page.screenshot({path:info.outputPath("integrity-dark.png"),fullPage:true});state.failure="/api/admin/assessments";await page.goto("/admin/assessments");await expect(page.getByRole("alert")).toContainText("unavailable");await expect(page.getByText("No question banks.",{exact:false})).toHaveCount(0);await expect(page.getByRole("button",{name:"Retry loading records",exact:true})).toBeVisible();state.failure="";await page.getByRole("button",{name:"Retry loading records",exact:true}).click();await expect(page.getByRole("alert")).toHaveCount(0);await expect(page.getByRole("status")).toContainText("No question banks");expect(state.mutations).toHaveLength(0);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -268,7 +268,7 @@ for (const theme of ["light", "dark"]) {
       animation: getComputedStyle(el, "::before").animationName,
       metricSize: parseFloat(getComputedStyle(el.querySelector(".admin-metric-value")!).fontSize),
     }));
-    expect(typography.font).toContain("system-ui");expect(typography.pattern).toContain("svg");
+    expect(typography.font).toContain("system-ui");expect(typography.pattern).toBe("none");
     expect(typography.animation).toBe("none");expect(typography.metricSize).toBeGreaterThanOrEqual(40);
     await readableContrast(page,".admin-metric-description",".admin-metric");
     await readableContrast(page,".admin-metric h2",".admin-metric");
@@ -429,7 +429,7 @@ for (const theme of ["light", "dark"]) {
     const legend=page.locator(".admin-legend");await expect(legend.locator("span")).toHaveText(["■ Supply — active teaching links","■ Demand — wanted links"]);
     for(const item of await legend.locator("span").all()){await expect(item).toHaveCSS("border-top-width","0px");await expect(item).toHaveCSS("background-color","rgba(0, 0, 0, 0)");await expect(item).toHaveCSS("border-radius","0px");}
     await page.goto("/admin-dashboard?section=evaluations");
-    const table=page.getByRole("table",{name:"Peer evaluations",exact:true}),row=table.locator("tbody tr").filter({hasText:"Synthetic Reviewer 0"}).first();
+    const table=page.getByRole("table",{name:"Student evaluations",exact:true}),row=table.locator("tbody tr").filter({hasText:"Synthetic Reviewer 0"}).first();
     const id=row.getByRole("button",{name:"View full exchange ID 12345678",exact:true});await expect(id).toHaveText("Exchange 12345678");await expect(row).not.toContainText(uuid);
     await expect(row.getByLabel("5 out of 5 stars",{exact:true}).locator("svg")).toHaveCount(1);
     const validated=row.locator(".admin-status-plain");await expect(validated).toHaveText("Validated");await expect(validated.locator("svg")).toHaveCount(1);

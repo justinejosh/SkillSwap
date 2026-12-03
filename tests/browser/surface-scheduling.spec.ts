@@ -38,9 +38,9 @@ for(const theme of ["light","dark"] as const){
       // AuthGuard replaces its neutral surface after validation. Retry against
       // the current DOM rather than asserting an empty style from a detached node.
       let styles={} as Awaited<ReturnType<typeof readStyles>>;
-      await expect.poll(async()=>{styles=await readStyles();return styles.base;}).toBe(theme==="light"?"rgb(247, 250, 255)":"rgb(17, 28, 46)");
-      expect(styles.base).toBe(theme==="light"?"rgb(247, 250, 255)":"rgb(17, 28, 46)");expect(styles.image).toContain("linear-gradient");expect(styles.image).not.toContain("radial-gradient");expect(styles.mask).toContain("svg");expect(styles.repeat).toBe("repeat");expect(styles.alpha).toBeGreaterThan(0);expect(styles.alpha).toBeLessThanOrEqual(.08);expect(styles.pointer).toBe("none");expect(styles.animation).toBe("none");expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-      if(route==="/dashboard"){await expect(page.getByRole("heading",{name:"Compatible Peer Matches",exact:true})).toBeVisible();await page.screenshot({path:info.outputPath(`wash-${theme}.png`),fullPage:true});}
+      await expect.poll(async()=>{styles=await readStyles();return styles.base;}).toBe(theme==="light"?"rgb(248, 250, 252)":"rgb(2, 6, 23)");
+      expect(styles.base).toBe(theme==="light"?"rgb(248, 250, 252)":"rgb(2, 6, 23)");expect(styles.image).toBe("none");expect(styles.animation).toBe("none");expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+      if(route==="/dashboard"){await expect(page.getByRole("heading",{name:"Compatible Student Matches",exact:true})).toBeVisible();await page.screenshot({path:info.outputPath(`wash-${theme}.png`),fullPage:true});}
     }
     await page.reload();await expect(page.locator("html")).toHaveAttribute("style",`color-scheme: ${theme};`);await page.goBack();await page.goForward();await expect(page.locator("html")).toHaveAttribute("style",`color-scheme: ${theme};`);
   });
@@ -48,7 +48,7 @@ for(const theme of ["light","dark"] as const){
     const state=await fixture(page,theme);
     for(const item of [{status:"PENDING_AGREEMENT",mine:0,theirs:0,title:"Agreement awaiting approval"},{status:"CONFIRMED",mine:0,theirs:0,title:"Exchange in progress"},{status:"CONFIRMED",mine:2,theirs:1,title:"Exchange in progress"},{status:"CONFIRMED",mine:4,theirs:2,title:"Waiting for your partner's confirmations"},{status:"CONFIRMED",mine:4,theirs:4,title:"Both Students Confirmed Their Sessions"},{status:"CONFIRMED",mine:4,theirs:4,title:"Your review submitted",ownReview:{rating:4}},{status:"COMPLETED",mine:4,theirs:4,title:"Exchange completed"},{status:"CANCELLED",mine:1,theirs:0,title:"Exchange cancelled"}]){
       Object.assign(state,{ownReview:null},item);await page.goto("/swap-details/surface-swap");await expect(page.getByRole("heading",{name:item.title,exact:true})).toBeVisible();
-      const summary=page.getByRole("region",{name:"Exchange summary",exact:true});await expect(summary.getByRole("group",{name:"What you'll teach",exact:true})).toContainText("Python Programming Fundamentals");await expect(summary.getByRole("group",{name:"What you'll learn",exact:true})).toContainText("SQL Fundamentals");await expect(summary).toContainText("8 hours per student");
+      const summary=page.getByRole("region",{name:"Exchange summary",exact:true});await expect(summary.getByRole("group",{name:"Teaching",exact:true})).toContainText("Python Programming Fundamentals");await expect(summary.getByRole("group",{name:"Learning",exact:true})).toContainText("SQL Fundamentals");await expect(summary).toContainText("8 hours per student");
       await expect(page.getByRole("progressbar",{name:"Your Confirmations",exact:true})).toHaveAttribute("aria-valuenow",String(item.mine/4*100));await expect(page.getByRole("progressbar",{name:"Partner Confirmations",exact:true})).toHaveAttribute("aria-valuenow",String(item.theirs/4*100));
       const closed=["COMPLETED","CANCELLED"].includes(item.status);await expect(page.getByRole("button",{name:"Cancel Exchange",exact:true})).toHaveCount(closed?0:1);await expect(page.getByRole("button",{name:"Schedule Sessions",exact:true})).toHaveCount(item.status==="CONFIRMED"&&Math.max(item.mine,item.theirs)<4?1:0);await expect(page.getByRole("button",{name:"View Sessions",exact:true})).toHaveCount(item.status==="CONFIRMED"&&Math.max(item.mine,item.theirs)>=4?1:0);if(closed)await expect(page.getByText("Confirmations still pending",{exact:true})).toHaveCount(0);
       await expect(page.getByRole("button",{name:/^Confirm Session \d/})).toHaveCount(item.status==="CONFIRMED"&&item.mine<4?1:0);await expect(page.getByRole("button",{name:"Rate Your Swap Partner",exact:true})).toHaveCount(item.status==="CONFIRMED"&&item.mine===4&&item.theirs===4&&!state.ownReview?1:0);
@@ -84,10 +84,10 @@ test("Tracking refreshes server eligibility and handles a stale confirmation wit
   const state=await fixture(page);await page.goto("/swap-details/surface-swap");
   const confirm=page.getByRole("button",{name:"Confirm Session 1",exact:true});await expect(confirm).toBeDisabled();
   state.eligible=true;await page.clock.fastForward(11000);await expect(confirm).toBeEnabled();
-  state.eligible=false;await confirm.click();await page.getByLabel("Actual completion date and time",{exact:true}).fill("2030-04-10T10:15");await page.getByRole("button",{name:"Confirm participation",exact:true}).click();
+  state.eligible=false;await confirm.click();await page.getByRole("button",{name:"Confirm Session",exact:true}).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Agreement changed");expect(state.mine).toBe(0);expect(state.confirmationPosts).toBe(1);
   await page.reload();await expect(confirm).toBeDisabled();
-  state.eligible=true;await page.clock.fastForward(11000);await expect(confirm).toBeEnabled();await confirm.click();await page.getByLabel("Actual completion date and time",{exact:true}).fill("2030-04-10T10:15");await page.getByRole("button",{name:"Confirm participation",exact:true}).click();
+  state.eligible=true;await page.clock.fastForward(11000);await expect(confirm).toBeEnabled();await confirm.click();await page.getByRole("button",{name:"Confirm Session",exact:true}).click();
   await expect(page.getByRole("button",{name:"Confirm Session 2",exact:true})).toBeVisible();expect(state.mine).toBe(1);
 });
 
@@ -106,7 +106,7 @@ test("targeted skill and chat wording preserves the existing exchange navigation
   await expect(page.getByText(/Expand your trading matrix/)).toHaveCount(0);
   await page.goto("/chat?partnerId=surface-b&swapId=surface-swap");
   await expect(page.getByRole("button",{name:"View Deal",exact:true})).toHaveCount(0);
-  await page.getByRole("button",{name:"View Exchange",exact:true}).click();
+  await page.getByRole("button",{name:"View Agreement",exact:true}).click();
   await expect(page).toHaveURL(/swap-agreement\/surface-swap/);
   await expect(page.getByRole("heading",{name:"Skill Swap Agreement",exact:true})).toBeVisible();
 });

@@ -1,4 +1,6 @@
+import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
+import { peerIsReciprocal } from "@/app/components/MatchCard";
 import { MatchResults } from "@/app/components/MatchResults";
 import {
   KnoxHubSupplyDemand,
@@ -92,6 +94,7 @@ export default function KnoxHubPage() {
   const [requestError, setRequestError] = useState("");
 
   const fetchHubListings = useCallback(async () => {
+    setIsLoading(true);
     try {
       const token = localStorage.getItem("knoxite_token");
       if (!token) {
@@ -99,7 +102,7 @@ export default function KnoxHubPage() {
         return;
       }
 
-      const response = await authenticatedFetch(`${API_BASE_URL}/matches/hub`, {
+      const response = await authenticatedFetch(`${API_BASE_URL}/matches/hub?format=discovery-v1`, {
         headers: {
           Authorization: `Bearer ${token}`,
           "bypass-tunnel-reminder": "true",
@@ -142,7 +145,7 @@ export default function KnoxHubPage() {
 
     return matches.filter((peer) => {
       if (viewMode === "matches") {
-        if (!peer.isReciprocal) return false;
+        if (!peerIsReciprocal(peer)) return false;
         if (!q) return true;
 
         const mutualOfferedMatch = (peer.matchingOfferedSkills ?? []).some(
@@ -282,19 +285,19 @@ export default function KnoxHubPage() {
             {error ? (
               <div className="max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-3xl border border-amber-200 dark:border-amber-900/50 p-8 text-center space-y-4 shadow-xs">
                 <span className="text-[11px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 inline-block">
-                  Profile Action Required
+                  Listings unavailable
                 </span>
                 <h3 className="text-xl font-black text-slate-900 dark:text-white">
-                  Complete Your Skill Profile First
+                  Unable to load KnoxHub
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                   {error}
                 </p>
                 <Button
-                  onClick={() => navigate("/my-skills")}
+                  onClick={() => void fetchHubListings()}
                   className="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs h-11 px-6 shadow-sm shadow-blue-600/20"
                 >
-                  Configure My Skills
+                  Retry listings
                 </Button>
               </div>
             ) : !hasActiveDiscoveryFilter ? (
@@ -303,7 +306,7 @@ export default function KnoxHubPage() {
                   Select a skill above to view matching students
                 </h2>
                 <p className="text-slate-500 dark:text-slate-400 text-xs max-w-md mx-auto leading-relaxed">
-                  Student profiles stay hidden by default for privacy. Click any
+                  Choose a discovery filter to browse student profiles. Click any
                   skill card in{" "}
                   <span className="font-semibold text-slate-700 dark:text-slate-200">
                     Skill Supply &amp; Demand
@@ -447,41 +450,5 @@ export default function KnoxHubPage() {
 }
 
 function KnoxHubSkeleton() {
-  return (
-    <div aria-busy="true" aria-label="Loading matches..." className="space-y-8 animate-pulse">
-      <div className="h-9 w-72 sm:w-80 rounded-xl bg-slate-200/80 dark:bg-slate-800" />
-
-      <section className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-8 shadow-xs space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-4">
-          <div className="space-y-2">
-            <div className="h-4 w-36 rounded bg-slate-200/70 dark:bg-slate-800" />
-            <div className="h-5 w-64 rounded-lg bg-slate-200/80 dark:bg-slate-800" />
-            <div className="h-3.5 w-80 max-w-full rounded bg-slate-200/60 dark:bg-slate-800/70" />
-          </div>
-          <div className="flex items-center gap-5">
-            <div className="h-3.5 w-28 rounded bg-slate-200/70 dark:bg-slate-800" />
-            <div className="h-3.5 w-32 rounded bg-slate-200/70 dark:bg-slate-800" />
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-5">
-          {Array.from({ length: 6 }).map((_, index) => (
-            <div
-              key={index}
-              className="p-3.5 rounded-2xl bg-slate-50/70 dark:bg-slate-800/50 border border-slate-200/60 dark:border-slate-800 space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <div className="h-3.5 w-28 rounded bg-slate-200/80 dark:bg-slate-700" />
-                <div className="h-3 w-32 rounded bg-slate-200/60 dark:bg-slate-700/70" />
-              </div>
-              <div className="space-y-2">
-                <div className="h-2.5 w-full rounded-full bg-slate-200/70 dark:bg-slate-700" />
-                <div className="h-2.5 w-4/5 rounded-full bg-slate-200/70 dark:bg-slate-700" />
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-    </div>
-  );
+  return <LoadingContent layout="cards" label="Loading matches..." />;
 }

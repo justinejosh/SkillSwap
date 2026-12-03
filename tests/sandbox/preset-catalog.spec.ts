@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
-import { privateSandbox } from "./state";
+import { privateSandbox, assertSandboxCheckout } from "./state";
 
 test("actual preset offers/wants use canonical IDs, preserve history and remain unranked/shareable without banks", async ({ page, request }) => {
   test.setTimeout(120000);
@@ -22,7 +22,7 @@ test("actual preset offers/wants use canonical IDs, preserve history and remain 
   expect(own.ownsDatabase(own.ownershipReport(settings, metadata.container, metadata.volume)) && own.checkpointMatches(checkpoint, metadata) && checkpoint.settingsText === text).toBe(true);
   const url = new URL(settings.environment.DATABASE_URL);
   expect(url.hostname === "127.0.0.1" && url.port === String(profile.dbPort) && url.pathname === "/" + profile.dbName && profile.dbName.endsWith("_dev") && settings.environment.KNOXITE_SYNTHETIC_SANDBOX === "true").toBe(true);
-  expect(spawnSync("git", ["branch", "--show-current"], { encoding: "utf8" }).stdout.trim()).toBe("dev-justine");
+  assertSandboxCheckout();
   const challenge = randomBytes(32).toString("hex");
   const status = await (await request.get(directApi + "/__synthetic/status?challenge=" + challenge)).json();
   expect(status.instanceId === settings.instanceId && identity.verify(settings, challenge, status)).toBe(true);
@@ -59,8 +59,8 @@ test("actual preset offers/wants use canonical IDs, preserve history and remain 
     expect(catalog.presets).toHaveLength(80);
     expect(catalog.presets.every((p: any) => p.skillId && !p.conflict)).toBe(true);
     // These intentionally unsupported presets retain unavailable-bank coverage
-    // after the seven explicitly authorized sandbox demonstrations are present.
-    const python = catalog.presets.find((p: any) => p.key === "java-programming-fundamentals");
+    // when the sandbox demonstration banks are present.
+    const illustration = catalog.presets.find((p: any) => p.key === "digital-illustration");
     const books = catalog.presets.find((p: any) => p.key === "accounting-information-systems-basics");
     await page.route("**/*", (route) => ["http://localhost:5180", api].includes(new URL(route.request().url()).origin) ? route.continue() : route.abort());
     await page.addInitScript(() => localStorage.setItem("knoxite_onboarding_completed", "true"));
@@ -76,15 +76,15 @@ test("actual preset offers/wants use canonical IDs, preserve history and remain 
     await page.goto("/my-skills");
     await page.getByRole("button", { name: "+ Add Skill", exact: true }).click();
     const input = page.getByLabel("Choose a Skill", { exact: true });
-    await input.fill("jAvA"); await expect(page.getByRole("option", { name: python.name, exact: true })).toBeVisible();
+    await input.fill("dIgItAl iLlUsTrAtIoN"); await expect(page.getByRole("option", { name: illustration.name, exact: true })).toBeVisible();
     await input.press("ArrowDown"); await input.press("Enter");
     await page.getByRole("button", { name: "Save Skill", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByText("Assessment Unavailable", { exact: true })).toBeVisible();
     const offered = (await call("GET", "/profile", 200, a.token)).offeredSkills[0];
-    expect(offered.id).toBe(python.skillId); expect(offered.tier).toBe("NOT_ASSESSED");
-    const repeated = await call("POST", "/profile/skills/offer", 201, a.token, { skillId: python.skillId });
-    expect(repeated.skill.id).toBe(python.skillId); expect(repeated.created).toBe(false); expect(repeated.offering.id).toBe(offered.offeringId);
+    expect(offered.id).toBe(illustration.skillId); expect(offered.tier).toBe("NOT_ASSESSED");
+    const repeated = await call("POST", "/profile/skills/offer", 201, a.token, { skillId: illustration.skillId });
+    expect(repeated.skill.id).toBe(illustration.skillId); expect(repeated.created).toBe(false); expect(repeated.offering.id).toBe(offered.offeringId);
     await page.getByRole("button", { name: "+ Add Skill", exact: true }).click();
     await page.getByLabel("Exchange Direction", { exact: true }).click();
     await page.getByRole("option", { name: "Wants to Learn (Request a skill)", exact: true }).click();
@@ -95,8 +95,8 @@ test("actual preset offers/wants use canonical IDs, preserve history and remain 
     await page.getByRole("button", { name: "Save Skill", exact: true }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     const bOffer = await call("POST", "/profile/skills/offer", 201, b.token, { presetKey: books.key });
-    const bWant = await call("POST", "/profile/skills/want", 201, b.token, { presetKey: python.key });
-    expect(bWant.skill.id).toBe(python.skillId); expect(bOffer.skill.id).toBe(books.skillId);
+    const bWant = await call("POST", "/profile/skills/want", 201, b.token, { presetKey: illustration.key });
+    expect(bWant.skill.id).toBe(illustration.skillId); expect(bOffer.skill.id).toBe(books.skillId);
     const match = (await call("GET", "/matches", 200, a.token)).find((m: any) => m.id === b.user.id);
     expect(!!match).toBe(true); expect(match.matchScore).toBeNull(); expect(match.matchingOfferedSkills[0].id).toBe(books.skillId);
     const unavailable = await call("GET", `/assessments/offerings/${offered.offeringId}`, 200, a.token);
@@ -104,11 +104,11 @@ test("actual preset offers/wants use canonical IDs, preserve history and remain 
     await call("POST", `/assessments/offerings/${offered.offeringId}/attempts`, 404, a.token, { level: "BASIC" });
     await call("POST", `/assessments/offerings/${offered.offeringId}/attempts`, 403, a.token, { level: "ADVANCED" });
     for (const type of ["offer", "want"]) {
-      for (const body of [{ name: "Asd", category: "creative" }, { name: python.name }, { presetKey: "forged-key" }, { skillId: "forged-id" }, { presetKey: python.key, skillId: python.skillId }])
+      for (const body of [{ name: "Asd", category: "creative" }, { name: illustration.name }, { presetKey: "forged-key" }, { skillId: "forged-id" }, { presetKey: illustration.key, skillId: illustration.skillId }])
         await call("POST", `/profile/skills/${type}`, 422, a.token, body);
     }
     const publicProfile = await call("GET", `/users/${a.user.id}/profile`, 200, b.token);
-    expect(publicProfile.offeredSkills.some((s: any) => s.id === python.skillId)).toBe(true);
+    expect(publicProfile.offeredSkills.some((s: any) => s.id === illustration.skillId)).toBe(true);
     expect(publicProfile.wantedSkills.some((s: any) => s.id === books.skillId)).toBe(true);
     expect(publicProfile.email).toBeUndefined(); expect(publicProfile.passwordHash).toBeUndefined();
     await page.goto(`/students/${b.user.id}`);

@@ -19,15 +19,15 @@ export function HelpGuideDialog() {
         <div className="space-y-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
           <div>
             <p className="font-bold text-slate-900 dark:text-white">Matching</p>
-            <p>Mutual matches pair you with students who teach what you want and want what you teach. Scores weigh ratings (50%), completed swaps (30%), and academic similarity (20%)—unranked students can still match and swap.</p>
+            <p>Mutual matches pair you with students who teach what you want and want what you teach. Scores weigh ratings (50%), partner-balanced completion rate (30%), and academic similarity (20%)—unranked students can still match and swap.</p>
           </div>
           <div>
             <p className="font-bold text-slate-900 dark:text-white">Skill Badges</p>
-            <p><span className="font-semibold text-slate-800 dark:text-slate-200">Not Assessed</span> means you haven't passed the basic check yet. <span className="font-semibold text-slate-800 dark:text-slate-200">Amateur</span> means you passed the basic multiple-choice assessment (foundational familiarity, not formal certification).</p>
+            <p><span className="font-semibold text-slate-800 dark:text-slate-200">Not Assessed</span> means you haven't passed the basic check yet. <span className="font-semibold text-slate-800 dark:text-slate-200">Amateur</span> means you passed the basic multiple-choice assessment (foundational familiarity, not formal certification). <span className="font-semibold">Verified</span> records a passed Advanced scenario-based assessment, not professional certification. New Advanced assessments require academic content review and authorization.</p>
           </div>
           <div>
             <p className="font-bold text-slate-900 dark:text-white">Ratings & Leaderboard</p>
-            <p>Ratings and completion rates are averaged per student so repeat swaps with one person don't boost a score. Qualifying for the leaderboard requires completed swaps with at least two different students.</p>
+            <p>Ratings and completion rates are averaged within each partner, then equally across partners. Repeat volume does not increase a partner’s weight, but new outcomes can change their mean. This mitigates leaderboard boosting. Qualifying for the leaderboard requires completed swaps with at least two different students.</p>
           </div>
         </div>
       </DialogContent>

@@ -70,8 +70,7 @@ export function ExchangeSummary({ swap }: { swap: any }) {
           <div className="col-span-2">
             <dt className="text-slate-600 dark:text-slate-300">Session times</dt>
             <dd className="font-semibold">
-              Schedule later. Arrange each session's start and end in the
-              calendar.
+              Coordinate in Chat. The calendar is available for optional planning.
             </dd>
           </div>
         )}

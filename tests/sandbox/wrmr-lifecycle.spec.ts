@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
-import { privateSandbox } from "./state";
+import { privateSandbox, assertSandboxCheckout } from "./state";
 
 test("synthetic academic configuration: unranked students reach first WRMR and balanced subsequent outcomes", async ({ page, request }, testInfo) => {
   test.setTimeout(180000);
@@ -22,7 +22,7 @@ test("synthetic academic configuration: unranked students reach first WRMR and b
     expect(result.status, "Docker metadata must be available before any fixture write").toBe(0);
     return JSON.parse(result.stdout)[0];
   };
-  expect(spawnSync("git", ["branch", "--show-current"], { encoding: "utf8" }).stdout.trim()).toBe("dev-justine");
+  assertSandboxCheckout();
   const metadata = { container: inspect(["inspect", profile.container]), volume: inspect(["volume", "inspect", profile.volume]) };
   const checkpoint = JSON.parse(readFileSync(join(directory, "settings.verified.json"), "utf8"));
   expect(ownership.ownsDatabase(ownership.ownershipReport(settings, metadata.container, metadata.volume))).toBe(true);
@@ -127,7 +127,7 @@ test("synthetic academic configuration: unranked students reach first WRMR and b
     const requested = await call("POST", "/swaps/request", 201, first.token, { receiverId: second.id, offeredSkillId: skillOne, wantedSkillId: skillTwo, message: "SYNTHETIC WRMR lifecycle test only" });
     const accepted = await call("PATCH", `/swap-requests/${requested.id}/status`, 200, second.token, { newStatus: "ACCEPTED" });
     const id = accepted.redirectId;
-    await call("POST", `/swaps/${id}/log-session`, 409, first.token, { sessionNumber: 1 });
+    await call("POST", `/swaps/${id}/log-session`, 409, first.token, { sessionNumber: 1, completedNow: true });
     let swap = await call("GET", `/swaps/${id}`, 200, first.token);
     for (const student of [first, second].slice(0, approvals)) {
       swap = (await call("POST", `/swaps/${id}/agreement`, 200, student.token, { sessions: 1, duration: 1, agreedToTerms: true, agreementVersion: swap.agreementVersion })).swap;
@@ -139,11 +139,11 @@ test("synthetic academic configuration: unranked students reach first WRMR and b
   async function finish(first: Student, second: Student, ratingForSecond: number) {
     const id = await start(first, second);
     await call("POST", "/reputation/submit", 409, first.token, { swapId: id, rating: ratingForSecond });
-    await call("POST", `/swaps/${id}/log-session`, 200, first.token, { sessionNumber: 1 });
+    await call("POST", `/swaps/${id}/log-session`, 200, first.token, { sessionNumber: 1, completedNow: true });
     await call("POST", "/reputation/submit", 409, first.token, { swapId: id, rating: ratingForSecond });
-    await call("POST", `/swaps/${id}/log-session`, 200, second.token, { sessionNumber: 1 });
+    await call("POST", `/swaps/${id}/log-session`, 200, second.token, { sessionNumber: 1, completedNow: true });
     // Repeating a confirmation cannot fabricate a second session.
-    await call("POST", `/swaps/${id}/log-session`, 200, first.token, { sessionNumber: 1 });
+    await call("POST", `/swaps/${id}/log-session`, 200, first.token, { sessionNumber: 1, completedNow: true });
     await call("POST", "/reputation/submit", 200, first.token, { swapId: id, rating: ratingForSecond });
     expect((await call("GET", `/swaps/${id}`, 200, first.token)).status).toBe("CONFIRMED");
     await call("POST", "/reputation/submit", 200, second.token, { swapId: id, rating: 5 });
@@ -192,7 +192,7 @@ test("synthetic academic configuration: unranked students reach first WRMR and b
         const email = `${run}-${label}lag@students.knoxite.test`, password = randomBytes(32).toString("base64url");
         const name = `SYNTHETIC ${run} ${label}`;
         const program = label === "missing" ? programDraft : label === "partner" ? programTwo : programOne;
-        const registered = await call("POST", "/auth/register", 201, undefined, { name, email, password, programId: program.id, yearLevelId: years[0].id });
+        const registered = await call("POST", "/auth/register", 201, undefined, { name, email, password, termsAccepted: true, noticeVersion: settings.environment.REGISTRATION_NOTICE_VERSION, programId: program.id, yearLevelId: years[0].id });
         expect(registered.verificationSent).toBe(true);
         if (label === "viewer") await call("POST", "/auth/login", 403, undefined, { email, password });
         const mail = JSON.parse(readFileSync(join(directory, "mailbox.json"), "utf8")).find((m: any) => m.to === email && m.purpose === "verification");
@@ -303,7 +303,9 @@ test("synthetic academic configuration: unranked students reach first WRMR and b
       await expect(card).toContainText("75.0% Match Score");
       await expect(card).toContainText("Peer feedback from 2 distinct partners");
       await expect(card).not.toContainText("Limited evidence: peer feedback comes from one partner.");
-      await expect(card).not.toContainText(/WRMR|probability|chance of success/i);
+      // The synthetic student's own namespace contains "wrmr"; inspect score labels separately.
+      await expect(card.getByText(/^WRMR(?:\s|:)/i)).toHaveCount(0);
+      await expect(card).not.toContainText(/probability|chance of success/i);
     });
     await test.step("original college mappings, seed credentials and disabled Google are preserved", async () => {
       const after = await call("GET", "/admin/academic-programs", 200, adminToken);

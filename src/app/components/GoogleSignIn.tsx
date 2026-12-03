@@ -95,7 +95,7 @@ export default function GoogleSignIn({
   const [legalDocument, setLegalDocument] = useState<LegalDocument | null>(null);
   // Reuse the regular signup's field treatment, with readable dark surfaces.
   const fieldLabel = "text-xs uppercase tracking-wider font-bold text-blue-600 dark:text-blue-400 ml-1";
-  const fieldControl = "h-12 border-blue-100 bg-blue-50/30 focus:ring-blue-600 rounded-xl dark:border-blue-900 dark:bg-slate-900 dark:text-slate-100";
+  const fieldControl = "h-12 px-3.5 border-blue-100 bg-blue-50/30 focus:ring-blue-600 rounded-xl dark:border-blue-900 dark:bg-slate-900 dark:text-slate-100";
   const [clientId, setClientId] = useState("");
   const [providerState, setProviderState] = useState<"loading" | "ready" | "disabled" | "error">("loading");
   const providerRequest = useRef<AbortController | null>(null);

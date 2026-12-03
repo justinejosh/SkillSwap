@@ -59,7 +59,7 @@ async function navigation(page: Page, context: BrowserContext) {
   await page.getByRole("button", { name: "My Skills", exact: true }).click(); await expect(page.getByRole("button", { name: "+ Add Skill", exact: true })).toBeVisible();
   expect(f.state.profiles).toBe(2); // One actual skills-page data read, no guard read.
   await page.getByTitle("Back to Dashboard").click(); await page.getByRole("button", { name: "KnoxHub", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Explore Available Skill Swaps" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Explore Active Student Skills" })).toBeVisible();
   expect(f.state.profiles).toBe(2);
   await page.getByTitle("Back to Dashboard").click(); await page.getByTitle("Account Menu").click();
   await page.getByRole("button", { name: "Account Settings", exact: true }).click();

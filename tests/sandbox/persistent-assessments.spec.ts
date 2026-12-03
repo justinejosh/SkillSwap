@@ -20,6 +20,8 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       f.db.assessmentVersion.findMany({ orderBy: { id: "asc" }, include: { items: { orderBy: { id: "asc" }, include: { options: { orderBy: { id: "asc" } } } } } }),
     ]));
     const before = await preserved();
+    const labelledBanks = await f.db.assessmentVersion.count({ where: { validationNotes: { startsWith: demo.LABEL } } });
+    expect(labelledBanks).toBeGreaterThanOrEqual(demo.KEYS.length * 2);
     let adminContext: any;
     try {
       const options = await f.call("GET", "/auth/academic-options", 200);
@@ -105,7 +107,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       await expect(page.getByRole("dialog")).toContainText("continue teaching, matching, and swapping");
       await page.getByRole("button", { name: "Confirm Skip", exact: true }).click();
       await expect(page.getByRole("dialog")).toHaveCount(0);
-      await add("SQL Fundamentals", "Technology");
+      await add("Digital Illustration", "Creative");
       await expect(page.getByRole("dialog")).toHaveCount(0);
       await expect(page.getByText("Assessment Unavailable", { exact: true })).toBeVisible();
       const profile = await f.call("GET", "/profile", 200, actor.token);
@@ -113,12 +115,12 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       expect(chess.tier).toBe("NOT_ASSESSED"); expect(chess.basicPromptDismissed).toBe(true);
       expect(profile.metrics.averageRating).toBeNull();
       const peer = await student("peer");
-      const sql = await f.call("POST", "/profile/skills/offer", 201, peer.token, { presetKey: "sql-fundamentals" });
+      const illustration = await f.call("POST", "/profile/skills/offer", 201, peer.token, { presetKey: "digital-illustration" });
       await f.call("POST", "/profile/skills/want", 201, peer.token, { presetKey: "chess-fundamentals" });
-      await f.call("POST", "/profile/skills/want", 201, actor.token, { presetKey: "sql-fundamentals" });
+      await f.call("POST", "/profile/skills/want", 201, actor.token, { presetKey: "digital-illustration" });
       const match = (await f.call("GET", "/matches", 200, actor.token)).find((m: any) => m.id === peer.user.id);
       expect(match.matchScore).toBeNull();
-      const swap = await f.call("POST", "/swaps/request", 201, actor.token, { receiverId: peer.user.id, offeredSkillId: chess.id, wantedSkillId: sql.skill.id, message: "SYNTHETIC assessment-skip demonstration only" });
+      const swap = await f.call("POST", "/swaps/request", 201, actor.token, { receiverId: peer.user.id, offeredSkillId: chess.id, wantedSkillId: illustration.skill.id, message: "SYNTHETIC assessment-skip demonstration only" });
       expect(swap.status).toBe("PENDING");
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 
@@ -129,7 +131,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       await adminPage.goto("/admin/assessments");
       await expect(adminPage.getByRole("heading", { name: "JavaScript Fundamentals · BASIC", exact: true })).toBeVisible();
       await expect(adminPage.getByRole("heading", { name: "JavaScript Fundamentals · ADVANCED", exact: true })).toBeVisible();
-      await expect(adminPage.getByText("Validation: " + demo.LABEL, { exact: false })).toHaveCount(14);
+      await expect(adminPage.getByText("Validation: " + demo.LABEL, { exact: false })).toHaveCount(labelledBanks);
       expect(await preserved()).toBe(before);
     } finally {
       await adminContext?.close();

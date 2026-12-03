@@ -45,7 +45,7 @@ test("report form explains unavailable private image storage and still submits t
 for(const dark of [false,true])test(`report surface and compact back navigation match Dashboard in ${dark?"dark":"light"} mode`,async({page},info)=>{
   const state=await fixture(page);
   await page.addInitScript(d=>{localStorage.setItem("theme_viewer",d?"dark":"light");},dark);
-  await page.goto("/dashboard");await expect(page.getByRole("heading",{name:"Compatible Peer Matches",exact:true})).toBeVisible();
+  await page.goto("/dashboard");await expect(page.getByRole("heading",{name:"Compatible Student Matches",exact:true})).toBeVisible();
   await page.evaluate(d=>document.documentElement.classList.toggle("dark",d),dark);
   const expected=await page.locator(".knoxite-surface").first().evaluate(el=>({base:getComputedStyle(el).backgroundColor,image:getComputedStyle(el).backgroundImage,pattern:getComputedStyle(el,"::before").backgroundImage}));
   await page.goto("/report?userId=peer");await expect(page.getByRole("heading",{name:"Report a concern",exact:true})).toBeVisible();

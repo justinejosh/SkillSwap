@@ -77,18 +77,18 @@ export default function CommunityForumPage() {
   // Filter posts based on category and title prefix / username
   const filteredPosts = useMemo(() => {
     return posts.filter((post) => {
-     
+
       const matchesCategory =
         selectedCategory === "ALL" || post.category === selectedCategory;
 
-      
+
       const q = searchQuery.trim().toLowerCase();
       if (!q) return matchesCategory;
 
       const authorName = (post.author?.name || "").toLowerCase();
       const postTitle = (post.title || "").toLowerCase();
 
-      
+
       const matchesTitleStart = postTitle.startsWith(q);
       const matchesAuthor = authorName.includes(q);
 
@@ -106,7 +106,7 @@ export default function CommunityForumPage() {
   return (
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
 
-      
+
       <div className="sticky top-4 z-30 px-4 sm:px-6">
         <header className="max-w-5xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div className="flex items-center gap-2.5">
@@ -140,11 +140,11 @@ export default function CommunityForumPage() {
         </header>
       </div>
 
-      
+
       <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 pt-8 pb-20 space-y-6 relative z-10">
         {loadError&&posts.length>0&&<div role="alert" className="text-sm text-red-700 dark:text-red-300">{loadError}<Button variant="outline" onClick={()=>void fetchPosts()}>Retry discussions</Button></div>}
         {postError&&<p role="alert" className="text-sm text-red-700 dark:text-red-300">{postError}</p>}
-        
+
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="space-y-1">
             <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
@@ -174,7 +174,7 @@ export default function CommunityForumPage() {
           </Button>
         </div>
 
-        
+
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
           <div className="relative flex-1">
             <Search className="size-4 text-slate-400 dark:text-slate-500 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -197,7 +197,7 @@ export default function CommunityForumPage() {
             )}
           </div>
 
-          
+
 
           <div className="relative sm:w-52 shrink-0">
             <select
@@ -215,7 +215,7 @@ export default function CommunityForumPage() {
             </select>
           </div>
 
-          
+
 
           {(searchQuery || selectedCategory !== "ALL") && (
             <Button
@@ -229,8 +229,8 @@ export default function CommunityForumPage() {
           )}
         </div>
 
-        
-        
+
+
         {isCreating && (
           <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 shadow-md space-y-4">
             <div>
@@ -302,8 +302,8 @@ export default function CommunityForumPage() {
           </div>
         )}
 
-       
-       
+
+
         <div className="space-y-4">
           {isLoading ? <LoadingContent layout="list" label="Loading discussions..." /> : loadError&&posts.length===0 ? <div role="alert" className="space-y-3 rounded-2xl border border-red-200 p-5 text-red-700 dark:border-red-800 dark:text-red-300"><p>{loadError}</p><Button variant="outline" onClick={()=>{setIsLoading(true);void fetchPosts();}}>Retry discussions</Button></div> : posts.length === 0 ? (
             <div className="py-16 px-6 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-3">

@@ -30,10 +30,11 @@ test("total-only agreement supports both approvals and stays responsive without 
   await expect(page.getByLabel("Hours Per Session",{exact:true})).toHaveCount(0);
   await page.getByLabel("Total Sessions",{exact:true}).fill("5");
   for(const width of [320,375,390,430,1280]){await page.setViewportSize({width,height:900});for(const dark of [false,true]){await page.evaluate(d=>document.documentElement.classList.toggle("dark",d),dark);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await expect(page.getByLabel("Total Sessions",{exact:true})).toBeVisible();}}
-  await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByRole("checkbox").check();await page.getByRole("button",{name:"Sign Bilateral Agreement",exact:true}).click();
+  await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByRole("checkbox").check();await page.getByRole("button",{name:"Sign Agreement",exact:true}).click();
   await expect.poll(()=>state.posts.length).toBe(1);expect(state.posts[0]).toEqual({sessions:5,agreementVersion:1,agreedToTerms:true});expect(state.b).toBeNull();
-  state.caller="b";await page.reload();await page.getByRole("button",{name:"Continue",exact:true}).click();await expect(page.getByLabel("Total Sessions",{exact:true})).toHaveValue("5");await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByRole("checkbox").check();await page.getByRole("button",{name:"Sign Bilateral Agreement",exact:true}).click();
-  await expect(page.getByText("Agreement confirmed. Your exchange is still in progress; these terms are read-only.",{exact:true})).toBeVisible();expect(state.posts[1]).not.toHaveProperty("duration");
+  state.caller="b";await page.reload();await page.getByRole("button",{name:"Continue",exact:true}).click();await expect(page.getByLabel("Total Sessions",{exact:true})).toHaveValue("5");await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByRole("checkbox").check();await page.getByRole("button",{name:"Sign Agreement",exact:true}).click();
+  await page.getByRole("dialog").getByRole("button",{name:"Close",exact:true}).click();
+  await expect(page.getByText("Agreement confirmed. Your exchange is active—head to Chat to coordinate your sessions.",{exact:true})).toBeVisible();expect(state.posts[1]).not.toHaveProperty("duration");
 });
 
 test("compact session plan supports keyboard editing, step navigation and the selected approval payload",async({page})=>{
@@ -49,7 +50,7 @@ test("compact session plan supports keyboard editing, step navigation and the se
   await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByRole("checkbox").check();
   await page.getByRole("button",{name:"Previous Step",exact:true}).click();await more.click();await expect(summary).toHaveText("5 sessions agreed");
   await page.getByRole("button",{name:"Continue",exact:true}).click();await expect(page.getByRole("checkbox")).not.toBeChecked();
-  expect(state.posts).toHaveLength(0);await page.getByRole("checkbox").check();await page.getByRole("button",{name:"Sign Bilateral Agreement",exact:true}).click();
+  expect(state.posts).toHaveLength(0);await page.getByRole("checkbox").check();await page.getByRole("button",{name:"Sign Agreement",exact:true}).click();
   await expect.poll(()=>state.posts.length).toBe(1);expect(state.posts[0]).toEqual({sessions:5,agreementVersion:1,agreedToTerms:true});
 });
 
@@ -59,7 +60,7 @@ test("session plan retains integer and 1–30 validation for manual values",asyn
   await expect(count).toHaveAttribute("min","1");await expect(count).toHaveAttribute("max","30");
   for(const value of ["","0","31","1.5"]){
     await count.fill(value);await expect(page.locator("#session-commitment")).toHaveText("Choose 1–30 sessions.");
-    await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByRole("checkbox").check();await page.getByRole("button",{name:"Sign Bilateral Agreement",exact:true}).click();
+    await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByRole("checkbox").check();await page.getByRole("button",{name:"Sign Agreement",exact:true}).click();
     await expect(page.getByText(/Please check:\s*Choose 1–30 sessions\./)).toBeVisible();expect(state.posts).toHaveLength(0);
     await page.getByRole("button",{name:"Previous Step",exact:true}).click();await expect(count).toHaveValue(value);
   }
@@ -110,7 +111,7 @@ test("three of five bilateral confirmations display sixty percent without comple
 });
 test("historical closed agreements keep saved fixed terms and have no editing controls",async({page})=>{
   const state=await fixture(page);state.status="COMPLETED";state.duration=2;state.a=state.b="2030-04-10T02:00:00Z";
-  await page.goto("/swap-agreement/flex");await expect(page.getByText("Hours per session (historical terms)",{exact:true})).toBeVisible();await expect(page.getByText("8 hours per student",{exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"Sign Bilateral Agreement",exact:true})).toHaveCount(0);
+  await page.goto("/swap-agreement/flex");await expect(page.getByText("Hours per session (historical terms)",{exact:true})).toBeVisible();await expect(page.getByText("8 hours per student",{exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"Sign Agreement",exact:true})).toHaveCount(0);
   await page.reload();await expect(page.getByText("8 hours per student",{exact:true})).toBeVisible();expect(state.posts).toHaveLength(0);
 });
 
@@ -119,13 +120,14 @@ test("unscheduled actual participation requires a real non-future time and leave
   await page.goto("/swap-details/flex");
   await page.getByRole("button",{name:"Confirm Session 1",exact:true}).click();
   const dialog=page.getByRole("dialog");
-  await expect(dialog.getByRole("button",{name:"Confirm participation",exact:true})).toBeDisabled();
-  await dialog.getByLabel("Actual completion date and time",{exact:true}).fill("2030-04-11T10:15");
-  await dialog.getByRole("button",{name:"Confirm participation",exact:true}).click();
+  await dialog.getByLabel("Report an earlier completion time").check();
+  await expect(dialog.getByRole("button",{name:"Confirm Session",exact:true})).toBeDisabled();
+  await dialog.getByLabel("Actual completion time",{exact:true}).fill("2030-04-11T10:15");
+  await dialog.getByRole("button",{name:"Confirm Session",exact:true}).click();
   await expect(dialog.getByRole("alert")).toContainText("not a future time");expect(state.logPosts).toHaveLength(0);
-  await dialog.getByLabel("Actual completion date and time",{exact:true}).fill("2030-04-10T10:15");
-  for(const width of [320,375,390,430,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await expect(dialog.getByRole("button",{name:"Confirm participation",exact:true})).toBeVisible();}
-  await dialog.getByRole("button",{name:"Confirm participation",exact:true}).click();
+  await dialog.getByLabel("Actual completion time",{exact:true}).fill("2030-04-10T10:15");
+  for(const width of [320,375,390,430,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await expect(dialog.getByRole("button",{name:"Confirm Session",exact:true})).toBeVisible();}
+  await dialog.getByRole("button",{name:"Confirm Session",exact:true}).click();
   await expect.poll(()=>state.logPosts.length).toBe(1);
   expect(state.logPosts[0]).toEqual({sessionNumber:1,completedAt:"2030-04-10T02:15:00.000Z"});expect(state.rows).toHaveLength(0);expect(state.theirs).toBe(0);expect(state.status).toBe("CONFIRMED");
   await page.reload();await expect(page.getByRole("button",{name:"Confirm Session 2",exact:true})).toBeEnabled();
@@ -136,16 +138,17 @@ test("completion dialog has branded actions and a usable close target in both th
   await page.setViewportSize({width:320,height:740});await page.goto("/swap-details/flex");
   await page.getByRole("button",{name:"Confirm Session 1",exact:true}).click();
   const dialog=page.getByRole("dialog");
-  await dialog.getByLabel("Actual completion date and time",{exact:true}).fill("2030-04-10T10:15");
+  await dialog.getByLabel("Report an earlier completion time").check();
+  await dialog.getByLabel("Actual completion time",{exact:true}).fill("2030-04-10T10:15");
   await expect.poll(()=>dialog.evaluate(el=>getComputedStyle(el).opacity)).toBe("1");
   await page.screenshot({path:info.outputPath("completion-dialog-review.png")});
   const close=dialog.getByRole("button",{name:"Close",exact:true});
   const box=await close.boundingBox();expect(box!.width).toBeGreaterThanOrEqual(32);expect(box!.height).toBeGreaterThanOrEqual(32);
   for(const dark of [false,true]){
     await page.evaluate(d=>document.documentElement.classList.toggle("dark",d),dark);
-    expect(await dialog.getByRole("button",{name:"Confirm participation",exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(await page.evaluate(()=>{const sample=document.createElement("span");sample.style.backgroundColor="var(--color-blue-600)";document.body.append(sample);const color=getComputedStyle(sample).backgroundColor;sample.remove();return color;}));
+    expect(await dialog.getByRole("button",{name:"Confirm Session",exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(await page.evaluate(()=>{const sample=document.createElement("span");sample.style.backgroundColor="var(--color-blue-600)";document.body.append(sample);const color=getComputedStyle(sample).backgroundColor;sample.remove();return color;}));
     expect(await dialog.evaluate(el=>el.scrollHeight<=el.clientHeight)).toBe(true);
-    expect(await dialog.locator("form").evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
+    expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   }
   await page.keyboard.press("Escape");await expect(dialog).toHaveCount(0);expect(state.logPosts).toHaveLength(0);
 });
@@ -234,4 +237,12 @@ test("stale calendar rechecks participation before saving and refresh selects th
   await page.getByLabel("Date and time (your local time)",{exact:true}).fill("2030-04-10T12:00");await page.getByLabel("End date and time (your local time)",{exact:true}).fill("2030-04-10T12:30");
   await page.getByRole("button",{name:"Save Session Schedule",exact:true}).click();await expect.poll(()=>state.schedulePosts.length).toBe(1);
   expect(state.schedulePosts[0].sessionNumber).toBe(2);expect(state.mine).toBe(0);expect(state.theirs).toBe(1);expect(state.rows).toHaveLength(1);
+});
+
+ test("completed-now confirmation ignores the client clock and keeps independent progress",async({page})=>{
+  const state=await fixture(page);state.status="CONFIRMED";state.a=state.b="2030-04-10T02:00:00Z";
+  await page.goto("/swap-details/flex");await page.getByRole("button",{name:"Confirm Session 1",exact:true}).click();const dialog=page.getByRole("dialog");
+  await expect(dialog).toContainText("completed now");await expect(dialog.getByLabel("Actual completion time",{exact:true})).toHaveCount(0);
+  await page.clock.setSystemTime(new Date("2040-01-01T00:00:00Z"));await dialog.getByRole("button",{name:"Confirm Session",exact:true}).click();
+  await expect.poll(()=>state.logPosts.length).toBe(1);expect(state.logPosts[0]).toEqual({sessionNumber:1,completedNow:true});expect(state.theirs).toBe(0);expect(state.rows).toHaveLength(0);expect(state.status).toBe("CONFIRMED");
 });

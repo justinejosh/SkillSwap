@@ -47,7 +47,7 @@ function getSupplyDemandStatus(offered: number, wanted: number) {
   if (offered === 0 && wanted > 0) {
     return {
       key: "needs_mentors" as SupplyStatusKey,
-      label: "Needs Mentors",
+      label: "Teaching listings needed",
       badgeClassName:
         "bg-white/90 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300/90 dark:border-amber-800/60",
       cardClassName:
@@ -67,7 +67,7 @@ function getSupplyDemandStatus(offered: number, wanted: number) {
   if (offered > wanted) {
     return {
       key: "mentors_available" as SupplyStatusKey,
-      label: "Mentors Available",
+      label: "Teaching listings",
       badgeClassName:
         "bg-white/90 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border-[#BDE0FE] dark:border-blue-800/60",
       cardClassName:
@@ -274,8 +274,8 @@ export function KnoxHubSupplyDemand({
             className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/70 px-3 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-2 focus:outline-blue-600"
           >
             <option value="">All Statuses</option>
-            <option value="mentors_available">Mentors Available</option>
-            <option value="needs_mentors">Needs Mentors</option>
+            <option value="mentors_available">Teaching listings</option>
+            <option value="needs_mentors">Teaching listings needed</option>
             <option value="high_demand">High Demand</option>
             <option value="balanced">Balanced</option>
           </select>
@@ -423,7 +423,7 @@ export function KnoxHubSupplyDemand({
                     }`}
                   >
                     <GraduationCap className="size-3.5 shrink-0" />
-                    {item.offered} {item.offered === 1 ? "Mentor" : "Mentors"}
+                    {item.offered} {item.offered === 1 ? "teaching listing" : "teaching listings"}
                   </span>
 
                   <span

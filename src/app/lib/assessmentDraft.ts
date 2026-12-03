@@ -7,6 +7,7 @@ function key(id: string) {
 }
 interface DraftAttempt {
   id: string; status: string; expiresAt: string;
+  assessmentRestricted?: boolean;
   questions: Array<{ id: string; options: Array<{ id: string }> }>;
 }
 export function restoreAssessmentDraft(attempt: DraftAttempt): Record<string, string> {
@@ -15,6 +16,7 @@ export function restoreAssessmentDraft(attempt: DraftAttempt): Record<string, st
     if (attempt.status !== "IN_PROGRESS" || Date.parse(attempt.expiresAt) <= Date.now()) {
       sessionStorage.removeItem(name); return {};
     }
+    if (attempt.assessmentRestricted) return {};
     const saved = JSON.parse(sessionStorage.getItem(name) || "null");
     if (!saved || saved.expiresAt !== attempt.expiresAt) return {};
     return Object.fromEntries(attempt.questions.flatMap((q) =>
@@ -25,7 +27,7 @@ export function saveAssessmentDraft(attempt: DraftAttempt, answers: Record<strin
   try {
     const name = key(attempt.id); if (!name) return;
     if (attempt.status !== "IN_PROGRESS" || Date.parse(attempt.expiresAt) <= Date.now()) sessionStorage.removeItem(name);
-    else sessionStorage.setItem(name, JSON.stringify({ expiresAt: attempt.expiresAt, answers }));
+    else if (!attempt.assessmentRestricted) sessionStorage.setItem(name, JSON.stringify({ expiresAt: attempt.expiresAt, answers }));
   } catch { /* A storage restriction never changes the server attempt. */ }
 }
 export function clearAssessmentDrafts() {

@@ -116,5 +116,10 @@
     "overrides": {
       "vite": "6.4.5"
     }
+  },
+  "overrides": {
+    "@tailwindcss/oxide": {
+      "tar": "8.1.1"
+    }
   }
 }
