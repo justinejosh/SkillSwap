@@ -1,3 +1,4 @@
+import { seedAcademicCatalog } from "../services/academics";
 import { readFileSync } from "node:fs";
 import { join, dirname, resolve } from "node:path";
 import { PrismaClient } from "@prisma/client";
@@ -38,6 +39,7 @@ async function main() {
     return response.json() as Promise<any>;
   }
   try {
+    await seedAcademicCatalog(db);
     const program = await db.program.findUniqueOrThrow({
       where: { code: "BSCS" },
       include: { yearLevels: { orderBy: { order: "asc" } } },
@@ -56,6 +58,8 @@ async function main() {
         password: account.password,
         programId: program.id,
         yearLevelId: program.yearLevels[i % 2].id,
+        termsAccepted: true,
+        noticeVersion: settings.environment.REGISTRATION_NOTICE_VERSION,
       });
       const messages: CapturedMail[] = JSON.parse(
         readFileSync(join(dirname(file), "mailbox.json"), "utf8"),
@@ -81,16 +85,16 @@ async function main() {
         email: account.email,
         password: account.password,
       });
-      const pair = i % 2 ? ["JavaScript", "Python"] : ["Python", "JavaScript"];
+      const pair = i % 2 ? ["javascript-fundamentals", "python-programming-fundamentals"] : ["python-programming-fundamentals", "javascript-fundamentals"];
       if (account.role !== "ADMIN") {
         await post(
           "/profile/skills/offer",
-          { name: pair[0], category: "technology" },
+          { presetKey: pair[0] },
           login.token,
         );
         await post(
           "/profile/skills/want",
-          { name: pair[1], category: "technology" },
+          { presetKey: pair[1] },
           login.token,
         );
       }

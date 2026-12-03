@@ -15,6 +15,7 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
   assert.match(new URL(databaseUrl).pathname, /_test$/);
   const db = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
   const config = loadConfig({
+    ADVANCED_ASSESSMENTS_ENABLED: "true", // Authorized synthetic fixture only.
     SUSPENSION_CREATION_ENABLED: "true",
     JWT_SECRET: "synthetic-test-secret-".repeat(3),
     INSTITUTION_EMAIL_DOMAINS: "fixture.example",
@@ -36,7 +37,7 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
     token?: string,
     body?: unknown,
   ) {
-    if (path.endsWith("/log-session") && body && typeof body === "object" && !Object.hasOwn(body,"completedAt")) body = {...body,completedAt:new Date().toISOString()};
+    if (path.endsWith("/log-session") && body && typeof body === "object" && !Object.hasOwn(body,"completedAt") && !Object.hasOwn(body,"completedNow")) body = {...body,completedAt:new Date().toISOString()};
     const res = await fetch(`http://127.0.0.1:${port}/api${path}`, {
       method,
       headers: {
@@ -1036,6 +1037,78 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
         assert.equal(peer.matchScore, 85);
       },
     );
+    await t.test("repeat exchanges, versioned discovery and authoritative session declarations preserve integrity", async () => {
+      await call("POST", "/profile/skills/want", ta, { skillId: extra.id });
+      const historyIds: string[] = [];
+      for (const [requester, receiver, receiverId, offered, wanted] of [
+        [ta, tb, b.id, skillA.id, skillB.id],
+        [tb, ta, a.id, skillB.id, skillA.id],
+        [ta, tb, b.id, skillA.id, extra.id],
+      ] as const) {
+        const request = await call("POST", "/swaps/request", requester, { receiverId, offeredSkillId: offered, wantedSkillId: wanted });
+        assert.equal(request.status, 201);
+        assert.equal((await call("POST", "/swaps/request", requester, { receiverId, offeredSkillId: offered, wantedSkillId: wanted })).status, 409);
+        const accepted = await call("PATCH", `/swap-requests/${request.data.id}/status`, receiver, { newStatus: "ACCEPTED" });
+        assert.equal(accepted.status, 200); const id = accepted.data.redirectId; historyIds.push(id);
+        const first = await call("POST", `/swaps/${id}/agreement`, requester, { sessions: 2, agreementVersion: 1, agreedToTerms: true });
+        const second = await call("POST", `/swaps/${id}/agreement`, receiver, { sessions: 2, agreementVersion: first.data.swap.agreementVersion, agreedToTerms: true });
+        assert.equal(second.data.swap.status, "CONFIRMED");
+        assert.equal((await call("POST", "/swaps/request", requester, { receiverId, offeredSkillId: offered, wantedSkillId: wanted })).status, 409);
+        for (const body of [{ sessionNumber: 1, completedNow: false }, { sessionNumber: 1, completedNow: true, completedAt: new Date().toISOString() }, { sessionNumber: 2, completedNow: true }, { sessionNumber: 1, completedAt: "invalid" }, { sessionNumber: 1, completedAt: new Date(Date.now()+60000).toISOString() }, { sessionNumber: 1, completedAt: "2000-01-01T00:00:00Z" }]) {
+          assert.ok([422,409].includes((await call("POST", `/swaps/${id}/log-session`, requester, body)).status));
+        }
+        assert.equal((await call("POST", `/swaps/${id}/log-session`, tc, { sessionNumber: 1, completedNow: true })).status, 403);
+        const before = Date.now();
+        const concurrent = await Promise.all([1,2].map(() => call("POST", `/swaps/${id}/log-session`, requester, { sessionNumber: 1, completedNow: true })));
+        assert.deepEqual(concurrent.map(r=>r.status), [200,200]);
+        const row = await db.sessionConfirmation.findFirstOrThrow({ where: { swapId:id, participantId: requester===ta?a.id:b.id, sessionNumber:1 } });
+        assert.ok(row.actualCompletedAt!.getTime() >= before && row.actualCompletedAt!.getTime() <= Date.now());
+        assert.equal(await db.sessionConfirmation.count({ where: {swapId:id} }), 1);
+        assert.equal((await call("GET", `/swaps/${id}`, requester)).data.receiverSessions + (await call("GET", `/swaps/${id}`, requester)).data.requesterSessions, 1);
+        assert.equal((await call("POST", "/reputation/submit", requester, { swapId:id, rating:5 })).status,409);
+        // The second participant and subsequent session must be independent.
+        for (const token of [receiver, requester, receiver]) {
+          const sessionNumber = token===receiver && (await db.sessionConfirmation.count({where:{swapId:id,participantId:receiver===ta?a.id:b.id}}))===0 ? 1 : 2;
+          const body = sessionNumber===2 ? {sessionNumber, completedAt:new Date().toISOString()} : {sessionNumber, completedNow:true};
+          assert.equal((await call("POST", `/swaps/${id}/log-session`, token, body)).status,200);
+        }
+        for (const token of [requester,receiver]) assert.equal((await call("POST", "/reputation/submit", token, {swapId:id,rating:5})).status,200);
+        assert.equal((await call("GET", `/swaps/${id}`, requester)).data.status,"COMPLETED");
+        assert.equal((await call("POST", `/swaps/${id}/log-session`, requester, {sessionNumber:1,completedNow:true})).status,200);
+        assert.ok((await call("GET","/matches",ta)).data.some((peer:any)=>peer.id===b.id));
+      }
+      // Invalid legacy evidence may not suppress otherwise reciprocal discovery or requests.
+      await db.swap.update({where:{id:historyIds[0]},data:{integrityVerified:false}});
+      const legacy = await call("GET", "/matches/hub",ta);
+      const versioned = await call("GET", "/matches/hub?format=discovery-v1",ta);
+      assert.ok(Array.isArray(legacy.data));assert.deepEqual(versioned.data.listings,legacy.data);assert.ok(Array.isArray(versioned.data.skillTrends));
+      assert.equal((await call("GET","/matches/hub?format=unknown",ta)).status,422);
+      const peer=legacy.data.find((p:any)=>p.id===b.id);assert.ok(peer.isReciprocal);assert.equal(peer.matchScore,null);
+      const nonreciprocal=legacy.data.find((p:any)=>!p.isReciprocal);if(nonreciprocal){assert.equal(nonreciprocal.matchScore,null);assert.equal(nonreciprocal.matchDetails,null);}
+      const repeat=await call("POST","/swaps/request",ta,{receiverId:b.id,offeredSkillId:skillA.id,wantedSkillId:skillB.id});assert.equal(repeat.status,201);
+      assert.equal((await call("DELETE",`/swaps/cancel/request/${repeat.data.id}`,ta)).status,200);
+      await db.swap.update({where:{id:historyIds[0]},data:{integrityVerified:true}});
+    });
+    await t.test("default-closed Advanced access withholds pinned questions without altering attempts or earned tiers", async () => {
+      const version=await db.assessmentVersion.findFirstOrThrow({where:{bank:{skillId:skillA.id,level:"ADVANCED"}},include:{items:{include:{options:true}}}});
+      const item=version.items[0];const deadline=new Date(Date.now()+60000);
+      const attempt=await db.assessmentAttempt.create({data:{offeringId:offering.id,level:"ADVANCED",versionId:version.id,attemptNumber:99,passingPercent:80,policy:{},expiresAt:deadline,items:{create:{itemId:item.id,position:0,optionOrder:item.options.map(o=>o.id)}}}});
+      const tier=(await db.userOfferedSkill.findUniqueOrThrow({where:{id:offering.id}})).tier;
+      config.advancedAssessmentsEnabled=false;
+      try {
+        const availability=(await call("GET",`/assessments/offerings/${offering.id}`,ta)).data;
+        assert.equal(availability.levels.find((l:any)=>l.level==="ADVANCED").eligible,false);
+        assert.equal((await call("POST",`/assessments/offerings/${offering.id}/attempts`,ta,{level:"ADVANCED"})).status,409);
+        const view=(await call("GET",`/assessments/attempts/${attempt.id}`,ta)).data;assert.equal(view.assessmentRestricted,true);assert.deepEqual(view.questions,[]);
+        assert.equal((await call("POST",`/assessments/attempts/${attempt.id}/submit`,ta,{answers:[]})).status,409);
+        assert.equal((await call("GET",`/assessments/attempts/${attempt.id}`,tb)).status,404);
+        const retained=await db.assessmentAttempt.findUniqueOrThrow({where:{id:attempt.id}});assert.equal(retained.status,"IN_PROGRESS");assert.equal(retained.expiresAt.getTime(),deadline.getTime());assert.equal(retained.submittedAt,null);
+        assert.equal((await db.userOfferedSkill.findUniqueOrThrow({where:{id:offering.id}})).tier,tier);
+        const completed=await db.assessmentAttempt.findFirstOrThrow({where:{offeringId:offering.id,level:"ADVANCED",status:"PASSED"}});
+        const history=(await call("GET",`/assessments/attempts/${completed.id}`,ta)).data;assert.equal(history.status,"PASSED");assert.equal(history.tier,"VERIFIED");
+      } finally { config.advancedAssessmentsEnabled=true; }
+      assert.equal((await call("GET",`/assessments/attempts/${attempt.id}`,ta)).data.questions.length,1);
+    });
     await t.test(
       "institutional verification fallback, reporting and suspension retain records",
       async () => {

@@ -8,6 +8,9 @@ import {
   RETAKE_POLICY,
   shuffled,
 } from "./assessmentRules";
+export interface AssessmentAccess { advancedAssessmentsEnabled?: boolean }
+export const ADVANCED_RESTRICTION = "Advanced assessments are temporarily unavailable pending academic content review and authorization. Existing attempts and earned tiers are retained; original deadlines continue.";
+const advancedAllowed = (access: AssessmentAccess) => access.advancedAssessmentsEnabled === true;
 const attemptInclude = {
   offering: { include: { skill: true } },
   version: { include: { bank: true } },
@@ -19,10 +22,13 @@ const attemptInclude = {
 type Attempt = Prisma.AssessmentAttemptGetPayload<{
   include: typeof attemptInclude;
 }>;
-function privateAttempt(a: Attempt) {
+function privateAttempt(a: Attempt, access: AssessmentAccess) {
+  const assessmentRestricted = a.level === "ADVANCED" && !advancedAllowed(access) && a.status === "IN_PROGRESS";
   const expired = a.status === "IN_PROGRESS" && a.expiresAt <= new Date();
   const status = expired ? "EXPIRED" : a.status;
   return {
+    assessmentRestricted,
+    restrictionReason: assessmentRestricted ? ADVANCED_RESTRICTION : null,
     id: a.id,
     offeringId: a.offeringId,
     offeringActive: a.offering.isActive,
@@ -43,7 +49,7 @@ function privateAttempt(a: Attempt) {
     score: a.possiblePoints ? (a.earnedPoints! / a.possiblePoints) * 100 : null,
     tier: a.offering.tier,
     questions:
-      status === "IN_PROGRESS"
+      status === "IN_PROGRESS" && !assessmentRestricted
         ? a.items.map((q) => {
             const order = q.optionOrder as string[];
             return {
@@ -64,6 +70,7 @@ export async function assessmentAvailability(
   db: PrismaClient,
   offeringId: string,
   userId: string,
+  access: AssessmentAccess = {},
 ) {
   const offering = await db.userOfferedSkill.findFirst({
     where: { id: offeringId, userId },
@@ -100,20 +107,24 @@ export async function assessmentAvailability(
       level === "BASIC" ||
       history.some((a) => a.level === "BASIC" && a.status === "PASSED");
     const rule = allowance(attempts);
+    const restricted = level === "ADVANCED" && !advancedAllowed(access);
     return {
       level,
-      supported: !!version || !!active,
+      supported: !restricted && (!!version || !!active),
       eligible:
-        offering.isActive && !earned && prerequisite && (!!version || !!active) && rule.allowed,
+        !restricted && offering.isActive && !earned && prerequisite && (!!version || !!active) && rule.allowed,
       reason: earned
         ? "This tier has already been earned."
         : !offering.isActive
           ? "Restore this teaching skill before starting or resuming assessments."
+          : restricted
+            ? ADVANCED_RESTRICTION
           : !version && !active
             ? "Assessment is unavailable for this skill and level."
             : !prerequisite
               ? "Earn Amateur for this skill first."
             : rule.reason,
+      restricted,
       activeAttemptId: active?.id ?? null,
       nextEligibleAt: rule.nextEligibleAt,
       attemptCount: attempts.length,
@@ -125,6 +136,7 @@ export async function assessmentAvailability(
     };
   });
   return {
+    advancedAssessmentsEnabled: advancedAllowed(access),
     offeringId,
     isActive: offering.isActive,
     skillName: offering.skill.name,
@@ -151,6 +163,7 @@ export async function startAssessment(
   offeringId: string,
   userId: string,
   level: AssessmentLevel,
+  access: AssessmentAccess = {},
 ) {
   const id = await transaction(db, async (tx) => {
     await lockOffering(tx, offeringId);
@@ -158,6 +171,7 @@ export async function startAssessment(
       where: { id: offeringId, userId, isActive: true },
     });
     if (!offering) throw new HttpError(404, "Offering not found.");
+    if (level === "ADVANCED" && !advancedAllowed(access)) throw new HttpError(409, ADVANCED_RESTRICTION);
     const history = await tx.assessmentAttempt.findMany({
       where: { offeringId, level },
       orderBy: { attemptNumber: "desc" },
@@ -239,31 +253,33 @@ export async function startAssessment(
     });
     return attempt.id;
   });
-  return viewAssessment(db, id, userId);
+  return viewAssessment(db, id, userId, access);
 }
 export async function viewAssessment(
   db: PrismaClient,
   id: string,
   userId: string,
+  access: AssessmentAccess = {},
 ) {
   const attempt = await db.assessmentAttempt.findFirst({
     where: { id, offering: { userId } },
     include: attemptInclude,
   });
   if (!attempt) throw new HttpError(404, "Attempt not found.");
-  if (attempt.status === "IN_PROGRESS" && attempt.expiresAt <= new Date()) {
+  if (!(attempt.level === "ADVANCED" && !advancedAllowed(access)) && attempt.status === "IN_PROGRESS" && attempt.expiresAt <= new Date()) {
     await db.assessmentAttempt.updateMany({
       where: { id, status: "IN_PROGRESS", expiresAt: { lte: new Date() } },
       data: { status: "EXPIRED" },
     });
   }
-  return privateAttempt(attempt);
+  return privateAttempt(attempt, access);
 }
 export async function submitAssessment(
   db: PrismaClient,
   id: string,
   userId: string,
   answers: unknown,
+  access: AssessmentAccess = {},
 ) {
   await transaction(db, async (tx) => {
     const owned = await tx.assessmentAttempt.findFirst({
@@ -277,6 +293,7 @@ export async function submitAssessment(
       include: attemptInclude,
     });
     if (a.status !== "IN_PROGRESS") return;
+    if (a.level === "ADVANCED" && !advancedAllowed(access)) throw new HttpError(409, ADVANCED_RESTRICTION);
     if (a.expiresAt <= new Date()) {
       await tx.assessmentAttempt.update({
         where: { id },
@@ -326,5 +343,5 @@ export async function submitAssessment(
         data: { tier, tierAwardedAt: now, awardAttemptId: id },
       });
   });
-  return viewAssessment(db, id, userId);
+  return viewAssessment(db, id, userId, access);
 }

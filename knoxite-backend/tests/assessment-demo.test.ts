@@ -4,8 +4,17 @@ import { resolve } from "node:path";
 import { validateBankInput } from "../services/bankValidation";
 
 const demo = require(resolve(process.cwd(), "development/assessmentDemo.cjs"));
-test("sandbox demonstration prepares 14 labelled compatible payloads without approving draft sources", () => {
-  const drafts = demo.loadDrafts(); assert.equal(drafts.length, 7);
+test("the sandbox expansion adds eight distinct skills", () => {
+  assert.equal(new Set([...demo.KEYS, ...demo.EXPANDED_KEYS]).size, 15);
+  for (const key of ["sql-fundamentals", "java-programming-fundamentals", "microsoft-excel-fundamentals"]) {
+    assert.ok(demo.EXPANDED_KEYS.includes(key));
+  }
+});
+for (const { keys, skills, expectedQuestions } of [
+  { keys: demo.KEYS, skills: 7, expectedQuestions: 112 },
+  { keys: demo.EXPANDED_KEYS, skills: 8, expectedQuestions: 128 },
+]) test(`sandbox demonstration prepares ${skills * 2} labelled compatible payloads without approving draft sources`, () => {
+  const drafts = demo.loadDrafts(keys); assert.equal(drafts.length, skills);
   let questions = 0;
   for (const draft of drafts) for (const level of ["BASIC", "ADVANCED"]) {
     const body = demo.payloadFor(draft, `synthetic-canonical-${draft.presetKey}`, level);
@@ -17,7 +26,7 @@ test("sandbox demonstration prepares 14 labelled compatible payloads without app
     const notes = demo.validationNotes(body, "recovery-1");
     assert.match(notes, /NOT an academic subject-expert review/); assert.match(notes, /Real-student publication remains unauthorized/);
   }
-  assert.equal(questions, 112);
+  assert.equal(questions, expectedQuestions);
 });
 test("repeat preparation reuses exact content despite database question ordering", () => {
   const body = demo.payloadFor(demo.loadDrafts()[0], "canonical", "BASIC");

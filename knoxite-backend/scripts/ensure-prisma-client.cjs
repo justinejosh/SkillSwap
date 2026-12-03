@@ -2,7 +2,26 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
 
-const normalize = (text) => text.replace(/\r\n/g, "\n").trim();
+// Prisma formats alignment and moves model-level directives below fields.
+// Keep quoted defaults/mappings and all field/directive tokens significant.
+const tokens = text => (text.match(/"(?:\\.|[^"\\])*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|[A-Za-z_][A-Za-z0-9_]*|[0-9]+(?:\.[0-9]+)?|[^\s]/g) || [])
+  .filter(token => !token.startsWith("//") && !token.startsWith("/*"));
+function normalize(text) {
+  const result = [], directives = [];
+  for (const line of text.replace(/\r\n/g, "\n").split("\n")) {
+    const parts = tokens(line);
+    if (parts[0] === "@" && parts[1] === "@") directives.push(parts.join("\0"));
+    else {
+      if (parts.length === 1 && parts[0] === "}") {
+        result.push(...directives.sort().flatMap(value => value.split("\0")));
+        directives.length = 0;
+      }
+      result.push(...parts);
+    }
+  }
+  result.push(...directives.sort().flatMap(value => value.split("\0")));
+  return result.join("\0");
+}
 function clientMatchesSchema({
   schema,
   generatedSchema,

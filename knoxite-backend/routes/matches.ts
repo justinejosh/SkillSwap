@@ -13,30 +13,6 @@ import { academicProximity } from "../services/academicProximity";
 import { compareMatches, wrmr } from "../services/wrmr";
 import { AppConfig, studentEmailAllowed } from "../lib/config";
 
-function buildCompletedSkillsByPeer(
-  userId: string,
-  completedSwaps: {
-    requesterId: string;
-    receiverId: string;
-    offeredSkillId: string;
-    wantedSkillId: string;
-  }[],
-) {
-  const map = new Map<string, Set<string>>();
-
-  for (const s of completedSwaps) {
-    const peerId = s.requesterId === userId ? s.receiverId : s.requesterId;
-    if (!map.has(peerId)) {
-      map.set(peerId, new Set());
-    }
-    const skillSet = map.get(peerId)!;
-    if (s.offeredSkillId) skillSet.add(s.offeredSkillId);
-    if (s.wantedSkillId) skillSet.add(s.wantedSkillId);
-  }
-
-  return map;
-}
-
 export function matchesRouter(db: PrismaClient, config: AppConfig) {
   const router = express.Router();
   router.use(requireStudent);
@@ -60,7 +36,7 @@ export function matchesRouter(db: PrismaClient, config: AppConfig) {
       return;
     }
 
-    const [swaps, requests, completedSwaps] = await Promise.all([
+    const [swaps, requests] = await Promise.all([
       db.swap.findMany({
         where: {
           OR: [{ requesterId: userId }, { receiverId: userId }],
@@ -75,18 +51,6 @@ export function matchesRouter(db: PrismaClient, config: AppConfig) {
         },
         select: { requesterId: true, receiverId: true },
       }),
-      db.swap.findMany({
-        where: {
-          OR: [{ requesterId: userId }, { receiverId: userId }],
-          status: "COMPLETED",
-        },
-        select: {
-          requesterId: true,
-          receiverId: true,
-          offeredSkillId: true,
-          wantedSkillId: true,
-        },
-      }),
     ]);
 
     const excluded = [
@@ -96,10 +60,6 @@ export function matchesRouter(db: PrismaClient, config: AppConfig) {
       ),
     ];
 
-    const completedSkillsByPeer = buildCompletedSkillsByPeer(
-      userId,
-      completedSwaps,
-    );
 
     const candidates = await db.user.findMany({
       where: {
@@ -126,14 +86,12 @@ export function matchesRouter(db: PrismaClient, config: AppConfig) {
     const matches = eligible
       .map((c) => {
         const publicUser = publicPortfolio(c);
-        const completedWithPeer =
-          completedSkillsByPeer.get(c.id) ?? new Set<string>();
 
         const matchingOfferedSkills = publicUser.offeredSkills.filter(
-          (s) => wanted.includes(s.id) && !completedWithPeer.has(s.id),
+          (s) => wanted.includes(s.id),
         );
         const matchingWantedSkills = publicUser.wantedSkills.filter(
-          (s) => offered.includes(s.id) && !completedWithPeer.has(s.id),
+          (s) => offered.includes(s.id),
         );
 
         const m = metrics.get(c.id)!;
@@ -203,7 +161,7 @@ export function matchesRouter(db: PrismaClient, config: AppConfig) {
     const offered = me.offeringLinks.map((o) => o.skillId);
     const wanted = me.wantedSkills.map((s) => s.id);
 
-    const [swaps, requests, completedSwaps, candidates] = await Promise.all([
+    const [swaps, requests, candidates] = await Promise.all([
       db.swap.findMany({
         where: {
           OR: [{ requesterId: userId }, { receiverId: userId }],
@@ -217,18 +175,6 @@ export function matchesRouter(db: PrismaClient, config: AppConfig) {
           status: "PENDING",
         },
         select: { requesterId: true, receiverId: true },
-      }),
-      db.swap.findMany({
-        where: {
-          OR: [{ requesterId: userId }, { receiverId: userId }],
-          status: "COMPLETED",
-        },
-        select: {
-          requesterId: true,
-          receiverId: true,
-          offeredSkillId: true,
-          wantedSkillId: true,
-        },
       }),
       db.user.findMany({
         where: {
@@ -249,10 +195,6 @@ export function matchesRouter(db: PrismaClient, config: AppConfig) {
       ),
     );
 
-    const completedSkillsByPeer = buildCompletedSkillsByPeer(
-      userId,
-      completedSwaps,
-    );
 
     const eligible = candidates.filter(
       (c) =>
@@ -315,24 +257,20 @@ export function matchesRouter(db: PrismaClient, config: AppConfig) {
         publicUser.offeredSkills.forEach((s) => recordSkill(s, "offered"));
         publicUser.wantedSkills.forEach((s) => recordSkill(s, "wanted"));
 
-        const completedWithPeer =
-          completedSkillsByPeer.get(c.id) ?? new Set<string>();
 
         const m = metrics.get(c.id)!;
         const proximity = academicProximity(academicInfo(me), academicInfo(c));
-        const calculated = wrmr(
-          m.averageRating,
-          m.completionRate,
-          proximity.value,
-        );
         const matchingOfferedSkills = publicUser.offeredSkills.filter(
-          (s) => wanted.includes(s.id) && !completedWithPeer.has(s.id),
+          (s) => wanted.includes(s.id),
         );
         const matchingWantedSkills = publicUser.wantedSkills.filter(
-          (s) => offered.includes(s.id) && !completedWithPeer.has(s.id),
+          (s) => offered.includes(s.id),
         );
         const isReciprocal =
           matchingOfferedSkills.length > 0 && matchingWantedSkills.length > 0;
+        const calculated = isReciprocal
+          ? wrmr(m.averageRating, m.completionRate, proximity.value)
+          : null;
 
         return {
           ...publicUser,
@@ -340,8 +278,8 @@ export function matchesRouter(db: PrismaClient, config: AppConfig) {
           rating: m.averageRating,
           isReciprocal,
           hasActiveSwap: busyPeerIds.has(c.id),
-          matchScore: calculated.score,
-          matchDetails: {
+          matchScore: calculated?.score ?? null,
+          matchDetails: calculated ? {
             ...calculated,
             metricPolicy: m.metricPolicy,
             uniqueRatingPartners: m.uniqueRatingPartners,
@@ -351,7 +289,7 @@ export function matchesRouter(db: PrismaClient, config: AppConfig) {
             ratingCount: m.ratingCount,
             completionRate: m.completionRate,
             eligibleConcludedSwaps: m.eligibleConcludedSwaps,
-          },
+          } : null,
           matchingOfferedSkills,
           matchingWantedSkills,
         };
@@ -361,10 +299,14 @@ export function matchesRouter(db: PrismaClient, config: AppConfig) {
         return compareMatches(a, b);
       });
 
-    res.json({
-      listings: hubListings,
-      skillTrends: Array.from(trendMap.values()),
-    });
+    // Legacy consumers retain an array. New discovery clients explicitly opt in.
+    if (req.query.format === undefined) {
+      res.json(hubListings);
+    } else if (req.query.format === "discovery-v1") {
+      res.json({ listings: hubListings, skillTrends: Array.from(trendMap.values()) });
+    } else {
+      throw new HttpError(422, "Unsupported hub response format.");
+    }
   });
 
   return router;

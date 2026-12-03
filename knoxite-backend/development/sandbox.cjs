@@ -775,14 +775,9 @@ async function executeCommand(requested = process.argv[2]) {
       "PRODUCTION_BLOCKED",
       "Sandbox CLI is prohibited in production. Use a development terminal.",
     );
-  if (
-    run("git", ["branch", "--show-current"], { cwd: root }).trim() !==
-    "dev-justine"
-  )
-    throw new SandboxError(
-      "WRONG_BRANCH",
-      "Switch to dev-justine before running sandbox commands.",
-    );
+  const branch = run("git", ["branch", "--show-current"], { cwd: root }).trim();
+  if (branch !== "dev-justine" && !(branch === "integration/defense-release" && path.basename(root) === "SkillSwap-Integration"))
+    throw new SandboxError("WRONG_BRANCH", "Use dev-justine or the dedicated authorized defense integration worktree for sandbox commands.");
   const preparing = requested === "prepare-replacement";
   const command = preparing ? "setup" : requested === "stop-replacement" ? "stop" : requested === "diagnose-replacement" ? "diagnose" : requested;
   selectProfile(fs.existsSync(selectionPath) ? privateJson(selectionPath).profile : "legacy");
@@ -858,6 +853,9 @@ async function executeCommand(requested = process.argv[2]) {
           CAMPUS_EMAIL_RULE_CONFIRMED: "false",
           EMAIL_VERIFICATION_REQUIRED: "true",
           GOOGLE_SIGN_IN_ENABLED: "false",
+          REGISTRATION_CONSENT_ENABLED: "true",
+          REGISTRATION_NOTICE_VERSION: "DRAFT_SYNTHETIC_SANDBOX_v1",
+          ADVANCED_ASSESSMENTS_ENABLED: "false",
           PUBLIC_APP_URL: "http://localhost:5180",
           CORS_ORIGINS: "http://localhost:5180,http://127.0.0.1:5180",
         },
@@ -900,16 +898,7 @@ async function executeCommand(requested = process.argv[2]) {
         : "Checking existing isolated schema without modifying it...",
     );
     if (tables === 0)
-      run(
-        process.execPath,
-        [
-          require.resolve("ts-node/dist/bin"),
-          "--prefer-ts-exts",
-          path.join(backend, "scripts/migrate-local.ts"),
-          "bootstrap",
-        ],
-        { env },
-      );
+      run(process.execPath, [require.resolve("prisma/build/index.js"), "migrate", "deploy", "--schema", "prisma/release/schema.prisma"], { env });
     else {
       const r = run(
         process.execPath,
@@ -920,7 +909,7 @@ async function executeCommand(requested = process.argv[2]) {
           "--from-schema-datasource",
           "prisma/schema.prisma",
           "--to-schema-datamodel",
-          "prisma/schema.prisma",
+          "prisma/release/schema.prisma",
           "--exit-code",
         ],
         { env },

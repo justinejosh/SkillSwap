@@ -101,26 +101,26 @@ test("only exact skill-linked published/validated fixtures provide assessment av
     assessmentAttempt: { findMany: async () => passed ? [{ level: "BASIC", status: "PASSED", startedAt: new Date(), expiresAt: new Date(Date.now() + 1000), gradedAt: new Date() }] : [] },
     assessmentVersion: { findMany: async ({ where }: any) => { assert.equal(where.status, "PUBLISHED"); assert.deepEqual(where.validatedAt, { not: null }); assert.deepEqual(where.validatedById, { not: null }); return banks.filter((b) => b.bank.skillId === where.bank.skillId); } },
   } as any;
-  let available = await assessmentAvailability(db, "offering", "owner");
+  let available = await assessmentAvailability(db, "offering", "owner", { advancedAssessmentsEnabled: true });
   assert.equal(available.levels[0].eligible, true); assert.equal(available.levels[1].eligible, false);
   tier = "AMATEUR"; passed = true;
-  assert.equal((await assessmentAvailability(db, "offering", "owner")).levels[1].eligible, true);
+  assert.equal((await assessmentAvailability(db, "offering", "owner", { advancedAssessmentsEnabled: true })).levels[1].eligible, true);
   skillId = "custom-python"; tier = "NOT_ASSESSED"; passed = false;
-  available = await assessmentAvailability(db, "offering", "owner");
+  available = await assessmentAvailability(db, "offering", "owner", { advancedAssessmentsEnabled: true });
   assert.equal(available.levels[0].supported, false); assert.match(available.levels[0].reason, /unavailable/);
   // Group C is advisory: a future reviewed knowledge bank can use the same
   // engine. No actual bank, content, approval or tier is stored by this fixture.
   assert.equal(presetSkills.find((p) => p.name === "Acoustic Guitar Basics")!.assessmentPlanningGroup, "C");
   skillId = "synthetic-guitar-id"; banks.forEach((b) => { b.bank.skillId = skillId; }); tier = "AMATEUR"; passed = true;
-  assert.equal((await assessmentAvailability(db, "offering", "owner")).levels[1].eligible, true);
+  assert.equal((await assessmentAvailability(db, "offering", "owner", { advancedAssessmentsEnabled: true })).levels[1].eligible, true);
 });
 test("advanced starts require both Amateur and actual basic-pass evidence; no bank remains unavailable", async () => {
   let tier = "NOT_ASSESSED", passed = 0;
   const tx = { $queryRaw: async () => [], userOfferedSkill: { findFirst: async () => ({ id: "offering", skillId: "skill", tier, isActive: true }) }, assessmentAttempt: { findMany: async () => [], count: async () => passed }, assessmentVersion: { findFirst: async () => null } };
   const db = { $transaction: async (fn: any) => fn(tx) } as any;
-  await assert.rejects(startAssessment(db, "offering", "owner", "ADVANCED"), (e: any) => e.status === 403);
+  await assert.rejects(startAssessment(db, "offering", "owner", "ADVANCED", { advancedAssessmentsEnabled: true }), (e: any) => e.status === 403);
   tier = "AMATEUR";
-  await assert.rejects(startAssessment(db, "offering", "owner", "ADVANCED"), (e: any) => e.status === 403);
+  await assert.rejects(startAssessment(db, "offering", "owner", "ADVANCED", { advancedAssessmentsEnabled: true }), (e: any) => e.status === 403);
   passed = 1;
-  await assert.rejects(startAssessment(db, "offering", "owner", "ADVANCED"), (e: any) => e.status === 404);
+  await assert.rejects(startAssessment(db, "offering", "owner", "ADVANCED", { advancedAssessmentsEnabled: true }), (e: any) => e.status === 404);
 });

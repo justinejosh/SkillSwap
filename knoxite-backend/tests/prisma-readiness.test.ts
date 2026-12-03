@@ -45,3 +45,12 @@ test("missing, placeholder, version-mismatched and stale clients require generat
     false,
   );
 });
+
+test("Prisma formatting differences do not require DLL replacement, but quoted defaults remain significant",()=>{
+  assert.equal(clientMatchesSchema({...ready,generatedSchema:"model User {\n   id   String  @id\n}"}),true);
+  assert.equal(clientMatchesSchema({...ready,schema:'model User { label String @default("two words") }',generatedSchema:'model User { label String @default("twowords") }'}),false);
+});
+
+test("Prisma model directive relocation retains the same client contract",()=>{
+  assert.equal(clientMatchesSchema({...ready,schema:"model User {\n id String @id\n @@index([id])\n name String?\n}",generatedSchema:"model User {\n id String @id\n name String?\n @@index([id])\n}"}),true);
+});

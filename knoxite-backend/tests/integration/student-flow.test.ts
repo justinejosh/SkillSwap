@@ -18,6 +18,7 @@ test("registered student journey and authorization review on isolated MySQL", as
   const domain = "journey.fixture.example";
   const password = "synthetic-journey-password";
   const config = loadConfig({
+    ADVANCED_ASSESSMENTS_ENABLED: "true", // Authorized synthetic fixture only.
     JWT_SECRET: "synthetic-journey-signing-key-".repeat(3),
     INSTITUTION_EMAIL_DOMAINS: domain,
     CAMPUS_EMAIL_SUFFIX: "lag",
@@ -38,7 +39,7 @@ test("registered student journey and authorization review on isolated MySQL", as
     token?: string,
     body?: unknown,
   ) {
-    if (path.endsWith("/log-session") && body && typeof body === "object" && !Object.hasOwn(body,"completedAt")) body = {...body,completedAt:new Date().toISOString()};
+    if (path.endsWith("/log-session") && body && typeof body === "object" && !Object.hasOwn(body,"completedAt") && !Object.hasOwn(body,"completedNow")) body = {...body,completedAt:new Date().toISOString()};
     const response = await fetch(`http://127.0.0.1:${port}/api${path}`, {
       method,
       headers: {

@@ -9,12 +9,13 @@ const identity = require("./identity.cjs");
 const root = path.resolve(__dirname, "../..");
 const LABEL = "SYNTHETIC TESTING ONLY — NOT SUBJECT-REVIEWED";
 const KEYS = ["python-programming-fundamentals", "bookkeeping-fundamentals", "introductory-statistics", "english-grammar", "food-safety-and-hygiene", "chess-fundamentals", "javascript-fundamentals"];
+const EXPANDED_KEYS = ["java-programming-fundamentals", "html-css-fundamentals", "sql-fundamentals", "database-management-basics", "computer-networking-basics", "computer-troubleshooting", "git-github-basics", "microsoft-excel-fundamentals"];
 const hash = (v) => crypto.createHash("sha256").update(typeof v === "string" ? v : JSON.stringify(v)).digest("hex");
 function requireCondition(ok, message) {
   if (!ok) { const error = new Error(message); error.safeMessage = message; throw error; }
 }
-function loadDrafts() {
-  return KEYS.map((key) => {
+function loadDrafts(keys = KEYS) {
+  return keys.map((key) => {
     const text = fs.readFileSync(path.join(root, "knoxite-backend/content/drafts", key + ".json"), "utf8");
     const draft = JSON.parse(text);
     requireCondition(draft.presetKey === key && draft.draftStatus === "DRAFT_UNREVIEWED_NOT_FOR_STUDENT_PUBLICATION" && draft.review.status === "NOT_REVIEWED" && draft.review.reviewer === null && draft.review.evidence === null, "Only the explicitly unreviewed demonstration drafts are supported.");
@@ -100,14 +101,17 @@ async function protectedSnapshot(db) {
   ]));
 }
 async function run(command) {
-  requireCondition(command === "prepare" || command === "check", "Use assessmentDemo.cjs prepare or check. No arbitrary database/API targets are accepted.");
+  requireCondition(["prepare", "check", "prepare-expanded", "check-expanded"].includes(command), "Use assessmentDemo.cjs prepare or check, optionally with the -expanded suffix. No arbitrary database/API targets are accepted.");
+  const expanded = command.endsWith("-expanded");
+  const prepare = command.startsWith("prepare");
+  const keys = expanded ? EXPANDED_KEYS : KEYS;
   const f = await openVerifiedSandbox();
   let token, lock;
   const lockPath = path.join(f.directory, "assessment-demo.lock");
   try {
     // Exclusive local lock. A stale lock is retained for manual review, never
     // removed by guessing its owner or resetting the database.
-    if (command === "prepare") lock = fs.openSync(lockPath, "wx");
+    if (prepare) lock = fs.openSync(lockPath, "wx");
     const before = await protectedSnapshot(f.db);
     const admin = f.settings.accounts.find((a) => a.role === "ADMIN");
     requireCondition(!!admin && admin.email.endsWith("@students.knoxite.test"), "An existing synthetic administrator is required.");
@@ -116,7 +120,7 @@ async function run(command) {
     const catalog = await f.call("GET", "/profile/skill-catalog", 200, token);
     const { validateBankInput } = require(path.join(root, "knoxite-backend/dist/services/bankValidation.js"));
     const banks = await f.call("GET", "/admin/assessments", 200, token);
-    const plans = loadDrafts().flatMap((draft) => {
+    const plans = loadDrafts(keys).flatMap((draft) => {
       const p = catalog.presets.find((p) => p.key === draft.presetKey);
       requireCondition(p && p.skillId && !p.conflict && p.name === draft.skillName, "A canonical preset is missing or conflicting; no skills were created.");
       return ["BASIC", "ADVANCED"].map((level) => {
@@ -129,7 +133,7 @@ async function run(command) {
     const manifest = [];
     for (const plan of plans) {
       let version = plan.previous;
-      if (command === "check") requireCondition(version?.status === "PUBLISHED", "One or more demonstration levels are not published. Run prepare only after reviewing the documented scope.");
+      if (!prepare) requireCondition(version?.status === "PUBLISHED", "One or more demonstration levels are not published. Run prepare only after reviewing the documented scope.");
       else {
         if (!version) { version = await f.call("POST", "/admin/assessments/versions", 201, token, plan.body); created++; }
         else reused++;
@@ -143,8 +147,9 @@ async function run(command) {
     const final = await f.call("GET", "/admin/assessments", 200, token);
     for (const plan of plans) requireCondition(existingVersion(final, plan.body, login.user.id, plan.notes)?.status === "PUBLISHED", "Final bank verification failed; existing records were retained.");
     requireCondition(await protectedSnapshot(f.db) === before && fs.readFileSync(path.join(f.directory, "settings.json"), "utf8") === f.settingsText, "Protected sandbox state changed during the operation; manual review is required.");
-    const report = { syntheticOnly: true, academicReview: "NOT SUBJECT-REVIEWED", profile: f.profile.name, skills: KEYS.length, banks: manifest.length, questions: 112, createdVersions: created, reusedVersions: reused, protectedRecordsUnchanged: true, versions: manifest };
-    if (command === "prepare") fs.writeFileSync(path.join(f.directory, "assessment-demo.json"), JSON.stringify(report, null, 2) + "\n", { mode: 0o600 });
+    const questions = manifest.reduce((total, version) => total + version.questionCount, 0);
+    const report = { syntheticOnly: true, academicReview: "NOT SUBJECT-REVIEWED", profile: f.profile.name, skills: keys.length, banks: manifest.length, questions, createdVersions: created, reusedVersions: reused, protectedRecordsUnchanged: true, versions: manifest };
+    if (prepare) fs.writeFileSync(path.join(f.directory, expanded ? "assessment-demo-expanded.json" : "assessment-demo.json"), JSON.stringify(report, null, 2) + "\n", { mode: 0o600 });
     console.log(JSON.stringify({ ...report, versions: manifest.map(({ presetKey, level, questionCount }) => ({ presetKey, level, questionCount })) }));
     return report;
   } finally {
@@ -153,7 +158,7 @@ async function run(command) {
     if (lock !== undefined) { fs.closeSync(lock); fs.unlinkSync(lockPath); }
   }
 }
-module.exports = { LABEL, KEYS, payloadFor, contentFingerprint, existingVersion, loadDrafts, validationNotes, openVerifiedSandbox, protectedSnapshot, run };
+module.exports = { LABEL, KEYS, EXPANDED_KEYS, payloadFor, contentFingerprint, existingVersion, loadDrafts, validationNotes, openVerifiedSandbox, protectedSnapshot, run };
 if (require.main === module) run(process.argv[2]).catch((error) => {
   console.error(`[SANDBOX_ASSESSMENTS] ${error.safeMessage || "Operation failed safely; check the verified sandbox, build and private configuration. No credentials were printed."}`);
   process.exitCode = 1;

@@ -1,5 +1,6 @@
 import { ReportEvidenceConfig, reportEvidenceConfig } from "../services/reportEvidenceConfig";
 export interface AppConfig {
+  advancedAssessmentsEnabled?: boolean;
   suspensionCreationEnabled?: boolean;
   reportEvidence?: ReportEvidenceConfig;
   jwtSecret: string;
@@ -26,6 +27,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error("SUSPENSION_CREATION_ENABLED must be true or false.");
   if (env.KNOXITE_STAGING_STUDENT_VERIFICATION_ENABLED === "true")
     throw new Error("Temporary staging student verification is an operator-only command. Never enable its flag in an API deployment.");
+  if (env.ADVANCED_ASSESSMENTS_ENABLED !== undefined && !["true", "false"].includes(env.ADVANCED_ASSESSMENTS_ENABLED))
+    throw new Error("ADVANCED_ASSESSMENTS_ENABLED must be true or false.");
   const jwtSecret = env.JWT_SECRET || "";
   if (jwtSecret.length < 32 || /replace-with|change-me/i.test(jwtSecret))
     throw new Error(
@@ -174,6 +177,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     throw new Error("Production registration requires an approved notice version and durable consent storage.");
   return {
     jwtSecret,
+    advancedAssessmentsEnabled: env.ADVANCED_ASSESSMENTS_ENABLED === "true",
     suspensionCreationEnabled: env.SUSPENSION_CREATION_ENABLED === "true",
     reportEvidence: reportEvidenceConfig(env),
     origins,

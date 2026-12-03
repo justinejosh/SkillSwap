@@ -1,5 +1,6 @@
 import { validateAcademicSelection } from "../services/academics";
 import express from "express";
+import { AssessmentAccess } from "../services/assessmentService";
 import { PrismaClient } from "@prisma/client";
 import { actor } from "../middleware/authMiddleware";
 import { HttpError, onlyKeys, text } from "../lib/http";
@@ -8,7 +9,7 @@ import { loadUserMetrics } from "../services/userMetrics";
 import { transaction } from "../lib/transaction";
 import { listSkillCatalog, resolveSkill, resolveStudentPreset } from "../services/skillCatalog";
 
-export function profileRouter(db: PrismaClient) {
+export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
   const router = express.Router();
   router.get("/skill-catalog", async (_req, res) => { res.json(await listSkillCatalog(db)); });
   router.get("/", async (req, res) => {
@@ -54,11 +55,11 @@ export function profileRouter(db: PrismaClient) {
       offeringId: o.id,
       tier: o.tier,
       activeBasicAttemptId: activeAttempts.find((a) => a.offeringId === o.id && a.level === "BASIC")?.id ?? null,
-      activeAdvancedAttemptId: activeAttempts.find((a) => a.offeringId === o.id && a.level === "ADVANCED")?.id ?? null,
+      activeAdvancedAttemptId: access.advancedAssessmentsEnabled === true ? activeAttempts.find((a) => a.offeringId === o.id && a.level === "ADVANCED")?.id ?? null : null,
       basicAvailable: banks.some(
         (b) => b.skillId === o.skillId && b.level === "BASIC",
       ),
-      advancedAvailable: banks.some(
+      advancedAvailable: access.advancedAssessmentsEnabled === true && banks.some(
         (b) => b.skillId === o.skillId && b.level === "ADVANCED",
       ),
       basicPromptDismissed: !!o.basicPromptDismissedAt,

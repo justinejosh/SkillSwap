@@ -109,31 +109,6 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
           "An exchange with this student is already pending or active.",
         );
 
-      const completedSameSkills = await tx.swap.findFirst({
-        where: {
-          status: "COMPLETED",
-          OR: [
-            {
-              requesterId,
-              receiverId,
-              offeredSkillId,
-              wantedSkillId,
-            },
-            {
-              requesterId: receiverId,
-              receiverId: requesterId,
-              offeredSkillId: wantedSkillId,
-              wantedSkillId: offeredSkillId,
-            },
-          ],
-        },
-      });
-      if (completedSameSkills)
-        throw new HttpError(
-          409,
-          "You have already completed an exchange with this student for these exact skills.",
-        );
-
       return tx.swapRequest.create({
         data: {
           requesterId,
@@ -502,9 +477,13 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
   });
 
   swaps.post("/:id/log-session", async (req, res) => {
-    onlyKeys(req.body, ["sessionNumber", "completedAt"]);
+    onlyKeys(req.body, ["sessionNumber", "completedAt", "completedNow"]);
     const number = integer(req.body.sessionNumber, "Session number", 1, 30);
-    const completedAt = actualCompletionTime(req.body.completedAt);
+    const completedNow = req.body.completedNow === true;
+    if ((Object.hasOwn(req.body, "completedNow") && !completedNow) ||
+        (completedNow && Object.hasOwn(req.body, "completedAt")))
+      throw new HttpError(422, "Choose completedNow: true or an explicit completedAt timestamp, never both.");
+    const reportedCompletedAt = completedNow ? null : actualCompletionTime(req.body.completedAt);
 
     const swap = await transaction(db, async (tx) => {
       const id = String(req.params.id);
@@ -548,6 +527,8 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
         schedule,
       );
       if (!eligibility.eligible) throw new HttpError(409, eligibility.reason);
+      // Generate now only after lock, participant, agreement and sequence validation.
+      const completedAt = reportedCompletedAt ?? new Date();
 
       if (
         completedAt.getTime() <

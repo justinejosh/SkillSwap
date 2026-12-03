@@ -158,12 +158,12 @@ export function createApp(
   });
   const swaps = swapRouters(db, config);
   app.use("/api/sessions", sessionsRouter(db));
-  app.use("/api/profile", profileRouter(db));
+  app.use("/api/profile", profileRouter(db, config));
   app.use("/api/matches", matchesRouter(db, config));
   app.use("/api/swaps", swaps.swaps);
   app.use("/api/swap-requests", swaps.requests);
   app.use("/api/reputation", swaps.reputation);
-  app.use("/api/assessments", assessmentsRouter(db));
+  app.use("/api/assessments", assessmentsRouter(db, config));
   app.use("/api/admin", adminRouter(db, evidence, config));
   app.use("/api/chat", chatRouter(db));
   app.use("/api/analytics", analyticsRouter(db));

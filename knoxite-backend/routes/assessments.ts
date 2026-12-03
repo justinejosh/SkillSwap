@@ -1,4 +1,5 @@
 import express from "express";
+import { AssessmentAccess } from "../services/assessmentService";
 import { PrismaClient } from "@prisma/client";
 import { actor, requireStudent } from "../middleware/authMiddleware";
 import { HttpError, onlyKeys } from "../lib/http";
@@ -8,12 +9,12 @@ import {
   submitAssessment,
   viewAssessment,
 } from "../services/assessmentService";
-export function assessmentsRouter(db: PrismaClient) {
+export function assessmentsRouter(db: PrismaClient, access: AssessmentAccess = {}) {
   const router = express.Router();
   router.use(requireStudent);
   router.get("/offerings/:id", async (req, res) => {
     res.json(
-      await assessmentAvailability(db, String(req.params.id), actor(req)),
+      await assessmentAvailability(db, String(req.params.id), actor(req), access),
     );
   });
   router.post("/offerings/:id/attempts", async (req, res) => {
@@ -28,11 +29,12 @@ export function assessmentsRouter(db: PrismaClient) {
           String(req.params.id),
           actor(req),
           req.body.level,
+          access,
         ),
       );
   });
   router.get("/attempts/:id", async (req, res) => {
-    res.json(await viewAssessment(db, String(req.params.id), actor(req)));
+    res.json(await viewAssessment(db, String(req.params.id), actor(req), access));
   });
   router.post("/attempts/:id/submit", async (req, res) => {
     onlyKeys(req.body, ["answers"]);
@@ -42,6 +44,7 @@ export function assessmentsRouter(db: PrismaClient) {
         String(req.params.id),
         actor(req),
         req.body.answers,
+        access,
       ),
     );
   });
