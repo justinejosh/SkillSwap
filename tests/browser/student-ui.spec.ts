@@ -258,6 +258,8 @@ test("narrow-screen student UI review",async({page},info)=>{
 
 
 test("responsive student polish keeps headings readable and full badge guidance accessible",async({page},info)=>{
+  // Twenty-four full document loads plus layout checks and screenshots.
+  test.setTimeout(60000);
   await fixture(page,"COMPLETED");
   for(const theme of ["light","dark"] as const){
     await page.addInitScript(theme=>localStorage.setItem("theme_student-a",theme),theme);
