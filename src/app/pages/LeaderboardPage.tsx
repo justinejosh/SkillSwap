@@ -13,9 +13,8 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/app/components/ui/tabs";
-import { ArrowLeft, Loader2 } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { api } from "@/app/lib/api";
-import { MetricPolicyNotice } from "@/app/components/MetricPolicyNotice";
 
 export default function LeaderboardPage() {
   const navigate = useNavigate();
@@ -59,11 +58,8 @@ export default function LeaderboardPage() {
 
   if (isLoading) return <PageSkeleton layout="table" label="Loading leaderboard..." />;
 
-
   return (
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
-      {/* SUBTLE ARCHITECTURAL GRID */}
-
       {/* 1. FLOATING GLASS HEADER */}
       <div className="sticky top-4 z-30 px-4 sm:px-6">
         <header className="max-w-5xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
@@ -88,46 +84,32 @@ export default function LeaderboardPage() {
                 K
               </div>
               <div className="flex items-baseline gap-2">
-                <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
+                <h1 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
                   Leaderboard
-                </span>
+                </h1>
               </div>
             </div>
           </div>
         </header>
       </div>
 
-      {/* 2. MAIN CONTENT */}
-      <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 pt-8 space-y-6 relative z-10">
-        <div className="space-y-1">
-          <span className="text-[11px] font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400 block">
-            Merit & Reputation
-          </span>
-          <h1 className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-            Knoxite Leaderboard
-          </h1>
-          <p className="text-sm text-slate-500 dark:text-slate-400">
-            Recognize top-rated peer mentors and the most active bilateral
-            swappers on campus.
-          </p>
-        </div>
-
-        <MetricPolicyNotice leaderboard />
+      <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 pt-8 pb-24 space-y-6 relative z-10">
         {error && (
           <p
             role="alert"
-            className="rounded border border-red-400 p-3 text-red-700 dark:text-red-300"
+            className="rounded-2xl border border-red-200 dark:border-red-900/60 bg-red-50/70 dark:bg-red-950/30 px-4 py-3 text-sm text-red-700 dark:text-red-300"
           >
             {error}
           </p>
         )}
         {viewer && !viewer.eligible && (
-          <p role="status" className="rounded border p-3 text-sm">
-            {viewer.reasons?.length
-              ? [...new Set<string>(viewer.reasons)].join(" ")
-              : "Complete exchanges with two different students to join the leaderboard."}{" "}
-            You can still discover reciprocal matches
-            and request swaps.
+          <p
+            role="status"
+            className="rounded-2xl bg-slate-50/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 px-4 py-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed"
+          >
+            Complete swaps with at least 2 different partners to qualify for
+            the leaderboard. You can still browse matches and send swap requests
+            in the meantime.
           </p>
         )}
         <Tabs
@@ -135,7 +117,7 @@ export default function LeaderboardPage() {
           onValueChange={(val: any) => setActiveTab(val)}
           className="space-y-6"
         >
-          <TabsList className="grid grid-cols-2 w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 h-12 p-1= rounded-2xl shadow-xs">
+          <TabsList className="grid grid-cols-2 w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 h-12 p-1 rounded-2xl shadow-xs">
             <TabsTrigger
               value="mentors"
               style={{
@@ -155,7 +137,7 @@ export default function LeaderboardPage() {
               value="swaps"
               style={{
                 backgroundColor:
-                  activeTab === "swaps" ? "#059669" : "transparent",
+                  activeTab === "swaps" ? "#2563EB" : "transparent",
                 color: activeTab === "swaps" ? "#ffffff" : undefined,
               }}
               className={`rounded-xl font-bold text-xs sm:text-sm transition-all border-0 ring-0 outline-none shadow-none ${
@@ -176,8 +158,7 @@ export default function LeaderboardPage() {
                   Top Mentors
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Ranked by partner-balanced peer rating from validated
-                  exchanges.
+                  Ranked by student ratings across completed swaps.
                 </p>
               </div>
 
@@ -213,14 +194,9 @@ export default function LeaderboardPage() {
                           </AvatarFallback>
                         </Avatar>
 
-                        <div className="min-w-0">
-                          <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">
-                            {mentor.name}
-                          </h3>
-                          <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 px-2 py-0.5 rounded-md border border-blue-200/60 dark:border-blue-800/60 mt-0.5">
-                            Peer Mentor
-                          </span>
-                        </div>
+                        <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">
+                          {mentor.name}
+                        </h3>
                       </div>
 
                       <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1 w-full sm:w-auto border-t border-slate-200/60 dark:border-slate-800 sm:border-none pt-2.5 sm:pt-0 shrink-0">
@@ -246,7 +222,7 @@ export default function LeaderboardPage() {
             </div>
           </TabsContent>
 
-          {/* TAB 2: MOST ACTIVE SWAPPERS */}
+          {/* TAB 2: MOST ACTIVE */}
           <TabsContent value="swaps" className="mt-0">
             <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-8 shadow-xs space-y-6">
               <div className="border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -254,9 +230,7 @@ export default function LeaderboardPage() {
                   Most Active Swappers
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Ranked by distinct completed-exchange partners, then
-                  partner-balanced completion rate. Raw swap totals are shown as
-                  history.
+                  Ranked by distinct swap partners, followed by completion rate.
                 </p>
               </div>
 
@@ -269,7 +243,7 @@ export default function LeaderboardPage() {
                   swappers.map((swapper, index) => (
                     <div
                       key={swapper.id}
-                      className="flex flex-col sm:flex-row sm:items-center justify-between p-4 gap-4 rounded-2xl bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-500/50 transition-colors"
+                      className="flex flex-col sm:flex-row sm:items-center justify-between p-4 gap-4 rounded-2xl bg-slate-50/70 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 hover:border-blue-300 dark:hover:border-blue-500/50 transition-colors"
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
                         <div
@@ -287,27 +261,41 @@ export default function LeaderboardPage() {
                               `https://api.dicebear.com/7.x/avataaars/svg?seed=${swapper.name}`
                             }
                           />
-                          <AvatarFallback className="bg-emerald-600 text-white font-black rounded-xl text-xs">
+                          <AvatarFallback className="bg-blue-600 text-white font-black rounded-xl text-xs">
                             {swapper.name?.[0]}
                           </AvatarFallback>
                         </Avatar>
 
-                        <div className="min-w-0">
-                          <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">
-                            {swapper.name}
-                          </h3>
-                          <span className="text-[11px] font-medium text-slate-400 dark:text-slate-500">
-                            Swap Participant
-                          </span>
-                        </div>
+                        <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">
+                          {swapper.name}
+                        </h3>
                       </div>
 
-                      <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-2 w-full sm:w-auto border-t border-slate-200/60 dark:border-slate-800 sm:border-none pt-2.5 sm:pt-0 shrink-0">
-                        <span className="inline-block text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-100/80 dark:bg-emerald-950/60 px-3 py-1 rounded-lg border border-emerald-200/60 dark:border-emerald-800/60">
-                          {swapper.totalSwaps == null
-                            ? "Awaiting historical validation"
-                            : `${swapper.totalSwaps} recorded completed swaps · ${swapper.uniqueCompletedPartners} distinct partners · ${(swapper.completionRate * 100).toFixed(1)}% completion`}
-                        </span>
+                      <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1 w-full sm:w-auto border-t border-slate-200/60 dark:border-slate-800 sm:border-none pt-2.5 sm:pt-0 shrink-0">
+                        {swapper.totalSwaps == null ? (
+                          <span className="text-sm font-bold text-slate-500 dark:text-slate-400">
+                            Awaiting historical validation
+                          </span>
+                        ) : (
+                          <>
+                            <div className="flex items-baseline gap-1">
+                              <span className="text-xl font-black text-slate-900 dark:text-white">
+                                {swapper.totalSwaps}
+                              </span>
+                              <span className="text-xs font-bold text-slate-400 dark:text-slate-500">
+                                {swapper.totalSwaps === 1 ? "swap" : "swaps"}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
+                              {swapper.uniqueCompletedPartners} distinct{" "}
+                              {swapper.uniqueCompletedPartners === 1
+                                ? "student"
+                                : "students"}{" "}
+                              · {(swapper.completionRate * 100).toFixed(1)}%
+                              completion
+                            </span>
+                          </>
+                        )}
                       </div>
                     </div>
                   ))
@@ -318,7 +306,6 @@ export default function LeaderboardPage() {
         </Tabs>
       </main>
 
-      {/* 3. PERSISTENT USER PERFORMANCE BAR */}
       {myStats && (
         <div className="fixed bottom-4 left-0 right-0 px-4 sm:px-6 z-30 pointer-events-none">
           <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between bg-slate-900/95 dark:bg-slate-900 backdrop-blur p-4 sm:px-6 rounded-2xl text-white gap-4 shadow-xl border border-slate-800 pointer-events-auto">
@@ -334,11 +321,6 @@ export default function LeaderboardPage() {
                   {myStats.name}
                 </p>
               </div>
-            </div>
-            <div className="text-left sm:text-right shrink-0">
-              <span className="inline-block text-[11px] font-bold text-emerald-400 bg-emerald-500/15 border border-emerald-500/30 px-2.5 py-0.5 rounded-lg">
-                Registered Student
-              </span>
             </div>
           </div>
         </div>

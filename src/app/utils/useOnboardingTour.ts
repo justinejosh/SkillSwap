@@ -6,7 +6,7 @@ const steps:DriveStep[]=[
   {element:"#tour-knoxhub",popover:{title:"KnoxHub",description:"Browse skill exchange requests and find students you can learn with.",side:"right"}},
   {element:"#tour-my-skills",popover:{title:"My Skills",description:"Add skills you can teach and skills you want to learn.",side:"right"}},
   {element:"#tour-community-forum",popover:{title:"Community Forum",description:"Join student discussions and share useful ideas.",side:"right"}},
-  {element:"#tour-leaderboard",popover:{title:"Leaderboard",description:"See eligible students ranked by peer feedback and exchange activity.",side:"right"}},
+  {element:"#tour-leaderboard",popover:{title:"Leaderboard",description:"See eligible students ranked by student feedback and exchange activity.",side:"right"}},
   {element:"#tour-nav-messages",popover:{title:"Messages",description:"Open conversations with your swap partners.",side:"bottom",align:"end"}},
   {element:"#tour-nav-notifications",popover:{title:"Notifications",description:"Check swap requests and updates about your exchanges.",side:"bottom",align:"end"}},
   {element:"#tour-nav-profile",popover:{title:"Your Account",description:"Open your profile, account settings and theme preferences.",side:"bottom",align:"end"}},

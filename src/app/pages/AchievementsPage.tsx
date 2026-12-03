@@ -34,8 +34,8 @@ export default function AchievementsPage() {
                 ? "Completed swap total awaits historical validation."
                 : `${data.metrics.completedSwaps} completed exchanges.`}{" "}
               {data.metrics.averageRating === null
-                ? "No validated peer ratings yet."
-                : `Average peer rating: ${data.metrics.averageRating.toFixed(1)}/5.`}
+                ? "No validated student ratings yet."
+                : `Average student rating: ${data.metrics.averageRating.toFixed(1)}/5.`}
             </p>
             <ul className="space-y-3">
               {data.skills.map((s: any) => (

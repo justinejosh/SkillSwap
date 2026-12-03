@@ -200,27 +200,27 @@ export default function SignupPage() {
     "h-12 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100";
 
   const labelClasses =
-    "text-xs uppercase tracking-wider font-semibold text-blue-600 dark:text-blue-400 ml-0.5";
+    "text-xs uppercase tracking-wider font-semibold text-slate-900 dark:text-slate-100";
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-slate-950 p-6 relative">
       <div className="w-full max-w-md sm:max-w-xl">
         <Card className="shadow-lg shadow-slate-900/5 border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-900 rounded-3xl overflow-hidden">
          <CardHeader className="space-y-3 pt-8 pb-4 text-center">
-  <button
-    type="button"
-    onClick={() => navigate("/")}
-    className="mx-auto inline-flex items-center gap-2 group cursor-pointer"
-  >
-    <div className="size-8 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-base shadow-xs shadow-blue-600/20 group-hover:bg-blue-700 transition-colors">
-      K
-    </div>
-  </button>
+            <button
+              type="button"
+              onClick={() => navigate("/")}
+              className="mx-auto inline-flex items-center gap-2 group cursor-pointer"
+            >
+              <div className="size-8 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-base shadow-xs shadow-blue-600/20 group-hover:bg-blue-700 transition-colors">
+                K
+              </div>
+            </button>
 
-  <CardTitle className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
-    Sign up
-  </CardTitle>
-</CardHeader>
+            <CardTitle className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-slate-100 tracking-tight">
+              Sign up
+            </CardTitle>
+          </CardHeader>
 
           <CardContent className="sm:px-8 sm:pb-8 space-y-5">
             {!googleOnboarding && (

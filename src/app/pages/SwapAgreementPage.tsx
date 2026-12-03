@@ -1,10 +1,9 @@
-import { schedulableSessionNumbers } from "@/app/lib/sessionScheduling";
 import { PageSkeleton } from "@/app/components/PageSkeleton";
 import { ExchangeSummary } from "@/app/components/ExchangeSummary";
 import { api } from "@/app/lib/api";
 import { useLiveSwap } from "@/app/lib/useLiveSwap";
 import { useState, useEffect } from "react";
-import { useNavigate, useParams } from "react-router";
+import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
@@ -19,96 +18,406 @@ import {
   AvatarFallback,
   AvatarImage,
 } from "@/app/components/ui/avatar";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/app/components/ui/dialog";
 import { Checkbox } from "@/app/components/ui/checkbox";
-import { ArrowLeft, Check, Loader2, Minus, Plus, Repeat } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Minus, Plus, Repeat } from "lucide-react";
+
+const primaryButtonClass =
+  "bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500";
+
+const secondaryButtonClass =
+  "border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200";
 
 export default function SwapAgreementPage() {
   const navigate = useNavigate();
   const { swapId } = useParams();
-  const { swap, loading: isLoading, error: syncError, refresh } = useLiveSwap(swapId);
+  const [searchParams] = useSearchParams();
+  const {
+    swap,
+    loading: isLoading,
+    error: syncError,
+    refresh,
+  } = useLiveSwap(swapId);
   const [step, setStep] = useState(1);
   const [debugError, setDebugError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [agreement, setAgreement] = useState({skillA:"",skillB:"",sessions:"1",agreedToTerms:false});
+  const [signedPopup, setSignedPopup] = useState<{
+    open: boolean;
+    confirmed: boolean;
+    message: string;
+  }>({
+    open: false,
+    confirmed: false,
+    message: "",
+  });
+  const [agreement, setAgreement] = useState({
+    skillA: "",
+    skillB: "",
+    sessions: "1",
+    agreedToTerms: false,
+  });
+
+  const cameFromChat = searchParams.get("from") === "chat";
+  const partnerIdParam = searchParams.get("partnerId");
+
+  const getChatUrl = () => {
+    if (!swap) return "/chat";
+    const partnerId =
+      partnerIdParam ||
+      (swap.requesterId === swap.me?.id
+        ? swap.receiver?.id
+        : swap.requester?.id);
+    return partnerId
+      ? `/chat?partnerId=${encodeURIComponent(partnerId)}&swapId=${encodeURIComponent(swap.id)}`
+      : `/chat?swapId=${encodeURIComponent(swap.id)}`;
+  };
+
+  const handleReturnFromReadOnly = () => {
+    if (cameFromChat && swap) {
+      navigate(getChatUrl());
+      return;
+    }
+    navigate(swap ? `/swap-details/${swap.id}` : "/dashboard");
+  };
+
+  const returnLabel = cameFromChat ? "Back to Chat" : "Back to Swap Tracking";
+
   const agreementVersion = swap?.agreementVersion;
   const requester = swap?.requesterId === swap?.me?.id;
   const participants = { me: swap?.me || {}, partner: swap?.partner || {} };
-  const myApproval = requester ? swap?.requesterApprovedAt : swap?.receiverApprovedAt;
-  const theirApproval = requester ? swap?.receiverApprovedAt : swap?.requesterApprovedAt;
+  const myApproval = requester
+    ? swap?.requesterApprovedAt
+    : swap?.receiverApprovedAt;
+  const theirApproval = requester
+    ? swap?.receiverApprovedAt
+    : swap?.requesterApprovedAt;
   const approvalNotice = myApproval
     ? "Your approval is saved. Waiting for your partner to approve these terms."
-    : theirApproval ? "Your partner approved these terms. Review them before adding your approval."
-    : "Both students must approve the same terms. Changing pending terms clears earlier approvals.";
+    : theirApproval
+      ? "Your partner approved these terms. Review them before adding your approval."
+      : "Both students must approve the same terms. Changing pending terms clears earlier approvals.";
+
   useEffect(() => {
     if (!swap) return;
-    // Start a fresh, unsigned plan at one; never replace saved/approved terms.
-    const freshPlan = swap.status === "PENDING_AGREEMENT" && swap.agreementVersion === 1 &&
-      !swap.requesterApprovedAt && !swap.receiverApprovedAt && swap.duration == null;
-    setAgreement({sessions:freshPlan ? "1" : String(swap.sessions),agreedToTerms:false,
-      skillA:requester?swap.offeredSkill.name:swap.wantedSkill.name,
-      skillB:requester?swap.wantedSkill.name:swap.offeredSkill.name});
+    const freshPlan =
+      swap.status === "PENDING_AGREEMENT" &&
+      swap.agreementVersion === 1 &&
+      !swap.requesterApprovedAt &&
+      !swap.receiverApprovedAt &&
+      swap.duration == null;
+    setAgreement({
+      sessions: freshPlan ? "1" : String(swap.sessions),
+      agreedToTerms: false,
+      skillA: requester ? swap.offeredSkill.name : swap.wantedSkill.name,
+      skillB: requester ? swap.wantedSkill.name : swap.offeredSkill.name,
+    });
   }, [swap?.id, swap?.agreementVersion, swap?.status]);
+
   const sessionCount = Number(agreement.sessions);
-  const validSessionCount = Number.isInteger(sessionCount) && sessionCount >= 1 && sessionCount <= 30;
-  const stepSessions = (delta: number) => setAgreement(previous => {
-    const current = Number(previous.sessions);
-    const count = Number.isFinite(current) ? Math.trunc(current) : 1;
-    return { ...previous, sessions: String(Math.min(30, Math.max(1, count + delta))), agreedToTerms: false };
-  });
-  const canEdit = swap?.status === "PENDING_AGREEMENT" && swap.integrityVerified === true && !syncError;
+  const validSessionCount =
+    Number.isInteger(sessionCount) && sessionCount >= 1 && sessionCount <= 30;
+  const stepSessions = (delta: number) =>
+    setAgreement((previous) => {
+      const current = Number(previous.sessions);
+      const count = Number.isFinite(current) ? Math.trunc(current) : 1;
+      return {
+        ...previous,
+        sessions: String(Math.min(30, Math.max(1, count + delta))),
+        agreedToTerms: false,
+      };
+    });
+
+  const canEdit =
+    swap?.status === "PENDING_AGREEMENT" &&
+    swap.integrityVerified === true &&
+    !syncError;
+
   const handleSubmit = async () => {
     if (isSubmitting) return;
-    setDebugError(null); setNotice("");
-    if (!canEdit || !agreement.agreedToTerms) {setDebugError("Review the current agreement and accept the commitment before signing.");return;}
-    const sessions=Number(agreement.sessions);
-    if (!Number.isInteger(sessions)||sessions<1||sessions>30) {setDebugError("Choose 1–30 sessions.");return;}
+    setDebugError(null);
+    setNotice("");
+    if (!canEdit || !agreement.agreedToTerms) {
+      setDebugError(
+        "Review the current agreement and accept the commitment before signing.",
+      );
+      return;
+    }
+    const sessions = Number(agreement.sessions);
+    if (!Number.isInteger(sessions) || sessions < 1 || sessions > 30) {
+      setDebugError("Choose 1–30 sessions.");
+      return;
+    }
     setIsSubmitting(true);
     try {
-      const latest=await refresh();
-      if (!latest) {setDebugError("Unable to check the latest terms. Refresh before signing.");return;}
-      if (latest.status!=="PENDING_AGREEMENT" || latest.agreementVersion!==agreementVersion) {setDebugError("This agreement changed. Review its latest status and terms before continuing.");return;}
-      const result=await api(`/swaps/${swapId}/agreement`,{method:"POST",body:JSON.stringify({sessions,agreementVersion,agreedToTerms:true})});
-      setNotice(result.message);await refresh();
-    } catch(e) {setDebugError(e instanceof Error?e.message:"Your approval could not be saved.");await refresh();}
-    finally {setIsSubmitting(false);}
+      const latest = await refresh();
+      if (!latest) {
+        setDebugError(
+          "Unable to check the latest terms. Refresh before signing.",
+        );
+        return;
+      }
+      if (
+        latest.status !== "PENDING_AGREEMENT" ||
+        latest.agreementVersion !== agreementVersion
+      ) {
+        setDebugError(
+          "This agreement changed. Review its latest status and terms before continuing.",
+        );
+        return;
+      }
+      const result = await api(`/swaps/${swapId}/agreement`, {
+        method: "POST",
+        body: JSON.stringify({
+          sessions,
+          agreementVersion,
+          agreedToTerms: true,
+        }),
+      });
+      setNotice(result.message);
+      const updated = await refresh();
+      const isConfirmed = updated?.status === "CONFIRMED";
+      setSignedPopup({
+        open: true,
+        confirmed: isConfirmed,
+        message: isConfirmed
+          ? "Both you and your partner have signed the swap agreement. You can now coordinate and track your exchange in Chat."
+          : "Waiting for the other user to sign the agreement.",
+      });
+    } catch (e) {
+      setDebugError(
+        e instanceof Error
+          ? e.message
+          : "Your approval could not be saved.",
+      );
+      await refresh();
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  if (isLoading) return <PageSkeleton layout="form" label="Loading swap agreement..." />;
+  if (isLoading)
+    return <PageSkeleton layout="form" label="Loading swap agreement..." />;
 
+  const confirmationDialog = (
+    <Dialog
+      open={signedPopup.open}
+      onOpenChange={(open) =>
+        setSignedPopup((prev) => ({ ...prev, open }))
+      }
+    >
+      <DialogContent className="max-w-[90vw] sm:max-w-md rounded-3xl border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+        <DialogHeader className="items-center text-center space-y-2">
+          <div className="size-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="size-6" />
+          </div>
+          <DialogTitle className="text-lg font-black text-slate-900 dark:text-white">
+            {signedPopup.confirmed
+              ? "Agreements Signed!"
+              : "Approval Sent"}
+          </DialogTitle>
+          <DialogDescription className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            {signedPopup.message}
+          </DialogDescription>
+        </DialogHeader>
+
+        <DialogFooter className="flex-col sm:flex-row gap-2.5 pt-2">
+          <Button
+            variant="outline"
+            onClick={() => {
+              setSignedPopup((prev) => ({ ...prev, open: false }));
+              navigate("/dashboard");
+            }}
+            className="flex-1 h-11 rounded-xl border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+          >
+            Back to Dashboard
+          </Button>
+          {signedPopup.confirmed && swap ? (
+            <Button
+              onClick={() => {
+                setSignedPopup((prev) => ({ ...prev, open: false }));
+                navigate(getChatUrl());
+              }}
+              className={`flex-1 h-11 rounded-xl ${primaryButtonClass} text-xs font-bold shadow-sm shadow-blue-600/20`}
+            >
+              Go to Chat
+            </Button>
+          ) : (
+            <Button
+              onClick={() =>
+                setSignedPopup((prev) => ({ ...prev, open: false }))
+              }
+              className={`flex-1 h-11 rounded-xl ${primaryButtonClass} text-xs font-bold shadow-sm shadow-blue-600/20`}
+            >
+              Done
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
 
   if (!swap || !canEdit) {
-    return <main className="knoxite-surface min-h-screen p-4 text-slate-900 dark:text-slate-100 sm:p-6">
-      <div className="mx-auto max-w-[800px] space-y-5 py-3">
-        <Button variant="outline" onClick={()=>navigate(swap ? `/swap-details/${swap.id}` : "/dashboard")}>Back to Swap Tracking</Button>
-        <Card className="overflow-hidden rounded-3xl border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-          <CardHeader className="border-b border-slate-200 dark:border-slate-700"><h1 className="text-2xl font-bold">Skill Swap Agreement</h1><p className="text-sm text-slate-600 dark:text-slate-300">Saved terms and participant approvals</p></CardHeader>
-          <CardContent className="space-y-6 pt-6">
-            {(syncError||debugError)&&<p role="alert" className="text-red-700 dark:text-red-300">{syncError||debugError}</p>}
-            {notice&&<p role="status">{notice}</p>}
-            {swap&&<>
-              <ExchangeSummary swap={swap} />
-              <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100">{swap.status==="CONFIRMED" ? "Agreement confirmed. Your exchange is still in progress; these terms are read-only." : swap.status==="COMPLETED" ? "Exchange completed. Your agreement and approvals are kept for your records." : swap.status==="CANCELLED" ? "Exchange cancelled. The saved terms and approvals remain available." : "This agreement is read-only. Contact an administrator if its status needs review."}</p>
-              {swap.status==="CONFIRMED"&&<div className="flex flex-wrap gap-3"><Button onClick={()=>navigate(`/calendar?swapId=${swap.id}`)}>{schedulableSessionNumbers(swap).length ? "Schedule Sessions" : "View Sessions"}</Button>{schedulableSessionNumbers(swap).length>0&&<Button variant="outline" onClick={()=>navigate(`/swap-details/${swap.id}`)}>Schedule Later</Button>}</div>}
-              <section aria-label="Recorded agreement approvals" className="space-y-3">
-                <h2 className="text-lg font-semibold">Participant approvals</h2>
-                <p className="text-sm text-slate-600 dark:text-slate-300">Agreement version {swap.agreementVersion}</p>
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {[{person:swap.requester,at:swap.requesterApprovedAt},{person:swap.receiver,at:swap.receiverApprovedAt}].map(({person,at},i)=><div key={i} className="min-w-0 rounded-xl border border-slate-200 p-4 dark:border-slate-700"><p className="break-words font-semibold">{person?.name||"Participant"}</p><p className="mt-2 text-sm text-slate-600 dark:text-slate-300">{at?<span>Approved <time dateTime={at}>{new Date(at).toLocaleString()}</time></span>:"Approval not recorded"}</p></div>)}
+    return (
+      <div className="knoxite-surface min-h-screen pb-12 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
+        {confirmationDialog}
+        <div className="sticky top-4 z-30 px-4 sm:px-6">
+          <header className="mx-auto flex max-w-[800px] items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3.5 shadow-xs backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/85 sm:px-5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleReturnFromReadOnly}
+                title={returnLabel}
+                aria-label={returnLabel}
+                className="size-9 shrink-0 rounded-xl text-blue-600 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:text-blue-400 dark:hover:bg-slate-800"
+              >
+                <ArrowLeft className="size-5" />
+              </Button>
+
+              <div className="mx-0.5 h-5 w-[1px] bg-slate-200 dark:bg-slate-800" />
+
+              <div
+                onClick={() => navigate("/dashboard")}
+                className="flex min-w-0 cursor-pointer items-center gap-2.5"
+              >
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-lg font-black text-white shadow-md shadow-blue-600/25">
+                  K
                 </div>
-              </section>
-            </>}
-            <Button variant="outline" onClick={()=>void refresh()}>Refresh</Button>
-          </CardContent>
-        </Card>
+                <h1 className="truncate text-lg font-black tracking-tight text-slate-900 dark:text-white sm:text-xl">
+                  Skill Swap Agreement
+                </h1>
+              </div>
+            </div>
+
+            <Button
+              variant="outline"
+              size="sm"
+              className={`h-9 shrink-0 rounded-xl px-3.5 text-xs font-bold ${secondaryButtonClass}`}
+              onClick={handleReturnFromReadOnly}
+            >
+              {returnLabel}
+            </Button>
+          </header>
+        </div>
+
+        <main className="mx-auto max-w-[800px] space-y-5 px-4 pt-8 sm:px-6">
+          <Card className="overflow-hidden rounded-3xl border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+            <CardHeader className="border-b border-slate-200 dark:border-slate-700">
+              <h2 className="text-xl font-bold">Saved Terms & Approvals</h2>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                Recorded exchange details and participant signatures
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-6 pt-6">
+              {(syncError || debugError) && (
+                <p
+                  role="alert"
+                  className="text-red-700 dark:text-red-300"
+                >
+                  {syncError || debugError}
+                </p>
+              )}
+              {notice && <p role="status">{notice}</p>}
+              {swap && (
+                <>
+                  <ExchangeSummary swap={swap} />
+                  <p
+                    role="status"
+                    className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100"
+                  >
+                    {swap.status === "CONFIRMED"
+                      ? "Agreement confirmed. Your exchange is active—head to Chat to coordinate your sessions."
+                      : swap.status === "COMPLETED"
+                        ? "Exchange completed. Your agreement and approvals are kept for your records."
+                        : swap.status === "CANCELLED"
+                          ? "Exchange cancelled. The saved terms and approvals remain available."
+                          : "This agreement is read-only. Contact an administrator if its status needs review."}
+                  </p>
+                  {swap.status === "CONFIRMED" && (
+                    <div className="flex flex-wrap gap-3">
+                      <Button
+                        className={primaryButtonClass}
+                        onClick={() => navigate(getChatUrl())}
+                      >
+                        Open Chat
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className={secondaryButtonClass}
+                        onClick={() => navigate(`/swap-details/${swap.id}`)}
+                      >
+                        View Swap Tracking
+                      </Button>
+                    </div>
+                  )}
+                  <section
+                    aria-label="Recorded agreement approvals"
+                    className="space-y-3"
+                  >
+                    <h2 className="text-lg font-semibold">
+                      Participant approvals
+                    </h2>
+                    <p className="text-sm text-slate-600 dark:text-slate-300">
+                      Agreement version {swap.agreementVersion}
+                    </p>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      {[
+                        {
+                          person: swap.requester,
+                          at: swap.requesterApprovedAt,
+                        },
+                        { person: swap.receiver, at: swap.receiverApprovedAt },
+                      ].map(({ person, at }, i) => (
+                        <div
+                          key={i}
+                          className="min-w-0 rounded-xl border border-slate-200 p-4 dark:border-slate-700"
+                        >
+                          <p className="break-words font-semibold">
+                            {person?.name || "Participant"}
+                          </p>
+                          <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
+                            {at ? (
+                              <span>
+                                Approved{" "}
+                                <time dateTime={at}>
+                                  {new Date(at).toLocaleString()}
+                                </time>
+                              </span>
+                            ) : (
+                              "Approval not recorded"
+                            )}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                </>
+              )}
+              <Button
+                variant="outline"
+                className={secondaryButtonClass}
+                onClick={() => void refresh()}
+              >
+                Refresh
+              </Button>
+            </CardContent>
+          </Card>
+        </main>
       </div>
-    </main>;
+    );
   }
 
   return (
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans pb-20 flex flex-col relative overflow-x-hidden transition-colors duration-200">
-
-      {/* FLOATING GLASS HEADER */}
+      {confirmationDialog}
       <div className="sticky top-4 z-30 px-4 sm:px-6">
         <header className="max-w-xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div className="flex items-center gap-2.5">
@@ -135,25 +444,29 @@ export default function SwapAgreementPage() {
                 <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
                   Review Agreement
                 </span>
-                <span className="hidden sm:inline-block text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                  Step {step} of 3
-                </span>
               </div>
             </div>
           </div>
         </header>
       </div>
 
-      {/* MAIN CONTAINER */}
       <div className="max-w-xl mx-auto w-full px-4 pt-8 space-y-6 relative z-10">
         {(debugError || syncError) && (
           <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 text-rose-800 dark:text-rose-300 p-3.5 rounded-2xl text-xs space-y-1">
-            <strong className="font-bold">Please check:</strong> {debugError || syncError}
+            <strong className="font-bold">Please check:</strong>{" "}
+            {debugError || syncError}
           </div>
         )}
 
-        {notice && <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-100">{notice}</p>}
-        {/* STEPPER PROGRESS BAR */}
+        {notice && (
+          <p
+            role="status"
+            className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-100"
+          >
+            {notice}
+          </p>
+        )}
+
         <div className="relative flex items-center justify-between px-6 py-2">
           <div className="absolute left-10 right-10 top-1/2 -translate-y-1/2 h-0.5 bg-slate-200 dark:bg-slate-800 z-0" />
           <div
@@ -199,7 +512,6 @@ export default function SwapAgreementPage() {
           })}
         </div>
 
-        {/* STEP 1: PARTICIPANTS */}
         {step === 1 && (
           <Card className="border-slate-200/90 dark:border-slate-800 shadow-xs rounded-3xl overflow-hidden bg-white dark:bg-slate-900">
             <CardHeader className="border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -211,7 +523,6 @@ export default function SwapAgreementPage() {
               </p>
             </CardHeader>
             <CardContent className="pt-6 space-y-4">
-              {/* YOU */}
               <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800">
                 <Avatar className="size-12 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700 shrink-0">
                   <AvatarImage
@@ -219,6 +530,7 @@ export default function SwapAgreementPage() {
                       participants.me.avatarUrl ||
                       `https://api.dicebear.com/7.x/avataaars/svg?seed=${participants.me.name}`
                     }
+                    className="object-cover"
                   />
                   <AvatarFallback className="bg-slate-900 dark:bg-slate-700 text-white font-bold rounded-xl text-xs">
                     {participants.me.name?.[0] || "Y"}
@@ -237,14 +549,12 @@ export default function SwapAgreementPage() {
                 </div>
               </div>
 
-              {/* Bilateral Trade Connector */}
               <div className="flex items-center justify-center">
                 <div className="size-8 rounded-full bg-blue-50 dark:bg-slate-800 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-slate-700 flex items-center justify-center shadow-xs">
                   <Repeat className="size-3.5" />
                 </div>
               </div>
 
-              {/* PARTNER */}
               <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800">
                 <Avatar className="size-12 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700 shrink-0">
                   <AvatarImage
@@ -252,6 +562,7 @@ export default function SwapAgreementPage() {
                       participants.partner.avatarUrl ||
                       `https://api.dicebear.com/7.x/avataaars/svg?seed=${participants.partner.name}`
                     }
+                    className="object-cover"
                   />
                   <AvatarFallback className="bg-blue-600 text-white font-bold rounded-xl text-xs">
                     {participants.partner.name?.[0] || "P"}
@@ -259,7 +570,7 @@ export default function SwapAgreementPage() {
                 </Avatar>
                 <div className="min-w-0 flex-1">
                   <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400 block">
-                    Peer Partner
+                    Student Partner
                   </span>
                   <p className="font-bold text-slate-900 dark:text-white text-sm break-words mt-0.5">
                     {participants.partner.name}
@@ -281,7 +592,7 @@ export default function SwapAgreementPage() {
             {approvalNotice}
           </p>
         )}
-        {/* STEP 2: SWAP LOGISTICS */}
+
         {step === 2 && (
           <Card className="border-slate-200/90 dark:border-slate-800 shadow-xs rounded-3xl bg-white dark:bg-slate-900">
             <CardHeader className="border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -289,7 +600,8 @@ export default function SwapAgreementPage() {
                 Session Plan
               </CardTitle>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Agree on how many sessions to complete. Dates and times are optional now; schedule individual sessions later in the calendar.
+                Agree on how many sessions you plan to complete together. You can
+                coordinate exact dates and times directly in Chat.
               </p>
             </CardHeader>
             <CardContent className="pt-6 space-y-4">
@@ -314,45 +626,80 @@ export default function SwapAgreementPage() {
 
               <div className="pt-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="agreement-sessions" className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider">
+                  <Label
+                    htmlFor="agreement-sessions"
+                    className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider"
+                  >
                     Total Sessions
                   </Label>
-                  <div role="group" aria-label="Total session controls" className="flex w-fit max-w-full items-center gap-2">
-                  <Button type="button" variant="outline" aria-label="Decrease total sessions" disabled={isSubmitting || sessionCount <= 1}
-                    onClick={() => stepSessions(-1)} className="size-11 shrink-0 rounded-xl border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200">
-                    <Minus className="size-4" aria-hidden="true" />
-                  </Button>
-                  <Input
-                    type="number"
-                    inputMode="numeric"
-                    step="1"
-                    min="1"
-                    max="30"
-                    required
-                    id="agreement-sessions"
-                    aria-describedby="session-commitment"
-                    value={agreement.sessions}
-                    onChange={(e) =>
-                      setAgreement({ ...agreement, sessions: e.target.value, agreedToTerms: false })
-                    }
-                    className="h-11 w-16 rounded-xl border-slate-200 bg-white text-center text-sm tabular-nums text-slate-900 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                  />
-                  <Button type="button" variant="outline" aria-label="Increase total sessions" disabled={isSubmitting || sessionCount >= 30}
-                    onClick={() => stepSessions(1)} className="size-11 shrink-0 rounded-xl border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200">
-                    <Plus className="size-4" aria-hidden="true" />
-                  </Button>
+                  <div
+                    role="group"
+                    aria-label="Total session controls"
+                    className="flex w-fit max-w-full items-center gap-2"
+                  >
+                    <Button
+                      type="button"
+                      variant="outline"
+                      aria-label="Decrease total sessions"
+                      disabled={isSubmitting || sessionCount <= 1}
+                      onClick={() => stepSessions(-1)}
+                      className="size-11 shrink-0 rounded-xl border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200"
+                    >
+                      <Minus className="size-4" aria-hidden="true" />
+                    </Button>
+                    <Input
+                      type="number"
+                      inputMode="numeric"
+                      step="1"
+                      min="1"
+                      max="30"
+                      required
+                      id="agreement-sessions"
+                      aria-describedby="session-commitment"
+                      value={agreement.sessions}
+                      onChange={(e) =>
+                        setAgreement({
+                          ...agreement,
+                          sessions: e.target.value,
+                          agreedToTerms: false,
+                        })
+                      }
+                      className="h-11 w-16 rounded-xl border-slate-200 bg-white text-center text-sm tabular-nums text-slate-900 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      aria-label="Increase total sessions"
+                      disabled={isSubmitting || sessionCount >= 30}
+                      onClick={() => stepSessions(1)}
+                      className="size-11 shrink-0 rounded-xl border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200"
+                    >
+                      <Plus className="size-4" aria-hidden="true" />
+                    </Button>
                   </div>
-                  <p id="session-commitment" aria-live="polite" aria-atomic="true" className="text-sm font-semibold text-slate-700 dark:text-slate-200">
-                    {validSessionCount ? `${sessionCount} ${sessionCount === 1 ? "session" : "sessions"} agreed` : "Choose 1–30 sessions."}
+                  <p
+                    id="session-commitment"
+                    aria-live="polite"
+                    aria-atomic="true"
+                    className="text-sm font-semibold text-slate-700 dark:text-slate-200"
+                  >
+                    {validSessionCount
+                      ? `${sessionCount} ${sessionCount === 1 ? "session" : "sessions"} agreed`
+                      : "Choose 1–30 sessions."}
                   </p>
                 </div>
               </div>
-              {swap.duration != null && <p className="text-sm text-slate-600 dark:text-slate-300">These pending terms previously used fixed hours. Approving this session plan replaces that requirement with individually scheduled times and clears earlier approvals.</p>}
+              {swap.duration != null && (
+                <p className="text-sm text-slate-600 dark:text-slate-300">
+                  These pending terms previously used fixed hours. Approving
+                  this session plan replaces that requirement with individually
+                  scheduled times and clears earlier approvals.
+                </p>
+              )}
             </CardContent>
           </Card>
         )}
 
-        {/* STEP 3: OATH */}
         {step === 3 && (
           <Card className="border-slate-200/90 dark:border-slate-800 shadow-xs rounded-3xl bg-white dark:bg-slate-900">
             <CardHeader className="border-b border-slate-100 dark:border-slate-800 pb-4">
@@ -360,23 +707,22 @@ export default function SwapAgreementPage() {
                 Your Swap Commitment
               </CardTitle>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Honor-code commitment to uphold mutual accountability and
-                fairness.
+                Mutual commitment to fairness, preparation, and accountability in every exchange.
               </p>
             </CardHeader>
             <CardContent className="pt-6 space-y-4">
               <div className="text-xs text-slate-700 dark:text-slate-300 space-y-3 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800 max-h-48 overflow-y-auto leading-relaxed">
                 <p>
                   <strong>1. Reliability:</strong> I will arrive at scheduled
-                  peer sessions promptly and prepared.
+                  sessions promptly and fully prepared for my student partner.
                 </p>
                 <p>
                   <strong>2. Reciprocity:</strong> I will provide authentic,
-                  high-quality instruction in exchange for learning.
+                  high-quality instruction in exchange for the knowledge I will receive.
                 </p>
                 <p>
-                  <strong>3. Respect:</strong> I will foster a constructive,
-                  safe, and professional academic environment.
+                  <strong>3. Respect:</strong> I will uphold a constructive,
+                  safe, and respectful academic environment.
                 </p>
               </div>
 
@@ -393,15 +739,13 @@ export default function SwapAgreementPage() {
                   htmlFor="terms"
                   className="text-xs text-slate-700 dark:text-slate-300 leading-snug cursor-pointer select-none font-medium"
                 >
-                  I commit to this bilateral skill exchange and agree to uphold
-                  all community accountability guidelines.
+                  I commit to this skill exchange and agree to follow all community accountability guidelines.
                 </Label>
               </div>
             </CardContent>
           </Card>
         )}
 
-        {/* ACTION BUTTONS */}
         <div className="flex gap-3 pt-2">
           {step > 1 && (
             <Button
@@ -415,9 +759,13 @@ export default function SwapAgreementPage() {
           <Button
             onClick={step === 3 ? handleSubmit : () => setStep(step + 1)}
             disabled={isSubmitting || (step === 3 && !agreement.agreedToTerms)}
-            className="flex-[2] h-12 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-600/20"
+            className={`flex-[2] h-12 rounded-xl ${primaryButtonClass} font-bold text-xs shadow-md shadow-blue-600/20`}
           >
-            {isSubmitting ? "Saving approval..." : step === 3 ? "Sign Bilateral Agreement" : "Continue"}
+            {isSubmitting
+              ? "Saving approval..."
+              : step === 3
+                ? "Sign Agreement"
+                : "Continue"}
           </Button>
         </div>
       </div>

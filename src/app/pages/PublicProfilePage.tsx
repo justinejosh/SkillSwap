@@ -1,16 +1,15 @@
 import { Button } from "@/app/components/ui/button";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, GraduationCap, Star, Repeat, Users } from "lucide-react";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { api } from "@/app/lib/api";
-import { MetricPolicyNotice } from "@/app/components/MetricPolicyNotice";
 import { currentAccountId } from "@/app/lib/theme";
 import {
   AssessmentBadge,
-  AssessmentLegend,
   AssessmentTier,
 } from "@/app/components/AssessmentBadge";
+
 export interface PublicProfile {
   id: string;
   name: string;
@@ -34,123 +33,239 @@ export interface PublicProfile {
     completedSwaps: number | null;
   };
 }
+
 export function PortfolioContent({ profile }: { profile: PublicProfile }) {
+  const academicParts = [
+    profile.program?.label,
+    profile.yearLevel?.name,
+  ].filter(Boolean);
+
   return (
     <div className="space-y-7">
-      <MetricPolicyNotice />
       {!profile.department && profile.proposedDepartment && (
-        <p className="rounded-lg border border-amber-300 p-3 text-sm">
+        <p className="rounded-xl border border-amber-300/80 bg-amber-50/70 px-4 py-3 text-xs sm:text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
           Proposed college: {profile.proposedDepartment.name}. Campus
           confirmation is pending; this draft does not contribute to academic
           similarity in match scores.
         </p>
       )}
-      <div className="flex flex-wrap items-center gap-4">
+
+      {/* Profile Header */}
+      <div className="flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-5">
         {profile.avatarUrl ? (
           <img
             src={profile.avatarUrl}
             referrerPolicy="no-referrer"
             alt=""
-            className="size-20 rounded-full object-cover"
+            className="size-20 rounded-2xl object-cover ring-1 ring-slate-200 dark:ring-slate-700 shrink-0"
           />
         ) : (
           <span
             aria-hidden="true"
-            className="flex size-20 items-center justify-center rounded-full bg-blue-100 text-3xl text-blue-800"
+            className="flex size-20 shrink-0 items-center justify-center rounded-2xl bg-[#D1E8FC]/60 border border-[#BDE0FE] text-3xl font-black text-blue-700 dark:bg-blue-950/60 dark:border-blue-800/60 dark:text-blue-300"
           >
             {profile.name[0]}
           </span>
         )}
-        <div className="min-w-0 flex-1">
-          <h1 className="break-words text-2xl font-bold">{profile.name}</h1>
-          <p className="mt-2 whitespace-pre-wrap break-words">
-            {profile.bio || "No biography provided."}
-          </p>
+
+        <div className="min-w-0 flex-1 space-y-2.5">
+          <div>
+            <h1 className="break-words text-2xl font-black tracking-tight text-slate-900 dark:text-white">
+              {profile.name}
+            </h1>
+            <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+              {profile.bio || "No biography provided."}
+            </p>
+          </div>
+
+          {/* Non-Static Academic Info Pills (Program & Year Level only) */}
+          {academicParts.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-0.5">
+              {academicParts.map((item, idx) => (
+                <span
+                  key={idx}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200/90 bg-slate-50/90 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-300"
+                >
+                  {idx === 0 && (
+                    <GraduationCap
+                      className="size-3.5 text-blue-600 dark:text-blue-400 shrink-0"
+                      aria-hidden="true"
+                    />
+                  )}
+                  {item}
+                </span>
+              ))}
+            </div>
+          )}
         </div>
       </div>
-      <p className="text-sm">
-        OLFU Santa Rosa · College ·{" "}
-        {profile.program?.label || "Program not provided"} ·{" "}
-        {profile.yearLevel?.name || "Year level not provided"}
-        {profile.department
-          ? ` · ${profile.department.name}`
-          : " · Department unavailable"}
-      </p>
-      <div className="flex flex-wrap gap-5 text-sm">
-        {profile.metrics.uniqueRatingPartners !== undefined && (
-          <p>
-            Feedback from {profile.metrics.uniqueRatingPartners} distinct
-            partners
+
+      {/* Unified Pipe-Divided Stats Card */}
+      <div
+        className={`grid grid-cols-1 ${
+          profile.metrics.uniqueRatingPartners !== undefined
+            ? "sm:grid-cols-3"
+            : "sm:grid-cols-2"
+        } divide-y sm:divide-y-0 sm:divide-x divide-slate-200/90 dark:divide-slate-800 rounded-2xl border border-slate-200/90 bg-slate-50/75 dark:border-slate-800 dark:bg-slate-800/40`}
+      >
+        <div className="px-4 py-3.5 text-center sm:text-left">
+          <div className="flex items-center justify-center sm:justify-start gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <Star className="size-3.5 text-amber-500" aria-hidden="true" />
+            <span>Rating</span>
+          </div>
+          <p className="mt-1 text-base font-black text-slate-900 dark:text-white">
+            {profile.metrics.averageRating === null ? (
+              <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                No reviews yet
+              </span>
+            ) : (
+              <>
+                {profile.metrics.averageRating.toFixed(1)}
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  {" "}
+                  / 5 ({profile.metrics.ratingCount}{" "}
+                  {profile.metrics.ratingCount === 1 ? "review" : "reviews"})
+                </span>
+              </>
+            )}
           </p>
+        </div>
+
+        <div className="px-4 py-3.5 text-center sm:text-left">
+          <div className="flex items-center justify-center sm:justify-start gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+            <Repeat
+              className="size-3.5 text-blue-600 dark:text-blue-400"
+              aria-hidden="true"
+            />
+            <span>Swaps</span>
+          </div>
+          <p className="mt-1 text-base font-black text-slate-900 dark:text-white">
+            {profile.metrics.completedSwaps === null ? (
+              <span className="text-sm font-medium text-slate-500 dark:text-slate-400">
+                Pending validation
+              </span>
+            ) : (
+              <>
+                {profile.metrics.completedSwaps}{" "}
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  completed
+                </span>
+              </>
+            )}
+          </p>
+        </div>
+
+        {profile.metrics.uniqueRatingPartners !== undefined && (
+          <div className="px-4 py-3.5 text-center sm:text-left">
+            <div className="flex items-center justify-center sm:justify-start gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              <Users
+                className="size-3.5 text-emerald-600 dark:text-emerald-400"
+                aria-hidden="true"
+              />
+              <span>Partners</span>
+            </div>
+            <p className="mt-1 text-base font-black text-slate-900 dark:text-white">
+              {profile.metrics.uniqueRatingPartners}{" "}
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                {profile.metrics.uniqueRatingPartners === 1
+                  ? "student"
+                  : "students"}
+              </span>
+            </p>
+          </div>
         )}
-        <p>
-          {profile.metrics.averageRating === null
-            ? "No reviews yet"
-            : `${profile.metrics.averageRating.toFixed(1)}/5 from ${profile.metrics.ratingCount} validated review${profile.metrics.ratingCount === 1 ? "" : "s"}`}
-        </p>
-        <p>
-          {profile.metrics.completedSwaps === null
-            ? "Completed swap total awaiting historical validation"
-            : `${profile.metrics.completedSwaps} completed swaps`}
-        </p>
       </div>
+
+      {/* Skills Offered */}
       <section aria-labelledby="teaching-heading">
-        <h2 id="teaching-heading" className="mb-3 text-xl font-semibold">
+        <h2
+          id="teaching-heading"
+          className="mb-3 text-base font-bold text-slate-900 dark:text-white"
+        >
           Skills offered to teach ({profile.offeredSkills.length})
         </h2>
         {!profile.offeredSkills.length ? (
-          <p>No teaching skills listed.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            No teaching skills listed.
+          </p>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
             {profile.offeredSkills.map((skill) => (
               <li
                 key={skill.id}
-                className="space-y-2 rounded-xl border border-slate-200 p-4 dark:border-slate-700"
+                className="rounded-2xl border border-[#BDE0FE] bg-[#D1E8FC]/55 p-4 hover:bg-[#D1E8FC]/80 dark:border-blue-800/60 dark:bg-blue-950/35 dark:hover:bg-blue-950/55 transition-colors space-y-2.5"
               >
-                <p className="break-words font-semibold capitalize">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center rounded-md border border-[#BDE0FE] bg-white/90 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-blue-800 dark:border-blue-800/60 dark:bg-slate-900/80 dark:text-blue-200">
+                    {skill.category}
+                  </span>
+                  <AssessmentBadge tier={skill.tier} />
+                </div>
+                <p className="break-words text-base font-bold capitalize text-slate-900 dark:text-white">
                   {skill.name}
                 </p>
-                <p className="text-xs capitalize text-slate-500 dark:text-slate-300">
-                  {skill.category}
-                </p>
-                <AssessmentBadge tier={skill.tier} />
               </li>
             ))}
           </ul>
         )}
       </section>
+
+      {/* Skills Wanted */}
       <section aria-labelledby="learning-heading">
-        <h2 id="learning-heading" className="mb-3 text-xl font-semibold">
+        <h2
+          id="learning-heading"
+          className="mb-3 text-base font-bold text-slate-900 dark:text-white"
+        >
           Skills wanted to learn ({profile.wantedSkills.length})
         </h2>
         {!profile.wantedSkills.length ? (
-          <p>No learning goals listed.</p>
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            No learning goals listed.
+          </p>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
             {profile.wantedSkills.map((skill) => (
               <li
                 key={skill.id}
-                className="rounded-xl border border-slate-200 p-4 dark:border-slate-700"
+                className="rounded-2xl border border-[#B7D29A] bg-[#CFE8B6]/55 p-4 hover:bg-[#CFE8B6]/80 dark:border-emerald-800/60 dark:bg-emerald-950/35 dark:hover:bg-emerald-950/55 transition-colors space-y-2.5"
               >
-                <p className="break-words font-semibold capitalize">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center rounded-md border border-[#B7D29A] bg-white/90 px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider text-emerald-800 dark:border-emerald-800/60 dark:bg-slate-900/80 dark:text-emerald-200">
+                    {skill.category}
+                  </span>
+                </div>
+                <p className="break-words text-base font-bold capitalize text-slate-900 dark:text-white">
                   {skill.name}
-                </p>
-                <p className="text-xs capitalize text-slate-500 dark:text-slate-300">
-                  {skill.category}
                 </p>
               </li>
             ))}
           </ul>
         )}
       </section>
-      <AssessmentLegend />
     </div>
   );
 }
+
 export default function PublicProfilePage() {
   const { userId } = useParams();
+  const navigate = useNavigate();
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [error, setError] = useState("");
+
+  const handleBack = () => {
+    const hasInAppHistory =
+      typeof window !== "undefined" &&
+      ((window.history.state && window.history.state.idx > 0) ||
+        (document.referrer &&
+          new URL(document.referrer).origin === window.location.origin));
+
+    if (hasInAppHistory) {
+      navigate(-1);
+    } else {
+      navigate("/knox-hub");
+    }
+  };
+
   useEffect(() => {
     let live = true;
     setProfile(null);
@@ -166,19 +281,58 @@ export default function PublicProfilePage() {
       live = false;
     };
   }, [userId]);
+
   return (
-    <main className="min-h-screen knoxite-surface p-4 text-slate-900 dark:text-slate-100">
-      <div className="mx-auto max-w-4xl space-y-5">
-        <Button asChild variant="outline" size="sm" className="rounded-lg"><Link to="/knox-hub"><ArrowLeft className="size-4" aria-hidden="true" />Back to KnoxHub</Link></Button>
-        <div className="rounded-2xl border bg-white p-5 sm:p-8 dark:border-slate-800 dark:bg-slate-900">
+    <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
+      {/* Consistent Floating Glass Header */}
+      <div className="sticky top-4 z-30 px-4 sm:px-6">
+        <header className="max-w-4xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
+          <div className="flex items-center gap-2.5">
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={handleBack}
+              className="size-9 rounded-xl text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-700 transition-colors shrink-0"
+              title="Go Back"
+              aria-label="Go Back"
+            >
+              <ArrowLeft className="size-5" />
+            </Button>
+
+            <div className="h-5 w-[1px] bg-slate-200 dark:bg-slate-800 mx-0.5 hidden sm:block" />
+
+            <Link
+              to="/dashboard"
+              aria-label="Knoxite dashboard"
+              className="flex items-center gap-2.5 rounded-lg"
+            >
+              <div className="size-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-600/25">
+                K
+              </div>
+              <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
+                Student Portfolio
+              </span>
+            </Link>
+          </div>
+        </header>
+      </div>
+
+      <main className="flex-1 mx-auto max-w-4xl w-full px-4 sm:px-6 pt-8 pb-20 space-y-5">
+        <div className="rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           {error ? (
-            <p role="alert">{error}</p>
+            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+              {error}
+            </p>
           ) : profile ? (
             <PortfolioContent profile={profile} />
           ) : (
-            <LoadingContent layout="profile" label="Loading student portfolio..." />
+            <LoadingContent
+              layout="profile"
+              label="Loading student portfolio..."
+            />
           )}
         </div>
+
         {profile && profile.id !== currentAccountId() && (
           <Link
             to={`/report?userId=${encodeURIComponent(profile.id)}`}
@@ -187,7 +341,7 @@ export default function PublicProfilePage() {
             Report a concern about this student
           </Link>
         )}
-      </div>
-    </main>
+      </main>
+    </div>
   );
 }

@@ -2,7 +2,16 @@ import { LoadingContent } from "@/app/components/PageSkeleton";
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
-import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/app/components/ui/alert-dialog";
+import {
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogCancel,
+  AlertDialogAction,
+} from "@/app/components/ui/alert-dialog";
 import { Label } from "@/app/components/ui/label";
 import {
   Dialog,
@@ -10,7 +19,6 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/app/components/ui/dialog";
 import {
   Select,
@@ -25,14 +33,14 @@ import {
   TabsList,
   TabsTrigger,
 } from "@/app/components/ui/tabs";
-import { ArrowLeft, Trash2, Loader2, History } from "lucide-react";
+import { ArrowLeft, Trash2, History } from "lucide-react";
 import { api } from "@/app/lib/api";
-import {
-  AssessmentBadge,
-  AssessmentLegend,
-} from "@/app/components/AssessmentBadge";
+import { AssessmentBadge } from "@/app/components/AssessmentBadge";
 import { AssessmentPrompt } from "@/app/components/AssessmentPrompt";
 import { SkillPresetInput } from "@/app/components/SkillPresetInput";
+
+const secondaryButtonClass =
+  "border-blue-200/90 bg-blue-50/70 text-blue-700 hover:bg-blue-100/80 hover:text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200";
 
 export default function MySkillsPage() {
   const navigate = useNavigate();
@@ -49,7 +57,11 @@ export default function MySkillsPage() {
   const [newSkillCategory, setNewSkillCategory] = useState("technology");
   const [selectedPresetKey, setSelectedPresetKey] = useState<string>();
   const [activeTab, setActiveTab] = useState<"offered" | "wanted">("offered");
-  const [removal, setRemoval] = useState<{ id: string; type: "offer" | "want"; name: string } | null>(null);
+  const [removal, setRemoval] = useState<{
+    id: string;
+    type: "offer" | "want";
+    name: string;
+  } | null>(null);
   const [removing, setRemoving] = useState(false);
   const [removalError, setRemovalError] = useState("");
   const removalTriggerRef = useRef<HTMLElement | null>(null);
@@ -58,7 +70,14 @@ export default function MySkillsPage() {
   useEffect(() => {
     fetchMySkills();
   }, []);
-  useEffect(() => { if (isAddSkillOpen) setSelectedPresetKey(undefined); }, [isAddSkillOpen]);
+
+  useEffect(() => {
+    if (isAddSkillOpen) {
+      setSelectedPresetKey(undefined);
+      setNewSkillName("");
+      setError("");
+    }
+  }, [isAddSkillOpen]);
 
   const fetchMySkills = async () => {
     try {
@@ -71,10 +90,42 @@ export default function MySkillsPage() {
       setIsLoading(false);
     }
   };
+
+  const normalizedSelected = newSkillName.trim().toLowerCase();
+  const matchesSkill = (skill: any) =>
+    (selectedPresetKey && skill.presetKey === selectedPresetKey) ||
+    (normalizedSelected &&
+      skill.name?.trim().toLowerCase() === normalizedSelected);
+
+  const alreadyInOffered = Boolean(
+    normalizedSelected && offeredSkills.some(matchesSkill),
+  );
+  const alreadyInWanted = Boolean(
+    normalizedSelected && wantedSkills.some(matchesSkill),
+  );
+
+  const duplicateConflictMessage =
+    skillType === "offer" && alreadyInOffered
+      ? "This skill is already in your Can Teach list."
+      : skillType === "want" && alreadyInWanted
+        ? "This skill is already in your Want to Learn list."
+        : skillType === "offer" && alreadyInWanted
+          ? "Already listed under Want to Learn — remove it there first before adding it to Can Teach."
+          : skillType === "want" && alreadyInOffered
+            ? "Already listed under Can Teach — remove it there first before adding it to Want to Learn."
+            : "";
+
   const handleAddSkill = async (e: React.FormEvent) => {
     e.preventDefault();
     if (saving) return;
-    if (!selectedPresetKey) { setError("Choose a predefined skill before saving."); return; }
+    if (!selectedPresetKey) {
+      setError("Choose a predefined skill before saving.");
+      return;
+    }
+    if (duplicateConflictMessage) {
+      setError(duplicateConflictMessage);
+      return;
+    }
     setSaving(true);
     setError("");
     setNotice("");
@@ -92,30 +143,39 @@ export default function MySkillsPage() {
         saved.offering?.tier === "NOT_ASSESSED" &&
         saved.offering.basicAvailable &&
         !saved.offering.basicPromptDismissed
-      )
+      ) {
         setPrompt({ offeringId: saved.offering.id });
-      else if (skillType === "offer" && !saved.offering?.basicAvailable)
+      } else if (skillType === "offer" && !saved.offering?.basicAvailable) {
         setNotice(
           "Teaching skill saved. Assessment is unavailable for this skill. You can still teach and participate in swaps.",
         );
-      else setNotice("Skill saved.");
+      } else {
+        setNotice("Skill saved.");
+      }
     } catch (e: any) {
       setError(e.message);
     } finally {
       setSaving(false);
     }
   };
+
   const handleDeleteSkill = async () => {
     if (!removal || removing) return;
     setRemoving(true);
     setRemovalError("");
     try {
-      await api(`/profile/skills/${removal.type}/${removal.id}`, { method: "DELETE" });
+      await api(`/profile/skills/${removal.type}/${removal.id}`, {
+        method: "DELETE",
+      });
       await fetchMySkills();
       setRemoval(null);
-      setNotice("Skill removed. Earned tiers and assessment history are retained.");
+      setNotice(
+        "Skill removed. Earned tiers and assessment history are retained.",
+      );
     } catch (e: any) {
-      setRemovalError(e.message || "Unable to remove this skill. Please try again.");
+      setRemovalError(
+        e.message || "Unable to remove this skill. Please try again.",
+      );
     } finally {
       setRemoving(false);
     }
@@ -132,13 +192,16 @@ export default function MySkillsPage() {
     { value: "other", label: "Other" },
   ];
 
-  const renderEmptyState = (message: string, defaultType: "offer" | "want") => (
-    <div className="col-span-full py-16 px-6 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-3">
-      <p className="text-base font-black text-slate-900 dark:text-white">
+  const renderEmptyState = (
+    message: string,
+    defaultType: "offer" | "want",
+  ) => (
+    <div className="col-span-full py-14 px-6 text-center rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-2.5">
+      <p className="text-base font-bold text-slate-900 dark:text-white">
         {message}
       </p>
       <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-        Add skills to your matrix so KnoxHub can pair you with compatible peers.
+        Add skills to your profile so KnoxHub can find compatible students.
       </p>
       <Button
         onClick={() => {
@@ -147,20 +210,17 @@ export default function MySkillsPage() {
         }}
         variant="outline"
         size="sm"
-        className="mt-2 rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800"
+        className={`mt-2 rounded-lg text-xs font-semibold ${secondaryButtonClass}`}
       >
         Add Your First Skill
       </Button>
     </div>
   );
 
-
   return (
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
-
-      {/* 1. FLOATING GLASS HEADER */}
       <div className="sticky top-4 z-30 px-4 sm:px-6">
-        <header className="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <header className="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3 rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-2xs">
           <div className="flex items-center gap-2.5">
             <Button
               variant="ghost"
@@ -179,11 +239,11 @@ export default function MySkillsPage() {
               aria-label="Knoxite dashboard"
               className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300"
             >
-              <div className="size-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-600/25">
+              <div className="size-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-bold text-lg">
                 K
               </div>
               <div className="flex items-baseline gap-2">
-                <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
+                <span className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
                   My Skills
                 </span>
               </div>
@@ -191,9 +251,9 @@ export default function MySkillsPage() {
           </div>
 
           <Dialog open={isAddSkillOpen} onOpenChange={setIsAddSkillOpen}>
-            <DialogContent className="max-w-[95vw] sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-3xl p-6 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+            <DialogContent className="max-w-[95vw] sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl p-6 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
               <DialogHeader className="space-y-1">
-                <DialogTitle className="text-xl font-black text-slate-900 dark:text-white">
+                <DialogTitle className="text-xl font-bold text-slate-900 dark:text-white">
                   Add New Skill
                 </DialogTitle>
                 <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
@@ -203,29 +263,41 @@ export default function MySkillsPage() {
 
               <form className="space-y-4 mt-2" onSubmit={handleAddSkill}>
                 <div className="space-y-1.5">
-                  <Label htmlFor="skill-direction" className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  <Label
+                    htmlFor="skill-direction"
+                    className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300"
+                  >
                     Exchange Direction
                   </Label>
                   <Select
                     value={skillType}
-                    onValueChange={(val: any) => setSkillType(val)}
+                    onValueChange={(val: any) => {
+                      setSkillType(val);
+                      setError("");
+                    }}
                   >
-                    <SelectTrigger id="skill-direction" className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 h-11 rounded-xl text-sm">
+                    <SelectTrigger
+                      id="skill-direction"
+                      className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 h-10 rounded-lg text-sm"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100">
                       <SelectItem value="offer">
-                        Teaches (Offer a skill)
+                        Can Teach (Offer a skill)
                       </SelectItem>
                       <SelectItem value="want">
-                        Wants to Learn (Request a skill)
+                        Want to Learn (Request a skill)
                       </SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="skill-category" className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                  <Label
+                    htmlFor="skill-category"
+                    className="text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300"
+                  >
                     Domain Category
                   </Label>
                   <Select
@@ -234,9 +306,13 @@ export default function MySkillsPage() {
                       setNewSkillCategory(category);
                       if (selectedPresetKey) setNewSkillName("");
                       setSelectedPresetKey(undefined);
+                      setError("");
                     }}
                   >
-                    <SelectTrigger id="skill-category" className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 h-11 rounded-xl text-sm">
+                    <SelectTrigger
+                      id="skill-category"
+                      className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 h-10 rounded-lg text-sm"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100">
@@ -249,18 +325,34 @@ export default function MySkillsPage() {
                   </Select>
                 </div>
 
-                <SkillPresetInput value={newSkillName} category={newSkillCategory}
-                  onChange={(name, category, key) => { setNewSkillName(name); setNewSkillCategory(category); setSelectedPresetKey(key); }} />
+                <SkillPresetInput
+                  value={newSkillName}
+                  category={newSkillCategory}
+                  onChange={(name, category, key) => {
+                    setNewSkillName(name);
+                    setNewSkillCategory(category);
+                    setSelectedPresetKey(key);
+                    setError("");
+                  }}
+                />
 
-                {error && (
-                  <p role="alert" className="text-sm text-red-700">
-                    {error}
+                {(duplicateConflictMessage || error) && (
+                  <p
+                    role="alert"
+                    className="text-xs font-medium text-red-700 dark:text-red-300"
+                  >
+                    {duplicateConflictMessage || error}
                   </p>
                 )}
+
                 <Button
-                  disabled={saving || !selectedPresetKey}
+                  disabled={
+                    saving ||
+                    !selectedPresetKey ||
+                    Boolean(duplicateConflictMessage)
+                  }
                   type="submit"
-                  className="w-full bg-blue-600 hover:bg-blue-700 h-11 font-bold text-xs text-white rounded-xl shadow-md shadow-blue-600/20 mt-2"
+                  className="w-full bg-blue-600 hover:bg-blue-700 h-10 font-semibold text-xs text-white rounded-lg mt-2"
                 >
                   {saving ? "Saving..." : "Save Skill"}
                 </Button>
@@ -280,135 +372,191 @@ export default function MySkillsPage() {
           }}
         />
       )}
-      {/* 2. MAIN CONTENT */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 pt-8 pb-20 space-y-6 relative z-10">
-        {isLoading ? <LoadingContent layout="cards" label="Loading your skills..." /> : <>
 
-        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-          <div className="space-y-1">
-            <h1 ref={skillsTitleRef} tabIndex={-1} className="text-3xl font-black text-slate-900 dark:text-white tracking-tight">
-              My Skills
+      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 pt-7 pb-20 space-y-5 relative z-10">
+        {isLoading ? (
+          <LoadingContent layout="cards" label="Loading your skills..." />
+        ) : (
+          <>
+            <h1
+              ref={skillsTitleRef}
+              tabIndex={-1}
+              className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight"
+            >
+              Set up your skill profile
             </h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Manage the topics you can mentor others in and the subjects you
-              want to learn in return.
-            </p>
-          </div>
 
-          <Button
-            onClick={() => setIsAddSkillOpen(true)}
-            className="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs h-10 px-5 self-start sm:self-auto shrink-0 shadow-md shadow-blue-600/20 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-600/30 active:translate-y-0 active:scale-95"
-          >
-            + Add Skill
-          </Button>
-        </div>
-
-        {/* BOUND TABS STATE */}
-        {error && (
-          <p role="alert" className="text-red-700 dark:text-red-300">
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p
-            role="status"
-            className="rounded-xl border bg-white p-4 dark:bg-slate-900"
-          >
-            {notice}
-          </p>
-        )}
-        <details className="rounded-2xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-800 dark:bg-slate-900">
-          <summary className="cursor-pointer font-semibold text-slate-700 dark:text-slate-200 focus-visible:outline-2 focus-visible:outline-blue-600">About skill badges</summary>
-          <div className="mt-3"><AssessmentLegend /></div>
-        </details>
-        <Tabs
-          value={activeTab}
-          onValueChange={(val: any) => setActiveTab(val)}
-          className="space-y-6"
-        >
-          <TabsList className="grid w-full max-w-md grid-cols-2 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 h-12 p-1 rounded-2xl shadow-xs">
-            <TabsTrigger
-              value="offered"
-              style={{
-                backgroundColor:
-                  activeTab === "offered" ? "#2563EB" : "transparent",
-                color: activeTab === "offered" ? "#ffffff" : undefined,
-              }}
-              className={`rounded-xl font-bold text-xs sm:text-sm transition-all border-0 ring-0 outline-none ${
-                activeTab === "offered"
-                  ? "text-white"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              }`}
+            <Tabs
+              value={activeTab}
+              onValueChange={(val: any) => setActiveTab(val)}
+              className="space-y-4"
             >
-              Teaches ({offeredSkills.length})
-            </TabsTrigger>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <TabsList className="inline-flex h-11 w-fit max-w-full items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+                  <TabsTrigger
+                    value="offered"
+                    className={`h-full flex-none rounded-lg border-0 px-3.5 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                      activeTab === "offered"
+                        ? "!bg-blue-600 !text-white hover:!bg-blue-700"
+                        : "bg-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                    }`}
+                  >
+                    Can Teach ({offeredSkills.length})
+                  </TabsTrigger>
 
-            <TabsTrigger
-              value="wanted"
-              style={{
-                backgroundColor:
-                  activeTab === "wanted" ? "#059669" : "transparent",
-                color: activeTab === "wanted" ? "#ffffff" : undefined,
-              }}
-              className={`rounded-xl font-bold text-xs sm:text-sm transition-all border-0 ring-0 outline-none ${
-                activeTab === "wanted"
-                  ? "text-white"
-                  : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              Wants to Learn ({wantedSkills.length})
-            </TabsTrigger>
-          </TabsList>
+                  <TabsTrigger
+                    value="wanted"
+                    className={`h-full flex-none rounded-lg border-0 px-3.5 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-emerald-600 ${
+                      activeTab === "wanted"
+                        ? "!bg-emerald-600 !text-white hover:!bg-emerald-700"
+                        : "bg-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                    }`}
+                  >
+                    Want to Learn ({wantedSkills.length})
+                  </TabsTrigger>
+                </TabsList>
 
-          <TabsContent value="offered" className="mt-0">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {offeredSkills.length === 0
-                ? renderEmptyState(
-                    "You haven't added any skills to teach yet.",
-                    "offer",
-                  )
-                : offeredSkills.map((skill) => (
-                    <SkillCard
-                      key={skill.id}
-                      skill={skill}
-                      variant="blue"
-                      onDelete={() => { removalTriggerRef.current = document.activeElement as HTMLElement; setRemovalError(""); setRemoval({ id: skill.id, type: "offer", name: skill.name }); }}
-                    />
-                  ))}
-            </div>
-          </TabsContent>
+                <Button
+                  onClick={() => setIsAddSkillOpen(true)}
+                  className="h-10 shrink-0 rounded-lg bg-blue-600 px-4 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-blue-700"
+                >
+                  + Add Skill
+                </Button>
+              </div>
 
-          <TabsContent value="wanted" className="mt-0">
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {wantedSkills.length === 0
-                ? renderEmptyState(
-                    "What skill would you like to learn next?",
-                    "want",
-                  )
-                : wantedSkills.map((skill) => (
-                    <SkillCard
-                      key={skill.id}
-                      skill={skill}
-                      variant="emerald"
-                      onDelete={() => { removalTriggerRef.current = document.activeElement as HTMLElement; setRemovalError(""); setRemoval({ id: skill.id, type: "want", name: skill.name }); }}
-                    />
-                  ))}
-            </div>
-          </TabsContent>
-        </Tabs>
+              {error && !isAddSkillOpen && (
+                <p role="alert" className="text-red-700 dark:text-red-300">
+                  {error}
+                </p>
+              )}
+              {notice && (
+                <p
+                  role="status"
+                  className="rounded-xl border border-slate-200/90 bg-white px-4 py-3 text-sm font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  {notice}
+                </p>
+              )}
 
-        </>}
+              <details className="w-fit max-w-2xl text-sm">
+                <summary className="cursor-pointer font-medium text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
+                  About skill badges
+                </summary>
+                <ul className="mt-2 space-y-1 pl-1 text-xs text-slate-600 dark:text-slate-400">
+                  <li>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      Not Assessed:
+                    </span>{" "}
+                    Basic knowledge assessment not passed yet.
+                  </li>
+                  <li>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      Amateur:
+                    </span>{" "}
+                    Basic multiple-choice assessment passed (demonstrates
+                    foundational familiarity, not formal certification).
+                  </li>
+                </ul>
+              </details>
+
+              <TabsContent value="offered" className="mt-0">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {offeredSkills.length === 0
+                    ? renderEmptyState(
+                        "You haven't added any skills to teach yet.",
+                        "offer",
+                      )
+                    : offeredSkills.map((skill) => (
+                        <SkillCard
+                          key={skill.id}
+                          skill={skill}
+                          variant="blue"
+                          onDelete={() => {
+                            removalTriggerRef.current =
+                              document.activeElement as HTMLElement;
+                            setRemovalError("");
+                            setRemoval({
+                              id: skill.id,
+                              type: "offer",
+                              name: skill.name,
+                            });
+                          }}
+                        />
+                      ))}
+                </div>
+              </TabsContent>
+
+              <TabsContent value="wanted" className="mt-0">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                  {wantedSkills.length === 0
+                    ? renderEmptyState(
+                        "What skill would you like to learn next?",
+                        "want",
+                      )
+                    : wantedSkills.map((skill) => (
+                        <SkillCard
+                          key={skill.id}
+                          skill={skill}
+                          variant="emerald"
+                          onDelete={() => {
+                            removalTriggerRef.current =
+                              document.activeElement as HTMLElement;
+                            setRemovalError("");
+                            setRemoval({
+                              id: skill.id,
+                              type: "want",
+                              name: skill.name,
+                            });
+                          }}
+                        />
+                      ))}
+                </div>
+              </TabsContent>
+            </Tabs>
+          </>
+        )}
       </main>
-      <AlertDialog open={!!removal} onOpenChange={open => { if (!open && !removing) setRemoval(null); }}>
-        <AlertDialogContent onCloseAutoFocus={event => { event.preventDefault(); (removalTriggerRef.current?.isConnected ? removalTriggerRef.current : skillsTitleRef.current)?.focus(); }}>
+
+      <AlertDialog
+        open={!!removal}
+        onOpenChange={(open) => {
+          if (!open && !removing) setRemoval(null);
+        }}
+      >
+        <AlertDialogContent
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            (removalTriggerRef.current?.isConnected
+              ? removalTriggerRef.current
+              : skillsTitleRef.current
+            )?.focus();
+          }}
+        >
           <AlertDialogHeader>
             <AlertDialogTitle>Remove this skill?</AlertDialogTitle>
-            <AlertDialogDescription><span className="break-words font-semibold">{removal?.name}</span> will be removed from your portfolio. Earned tiers and assessment history will be retained.</AlertDialogDescription>
+            <AlertDialogDescription>
+              <span className="break-words font-semibold">{removal?.name}</span>{" "}
+              will be removed from your portfolio. Earned tiers and assessment
+              history will be retained.
+            </AlertDialogDescription>
           </AlertDialogHeader>
-          {removalError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{removalError}</p>}
+          {removalError && (
+            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+              {removalError}
+            </p>
+          )}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={removing}>Keep Skill</AlertDialogCancel>
-            <AlertDialogAction className="bg-red-600 text-white hover:bg-red-700" disabled={removing} onClick={event => { event.preventDefault(); void handleDeleteSkill(); }}>{removing ? "Removing..." : "Remove Skill"}</AlertDialogAction>
+            <AlertDialogAction
+              className="bg-red-600 text-white hover:bg-red-700"
+              disabled={removing}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDeleteSkill();
+              }}
+            >
+              {removing ? "Removing..." : "Remove Skill"}
+            </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -427,84 +575,88 @@ function SkillCard({
 }) {
   const isBlue = variant === "blue";
   const navigate = useNavigate();
-  const activeAttemptId = skill.tier === "AMATEUR" ? skill.activeAdvancedAttemptId : skill.activeBasicAttemptId;
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 transition-all flex flex-wrap items-center justify-between gap-4">
-      <div className="min-w-0 space-y-2">
-        <div className="flex items-center gap-2">
+    <div
+      className={`rounded-2xl border p-4 shadow-2xs transition-colors flex flex-col justify-between gap-4 ${
+        isBlue
+          ? "border-[#BDE0FE] bg-[#D1E8FC]/55 hover:bg-[#D1E8FC]/80 dark:border-blue-800/60 dark:bg-blue-950/35 dark:hover:bg-blue-950/55"
+          : "border-[#B7D29A] bg-[#CFE8B6]/55 hover:bg-[#CFE8B6]/80 dark:border-emerald-800/60 dark:bg-emerald-950/35 dark:hover:bg-emerald-950/55"
+      }`}
+    >
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
           <span
-            className={`size-2 rounded-full ${
-              isBlue ? "bg-blue-600" : "bg-emerald-500"
+            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-white/90 dark:bg-slate-900/80 ${
+              isBlue
+                ? "border-[#BDE0FE] text-blue-800 dark:border-blue-800/60 dark:text-blue-200"
+                : "border-[#B7D29A] text-emerald-800 dark:border-emerald-800/60 dark:text-emerald-200"
             }`}
-          />
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400">
-            {isBlue ? "Teaches" : "Wants to Learn"}
+          >
+            {skill.category}
           </span>
+
+          <div className="flex items-center gap-1">
+            {isBlue && <AssessmentBadge tier={skill.tier} />}
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onDelete}
+              className="size-8 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-300 hover:bg-white/70 dark:hover:bg-rose-950/30 transition-colors rounded-lg shrink-0"
+              title="Remove Skill"
+              aria-label={`Remove ${skill.name}`}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </div>
         </div>
 
-        <h3 className="text-lg font-black text-slate-900 dark:text-white capitalize truncate">
+        <h3 className="text-base font-bold text-slate-900 dark:text-white capitalize break-words">
           {skill.name}
         </h3>
-
-        <span
-          className={`inline-block text-[10px] font-bold uppercase tracking-widest px-2.5 py-0.5 rounded-lg border ${
-            isBlue
-              ? "text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border-blue-200/60 dark:border-blue-800/60"
-              : "text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200/60 dark:border-emerald-800/60"
-          }`}
-        >
-          {skill.category}
-        </span>
       </div>
 
       {isBlue && (
-        <div className="flex min-w-0 flex-col items-start gap-2">
-          <AssessmentBadge tier={skill.tier} />
-          {skill.tier !== "VERIFIED" &&
-          (activeAttemptId || (skill.tier === "AMATEUR"
-            ? skill.advancedAvailable
-            : skill.basicAvailable)) ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-blue-900/10 dark:border-slate-800/80">
+          {skill.tier === "NOT_ASSESSED" &&
+          (skill.activeBasicAttemptId || skill.basicAvailable) ? (
             <Button
               size="sm"
               variant="outline"
+              className={`rounded-lg bg-white/85 hover:bg-white ${secondaryButtonClass}`}
               onClick={() =>
-                navigate(activeAttemptId ? `/assessments/${activeAttemptId}` : `/assessments/offerings/${skill.offeringId}`)
+                navigate(
+                  skill.activeBasicAttemptId
+                    ? `/assessments/${skill.activeBasicAttemptId}`
+                    : `/assessments/offerings/${skill.offeringId}`,
+                )
               }
             >
-              {activeAttemptId ? "Resume Assessment" : skill.tier === "AMATEUR"
-                ? "Upgrade to Verified"
+              {skill.activeBasicAttemptId
+                ? "Resume Assessment"
                 : "Take Assessment"}
             </Button>
           ) : (
-            skill.tier !== "VERIFIED" && (
-              <p className="text-xs text-slate-500 dark:text-slate-300">
-                {skill.tier === "AMATEUR"
-                  ? "Advanced assessment unavailable"
-                  : "Assessment Unavailable"}
-              </p>
+            skill.tier === "NOT_ASSESSED" && (
+              <span className="text-xs text-slate-600 dark:text-slate-400">
+                Assessment Unavailable
+              </span>
             )
           )}
           <Button
-            type="button" size="sm" variant="outline" className="rounded-lg"
+            type="button"
+            size="sm"
+            variant="outline"
+            className={`rounded-lg bg-white/85 hover:bg-white ${secondaryButtonClass}`}
             onClick={() =>
               navigate(`/assessments/offerings/${skill.offeringId}`)
             }
           >
-            <History className="size-4" aria-hidden="true" />Assessment History
+            <History className="size-4" aria-hidden="true" />
+            Assessment History
           </Button>
         </div>
       )}
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={onDelete}
-        className="text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors rounded-xl shrink-0"
-        title="Remove Skill"
-        aria-label={`Remove ${skill.name}`}
-      >
-        <Trash2 className="size-4" />
-      </Button>
     </div>
   );
 }

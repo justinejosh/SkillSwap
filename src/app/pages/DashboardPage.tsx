@@ -2,6 +2,7 @@ import { LoadingContent } from "@/app/components/PageSkeleton";
 import { useAccountTheme } from "@/app/lib/theme";
 import { authenticatedFetch } from "@/app/lib/api";
 import { MatchResults } from "@/app/components/MatchResults";
+import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
 import { logoutSession } from "@/app/lib/api";
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
@@ -25,7 +26,6 @@ import { Label } from "@/app/components/ui/label";
 import { useOnboardingTour } from "../utils/useOnboardingTour";
 import {
   Bell,
-  Loader2,
   MessageSquare,
   Repeat,
   ChevronDown,
@@ -55,7 +55,6 @@ export default function DashboardPage() {
 
   const [isDarkMode, toggleDarkMode] = useAccountTheme();
 
-  // Modal State
   const [selectedMatch, setSelectedMatch] = useState<any | null>(null);
   const [swapMessage, setSwapMessage] = useState(
     "Hi! I saw we have matching skills. Would you be interested in swapping?",
@@ -63,12 +62,9 @@ export default function DashboardPage() {
   const [isRequesting, setIsRequesting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
 
-
-
   useEffect(() => {
     const user = JSON.parse(localStorage.getItem("knoxite_user") || "{}");
 
-    // Redirect admins to their dedicated dashboard
     if (user.role === "ADMIN") {
       navigate("/admin-dashboard", { replace: true });
       return;
@@ -137,10 +133,22 @@ export default function DashboardPage() {
       if (sRes.ok) setSwaps(await sRes.json());
       if (calendarRes?.ok) {
         const calendar = await calendarRes.json();
-        setScheduledSwapIds(new Set(calendar.filter((row: any) => row.scheduledAt && Number.isFinite(Date.parse(row.scheduledAt))).map((row: any) => row.swapId)));
-      } else setScheduledSwapIds(null);
-      if (mRes.ok) setMatches(await mRes.json());
-      else {
+        setScheduledSwapIds(
+          new Set(
+            calendar
+              .filter(
+                (row: any) =>
+                  row.scheduledAt && Number.isFinite(Date.parse(row.scheduledAt)),
+              )
+              .map((row: any) => row.swapId),
+          ),
+        );
+      } else {
+        setScheduledSwapIds(null);
+      }
+      if (mRes.ok) {
+        setMatches(await mRes.json());
+      } else {
         const data = await mRes.json();
         throw new Error(data.error || "Unable to load matches.");
       }
@@ -170,7 +178,11 @@ export default function DashboardPage() {
       try {
         await logoutSession();
       } catch (error) {
-        setDashboardError(error instanceof Error ? error.message : "Sign out was not confirmed. Please retry.");
+        setDashboardError(
+          error instanceof Error
+            ? error.message
+            : "Sign out was not confirmed. Please retry.",
+        );
         return;
       }
       localStorage.removeItem("knoxite_token");
@@ -209,7 +221,11 @@ export default function DashboardPage() {
         setDashboardError(data.error || "Unable to send this swap request.");
       }
     } catch (error: any) {
-      setDashboardError(error instanceof Error ? error.message : "Unable to send this swap request. Please retry.");
+      setDashboardError(
+        error instanceof Error
+          ? error.message
+          : "Unable to send this swap request. Please retry.",
+      );
     } finally {
       setIsRequesting(false);
     }
@@ -222,14 +238,8 @@ export default function DashboardPage() {
       s.status === "ACCEPTED",
   );
 
-
-
-
   return (
-    <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
-      {/* SUBTLE ARCHITECTURAL GRID */}
-
-      {/* 1. FLOATING GLASS HEADER */}
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
       <div className="sticky top-4 z-30 px-4 sm:px-6">
         <header className="max-w-7xl mx-auto flex items-center justify-between px-5 py-3 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div
@@ -252,6 +262,8 @@ export default function DashboardPage() {
                 {successMessage}
               </Badge>
             )}
+
+            <HelpGuideDialog />
 
             <div>
               <Button
@@ -282,11 +294,12 @@ export default function DashboardPage() {
               </Button>
             </div>
 
-            {/* PROFILE TRIGGER & DROPDOWN */}
             <div
               ref={profileMenuRef}
-              onBlur={event => {
-                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setIsProfileMenuOpen(false);
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+                  setIsProfileMenuOpen(false);
+                }
               }}
               className="relative pl-1"
             >
@@ -315,7 +328,10 @@ export default function DashboardPage() {
               </button>
 
               {isProfileMenuOpen && (
-                <div id="dashboard-account-actions" className="absolute right-0 mt-3 w-72 max-w-[calc(100vw-2rem)] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xl p-2.5 space-y-2 z-50 animate-in fade-in-50 zoom-in-95 motion-reduce:animate-none">
+                <div
+                  id="dashboard-account-actions"
+                  className="absolute right-0 mt-3 w-72 max-w-[calc(100vw-2rem)] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 shadow-xl p-2.5 space-y-2 z-50 animate-in fade-in-50 zoom-in-95 motion-reduce:animate-none"
+                >
                   <Link
                     to="/profile"
                     onClick={() => {
@@ -409,9 +425,7 @@ export default function DashboardPage() {
         </header>
       </div>
 
-      {/* 2. MAIN WORKSPACE CONTAINER */}
-      <div className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 pt-8 pb-24 grid grid-cols-1 md:grid-cols-12 gap-8 relative z-10">
-        {/* LEFT SIDEBAR NAVIGATION */}
+      <div className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 pt-8 pb-16 grid grid-cols-1 md:grid-cols-12 gap-8 relative z-10">
         <aside className="md:col-span-3 space-y-4">
           <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs">
             <nav className="flex flex-col gap-1.5">
@@ -458,121 +472,107 @@ export default function DashboardPage() {
           </div>
         </aside>
 
-        {/* MAIN FEED: ACTIVE SWAPS & COMPATIBLE MATCHES */}
         <main className="md:col-span-9 space-y-10">
-        {isLoading ? <LoadingContent layout="dashboard" label="Loading dashboard..." /> : <>
-
-          {/* SECTION 1: ACTIVE BILATERAL SWAPS */}
-          <section className="space-y-4">
-            <div className="dashboard-section-heading flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                  Active Swaps
-                </h2>
-              </div>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => navigate("/notification")}
-                className="rounded-xl text-xs font-bold border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
-              >
-                View Pending Requests
-              </Button>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              {activeRotations.length === 0 ? (
-                <div className="col-span-full p-10 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-2">
-                  <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
-                    No active bilateral swaps yet
-                  </p>
-                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                    Connect with a compatible peer below or explore the KnoxHub
-                    board to start your first knowledge exchange.
-                  </p>
+          {isLoading ? (
+            <LoadingContent layout="dashboard" label="Loading dashboard..." />
+          ) : (
+            <>
+              <section className="space-y-4">
+                <div className="dashboard-section-heading flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                      Active Swaps
+                    </h2>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigate("/notification")}
+                    className="rounded-xl text-xs font-bold border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800"
+                  >
+                    View Pending Requests
+                  </Button>
                 </div>
-              ) : (
-                activeRotations.map((swap) => (
-                  <ActiveSwapCard
-                    key={swap.id}
-                    swap={swap}
-                    currentUserId={currentUserId}
-                    scheduled={scheduledSwapIds === null ? null : scheduledSwapIds.has(swap.id)}
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                  {activeRotations.length === 0 ? (
+                    <div className="col-span-full p-10 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-2">
+                      <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                        You don't have any active swaps yet
+                      </p>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
+                        Connect with a matched student or explore KnoxHub to find someone to learn with.
+                      </p>
+                    </div>
+                  ) : (
+                    activeRotations.map((swap) => (
+                      <ActiveSwapCard
+                        key={swap.id}
+                        swap={swap}
+                        currentUserId={currentUserId}
+                        scheduled={
+                          scheduledSwapIds === null
+                            ? null
+                            : scheduledSwapIds.has(swap.id)
+                        }
+                      />
+                    ))
+                  )}
+                </div>
+              </section>
+
+              <section className="space-y-4">
+                <div className="dashboard-section-heading flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
+                      Compatible Student Matches
+                    </h2>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => navigate("/knox-hub")}
+                    className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-xl"
+                  >
+                    Browse All on KnoxHub
+                  </Button>
+                </div>
+
+                {dashboardError && (
+                  <p role="alert" className="text-red-700 dark:text-red-300">
+                    {dashboardError}
+                  </p>
+                )}
+                {matches.length === 0 && !dashboardError ? (
+                  <div className="p-10 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-3">
+                    <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
+                      No direct matches found right now
+                    </p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                      Update your offered and wanted skills inside your "My Skills"
+                      tab so Knoxite can pair you with compatible users.
+                    </p>
+                    <Button
+                      size="sm"
+                      onClick={() => navigate("/my-skills")}
+                      className="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs"
+                    >
+                      Update My Skills
+                    </Button>
+                  </div>
+                ) : (
+                  <MatchResults
+                    matches={matches}
+                    onRequest={setSelectedMatch}
+                    idPrefix="dashboard-matches"
                   />
-                ))
-              )}
-            </div>
-          </section>
-
-          {/* SECTION 2: COMPATIBLE PEER MATCHES (SKILL RADAR) */}
-          <section className="space-y-4">
-            <div className="dashboard-section-heading flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                  Compatible Peer Matches
-                </h2>
-              </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => navigate("/knox-hub")}
-                className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-xl"
-              >
-                Browse All on KnoxHub
-              </Button>
-            </div>
-
-            {dashboardError && (
-              <p role="alert" className="text-red-700 dark:text-red-300">
-                {dashboardError}
-              </p>
-            )}
-            {matches.length === 0 && !dashboardError ? (
-              <div className="p-10 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-3">
-                <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
-                  No direct matches found right now
-                </p>
-                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-md mx-auto">
-                  Update your offered and wanted skills inside your "My Skills"
-                  tab so Knoxite can pair you with compatible users.
-                </p>
-                <Button
-                  size="sm"
-                  onClick={() => navigate("/my-skills")}
-                  className="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs"
-                >
-                  Update My Skills
-                </Button>
-              </div>
-            ) : (
-              <MatchResults
-                matches={matches}
-                onRequest={setSelectedMatch}
-                idPrefix="dashboard-matches"
-              />
-            )}
-          </section>
-
-        </>}
-      </main>
+                )}
+              </section>
+            </>
+          )}
+        </main>
       </div>
 
-      {/* 3. CLEAN FOOTER */}
-      <footer className="mt-auto bg-white dark:bg-slate-900 border-t border-slate-200/80 dark:border-slate-800 py-4 px-6 z-20">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row justify-between items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-          <div className="flex items-center gap-2">
-            <div className="size-5 bg-blue-600 rounded-md flex items-center justify-center text-white font-black text-[10px]">
-              K
-            </div>
-            <span className="font-bold text-slate-800 dark:text-slate-200">
-              Knoxite
-            </span>
-          </div>
-          {/*about us stuff*/}
-        </div>
-      </footer>
-
-      {/* 4. REQUEST SWAP DIALOG */}
       <Dialog
         open={!!selectedMatch}
         onOpenChange={(open) => !open && setSelectedMatch(null)}
@@ -590,7 +590,11 @@ export default function DashboardPage() {
               .
             </DialogDescription>
           </DialogHeader>
-          {dashboardError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{dashboardError}</p>}
+          {dashboardError && (
+            <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+              {dashboardError}
+            </p>
+          )}
 
           {selectedMatch && (
             <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs my-1">
@@ -660,17 +664,29 @@ function ActiveSwapCard({ swap, currentUserId, scheduled }: any) {
   const partner = isReq ? swap.receiver : swap.requester;
   const mySessions = isReq ? swap.requesterSessions : swap.receiverSessions;
   const totalSessions = swap.sessions || 1;
-  const partnerSessions = (isReq ? swap.receiverSessions : swap.requesterSessions) || 0;
-  const agreed = swap.status === "CONFIRMED" && swap.integrityVerified && swap.requesterApprovedAt && swap.receiverApprovedAt;
+  const partnerSessions =
+    (isReq ? swap.receiverSessions : swap.requesterSessions) || 0;
+  const agreed =
+    swap.status === "CONFIRMED" &&
+    swap.integrityVerified &&
+    swap.requesterApprovedAt &&
+    swap.receiverApprovedAt;
   const progressApplies = agreed && (mySessions > 0 || partnerSessions > 0);
-  const phase = !agreed ? "Waiting for both parties to agree"
-    : mySessions >= totalSessions && partnerSessions >= totalSessions ? "Sessions confirmed — reviews pending"
-    : mySessions >= totalSessions ? "Waiting for your partner’s confirmation"
-    : partnerSessions >= totalSessions ? "Waiting for your confirmation"
-    : progressApplies ? "Exchange in progress"
-    : scheduled === true ? "Waiting for first session"
-    : scheduled === false ? "Agreement complete — scheduling pending"
-    : "Agreement complete";
+  const phase = !agreed
+    ? "Waiting for both parties to agree"
+    : mySessions >= totalSessions && partnerSessions >= totalSessions
+      ? "Sessions confirmed — reviews pending"
+      : mySessions >= totalSessions
+        ? "Waiting for your partner’s confirmation"
+        : partnerSessions >= totalSessions
+          ? "Waiting for your confirmation"
+          : progressApplies
+            ? "Exchange in progress"
+            : scheduled === true
+              ? "Waiting for first session"
+              : scheduled === false
+                ? "Agreement complete — scheduling pending"
+                : "Agreement complete";
 
   const mySkill = isReq
     ? swap.requesterSkill?.name || swap.offeredSkill?.name || "My Skill"
@@ -682,26 +698,16 @@ function ActiveSwapCard({ swap, currentUserId, scheduled }: any) {
 
   return (
     <Link
-      to={swap.status === "PENDING_AGREEMENT" ? `/swap-agreement/${swap.id}` : `/swap-details/${swap.id}`}
+      to={
+        swap.status === "PENDING_AGREEMENT"
+          ? `/swap-agreement/${swap.id}`
+          : `/swap-details/${swap.id}`
+      }
       aria-label={`Open exchange with ${partner?.name || "your partner"}`}
-      className="relative mt-3 bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 pt-6 shadow-xs hover:shadow-md hover:border-blue-300 dark:hover:border-blue-500/50 transition-colors motion-safe:transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300 flex flex-col justify-between space-y-4 group"
+      className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs hover:shadow-md hover:border-blue-300 dark:hover:border-blue-500/50 transition-colors motion-safe:transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300 flex flex-col justify-between gap-4 group"
     >
-      {/* PINNED RIM BADGE */}
-      <div className="absolute -top-3.5 left-6 max-w-[calc(100%-3rem)] inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 text-slate-700 dark:text-slate-300 text-[11px] font-bold shadow-2xs group-hover:border-blue-300 dark:group-hover:border-blue-500/50 transition-colors">
-        <span className="text-blue-600 dark:text-blue-400 truncate">
-          {mySkill}
-        </span>
-        <span className="text-slate-400 dark:text-slate-500 font-black shrink-0">
-          ⇄
-        </span>
-        <span className="text-emerald-600 dark:text-emerald-400 truncate">
-          {partnerSkill}
-        </span>
-      </div>
-
-      {/* PARTNER ROW */}
-      <div className="flex items-center gap-3.5 min-w-0">
-        <Avatar className="size-11 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700 shrink-0">
+      <div className="flex items-start gap-3.5 min-w-0">
+        <Avatar className="size-11 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700 shrink-0 mt-0.5">
           <AvatarImage
             src={
               partner?.avatarUrl ||
@@ -712,7 +718,18 @@ function ActiveSwapCard({ swap, currentUserId, scheduled }: any) {
             {partner?.name?.[0] || "U"}
           </AvatarFallback>
         </Avatar>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 space-y-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold min-w-0">
+            <span className="text-blue-600 dark:text-blue-400 truncate">
+              {mySkill}
+            </span>
+            <span className="text-slate-400 dark:text-slate-500 font-black shrink-0">
+              ⇄
+            </span>
+            <span className="text-emerald-600 dark:text-emerald-400 truncate">
+              {partnerSkill}
+            </span>
+          </div>
           <h4 className="font-bold text-slate-900 dark:text-white text-base group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors break-words">
             {partner?.name || "Partner"}
           </h4>
@@ -722,14 +739,36 @@ function ActiveSwapCard({ swap, currentUserId, scheduled }: any) {
         </div>
       </div>
 
-      <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 space-y-2.5">
-        <p className="text-xs font-semibold leading-relaxed text-slate-800 dark:text-slate-200">{phase}</p>
-        {progressApplies && <>
-          <p className="text-xs text-slate-600 dark:text-slate-300">Your confirmations: {mySessions || 0} / {totalSessions}</p>
-          <div role="progressbar" aria-label="Your session confirmations" aria-valuemin={0} aria-valuemax={totalSessions} aria-valuenow={mySessions || 0} className="flex items-center gap-1.5 w-full">
-            {Array.from({ length: totalSessions }).map((_, index) => <div key={index} className={`h-2 flex-1 rounded-full ${index < (mySessions || 0) ? "bg-blue-600" : "bg-slate-200 dark:bg-slate-700"}`} />)}
-          </div>
-        </>}
+      <div className="pt-1 space-y-2.5">
+        <p className="text-xs font-semibold leading-relaxed text-slate-800 dark:text-slate-200">
+          {phase}
+        </p>
+        {progressApplies && (
+          <>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Your confirmations: {mySessions || 0} / {totalSessions}
+            </p>
+            <div
+              role="progressbar"
+              aria-label="Your session confirmations"
+              aria-valuemin={0}
+              aria-valuemax={totalSessions}
+              aria-valuenow={mySessions || 0}
+              className="flex items-center gap-1.5 w-full"
+            >
+              {Array.from({ length: totalSessions }).map((_, index) => (
+                <div
+                  key={index}
+                  className={`h-2 flex-1 rounded-full ${
+                    index < (mySessions || 0)
+                      ? "bg-blue-600"
+                      : "bg-slate-200 dark:bg-slate-700"
+                  }`}
+                />
+              ))}
+            </div>
+          </>
+        )}
       </div>
     </Link>
   );
