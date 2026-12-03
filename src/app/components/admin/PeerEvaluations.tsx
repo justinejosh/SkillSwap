@@ -24,12 +24,12 @@ export function PeerEvaluations({ refreshKey }: { refreshKey: number }) {
     const timer = window.setTimeout(() => {
       const query = new URLSearchParams({ page: String(page), pageSize: "20", validation: filters.validation, sort: filters.sort });
       if (filters.search.trim()) query.set("search", filters.search.trim()); if (filters.rating) query.set("rating", filters.rating);
-      void api<Results>(`/admin/peer-evaluations?${query}`).then(result => { if (live) setData(result); }).catch(e => { if (live) setError(e instanceof Error ? e.message : "Unable to load peer evaluations."); }).finally(() => { if (live) setLoading(false); });
+      void api<Results>(`/admin/peer-evaluations?${query}`).then(result => { if (live) setData(result); }).catch(e => { if (live) setError(e instanceof Error ? e.message : "Unable to load student evaluations."); }).finally(() => { if (live) setLoading(false); });
     }, 200); // Debounce typing/filter changes, not an artificial content delay.
     return () => { live = false; window.clearTimeout(timer); };
   }, [filters, page, retry, refreshKey]);
   const control = "grid min-w-0 flex-1 basis-36 gap-2";
-  return <section className="admin-panel space-y-4" aria-label="Peer evaluation directory">
+  return <section className="admin-panel space-y-4" aria-label="Student evaluation directory">
     <h2 className="text-lg font-semibold">Student feedback</h2>
     <p className="text-sm text-slate-600 dark:text-slate-300">The Overview count includes validated evaluations on completed, integrity-verified exchanges. These are review submissions, not unique students. Evaluations are read-only.</p>
     <div className="admin-filters">
@@ -39,9 +39,9 @@ export function PeerEvaluations({ refreshKey }: { refreshKey: number }) {
       <div className={control}><label htmlFor={`${id}-sort`}>Order evaluations</label><select id={`${id}-sort`} value={filters.sort} onChange={e => filter("sort", e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></div>
     </div>
     {filters.validation !== "COUNTED" && <p className="text-sm text-slate-600 dark:text-slate-300">This view may include evaluations outside the Overview count. Each record shows its stored validation status.</p>}
-    {loading ? <LoadingContent layout="table" label="Loading peer evaluations..." /> : error ? <div className="space-y-3"><p role="alert" className="admin-error">{error}</p><Button variant="outline" size="sm" onClick={() => setRetry(n => n + 1)}>Retry evaluations</Button></div> : data && <>
+    {loading ? <LoadingContent layout="table" label="Loading student evaluations..." /> : error ? <div className="space-y-3"><p role="alert" className="admin-error">{error}</p><Button variant="outline" size="sm" onClick={() => setRetry(n => n + 1)}>Retry evaluations</Button></div> : data && <>
       <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Showing {data.reviews.length} of {data.total} matching evaluations.</p>
-      {!data.reviews.length ? <p>No peer evaluations match this view.</p> : <div className="admin-scroll" tabIndex={0} aria-label="Scrollable peer evaluations"><table className="admin-table"><caption className="sr-only">Peer evaluations</caption><thead><tr><th>Reviewer</th><th>Reviewed student</th><th>Rating</th><th>Feedback</th><th>Skill exchange</th><th>Submitted</th><th>Validation</th></tr></thead><tbody>{data.reviews.map(review => <tr key={review.id}>
+      {!data.reviews.length ? <p>No student evaluations match this view.</p> : <div className="admin-scroll" tabIndex={0} aria-label="Scrollable student evaluations"><table className="admin-table"><caption className="sr-only">Student evaluations</caption><thead><tr><th>Reviewer</th><th>Reviewed student</th><th>Rating</th><th>Feedback</th><th>Skill exchange</th><th>Submitted</th><th>Validation</th></tr></thead><tbody>{data.reviews.map(review => <tr key={review.id}>
         <td className="min-w-32"><span className="break-words font-medium">{review.reviewer.name}</span></td><td className="min-w-32"><span className="break-words font-medium">{review.reviewee.name}</span></td>
         <td className="admin-evaluation-cell">{Number.isInteger(review.rating) && review.rating >= 1 && review.rating <= 5 ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap" aria-label={`${review.rating} out of 5 stars`}><Star className="size-4 fill-amber-500 text-amber-700 dark:text-amber-300" aria-hidden="true" />{review.rating} / 5</span> : <span>Stored rating {review.rating} (outside 1–5)</span>}</td>
         <td><p className="min-w-44 max-w-sm whitespace-pre-wrap [overflow-wrap:anywhere]">{review.comment?.trim() ? review.comment : "No written feedback."}</p></td>

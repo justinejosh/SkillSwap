@@ -1,4 +1,3 @@
-import { schedulableSessionNumbers } from "@/app/lib/sessionScheduling";
 import { PageSkeleton } from "@/app/components/PageSkeleton";
 import { ExchangeSummary } from "@/app/components/ExchangeSummary";
 import { api } from "@/app/lib/api";
@@ -19,8 +18,16 @@ import {
   AvatarFallback,
   AvatarImage,
 } from "@/app/components/ui/avatar";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/app/components/ui/dialog";
 import { Checkbox } from "@/app/components/ui/checkbox";
-import { ArrowLeft, Check, Minus, Plus, Repeat } from "lucide-react";
+import { ArrowLeft, Check, CheckCircle2, Minus, Plus, Repeat } from "lucide-react";
 
 const primaryButtonClass =
   "bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500";
@@ -42,6 +49,15 @@ export default function SwapAgreementPage() {
   const [debugError, setDebugError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [signedPopup, setSignedPopup] = useState<{
+    open: boolean;
+    confirmed: boolean;
+    message: string;
+  }>({
+    open: false,
+    confirmed: false,
+    message: "",
+  });
   const [agreement, setAgreement] = useState({
     skillA: "",
     skillB: "",
@@ -52,17 +68,21 @@ export default function SwapAgreementPage() {
   const cameFromChat = searchParams.get("from") === "chat";
   const partnerIdParam = searchParams.get("partnerId");
 
+  const getChatUrl = () => {
+    if (!swap) return "/chat";
+    const partnerId =
+      partnerIdParam ||
+      (swap.requesterId === swap.me?.id
+        ? swap.receiver?.id
+        : swap.requester?.id);
+    return partnerId
+      ? `/chat?partnerId=${encodeURIComponent(partnerId)}&swapId=${encodeURIComponent(swap.id)}`
+      : `/chat?swapId=${encodeURIComponent(swap.id)}`;
+  };
+
   const handleReturnFromReadOnly = () => {
     if (cameFromChat && swap) {
-      const partnerId =
-        partnerIdParam ||
-        (swap.requesterId === swap.me?.id
-          ? swap.receiver?.id
-          : swap.requester?.id);
-      const query = partnerId
-        ? `?partnerId=${encodeURIComponent(partnerId)}&swapId=${encodeURIComponent(swap.id)}`
-        : `?swapId=${encodeURIComponent(swap.id)}`;
-      navigate(`/chat${query}`);
+      navigate(getChatUrl());
       return;
     }
     navigate(swap ? `/swap-details/${swap.id}` : "/dashboard");
@@ -162,7 +182,15 @@ export default function SwapAgreementPage() {
         }),
       });
       setNotice(result.message);
-      await refresh();
+      const updated = await refresh();
+      const isConfirmed = updated?.status === "CONFIRMED";
+      setSignedPopup({
+        open: true,
+        confirmed: isConfirmed,
+        message: isConfirmed
+          ? "Both you and your partner have signed the swap agreement. You can now coordinate and track your exchange in Chat."
+          : "Waiting for the other user to sign the agreement.",
+      });
     } catch (e) {
       setDebugError(
         e instanceof Error
@@ -178,24 +206,114 @@ export default function SwapAgreementPage() {
   if (isLoading)
     return <PageSkeleton layout="form" label="Loading swap agreement..." />;
 
-  if (!swap || !canEdit) {
-    return (
-      <main className="knoxite-surface min-h-screen p-4 text-slate-900 dark:text-slate-100 sm:p-6">
-        <div className="mx-auto max-w-[800px] space-y-5 py-3">
+  const confirmationDialog = (
+    <Dialog
+      open={signedPopup.open}
+      onOpenChange={(open) =>
+        setSignedPopup((prev) => ({ ...prev, open }))
+      }
+    >
+      <DialogContent className="max-w-[90vw] sm:max-w-md rounded-3xl border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+        <DialogHeader className="items-center text-center space-y-2">
+          <div className="size-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+            <CheckCircle2 className="size-6" />
+          </div>
+          <DialogTitle className="text-lg font-black text-slate-900 dark:text-white">
+            {signedPopup.confirmed
+              ? "Agreements Signed!"
+              : "Approval Sent"}
+          </DialogTitle>
+          <DialogDescription className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+            {signedPopup.message}
+          </DialogDescription>
+        </DialogHeader>
+
+        <DialogFooter className="flex-col sm:flex-row gap-2.5 pt-2">
           <Button
             variant="outline"
-            size="sm"
-            className={`rounded-lg ${secondaryButtonClass}`}
-            onClick={handleReturnFromReadOnly}
+            onClick={() => {
+              setSignedPopup((prev) => ({ ...prev, open: false }));
+              navigate("/dashboard");
+            }}
+            className="flex-1 h-11 rounded-xl border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
           >
-            <ArrowLeft className="size-4" aria-hidden="true" />
-            {returnLabel}
+            Back to Dashboard
           </Button>
+          {signedPopup.confirmed && swap ? (
+            <Button
+              onClick={() => {
+                setSignedPopup((prev) => ({ ...prev, open: false }));
+                navigate(getChatUrl());
+              }}
+              className={`flex-1 h-11 rounded-xl ${primaryButtonClass} text-xs font-bold shadow-sm shadow-blue-600/20`}
+            >
+              Go to Chat
+            </Button>
+          ) : (
+            <Button
+              onClick={() =>
+                setSignedPopup((prev) => ({ ...prev, open: false }))
+              }
+              className={`flex-1 h-11 rounded-xl ${primaryButtonClass} text-xs font-bold shadow-sm shadow-blue-600/20`}
+            >
+              Done
+            </Button>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+
+  if (!swap || !canEdit) {
+    return (
+      <div className="knoxite-surface min-h-screen pb-12 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
+        {confirmationDialog}
+        <div className="sticky top-4 z-30 px-4 sm:px-6">
+          <header className="mx-auto flex max-w-[800px] items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3.5 shadow-xs backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/85 sm:px-5">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Button
+                variant="ghost"
+                size="icon"
+                onClick={handleReturnFromReadOnly}
+                title={returnLabel}
+                aria-label={returnLabel}
+                className="size-9 shrink-0 rounded-xl text-blue-600 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:text-blue-400 dark:hover:bg-slate-800"
+              >
+                <ArrowLeft className="size-5" />
+              </Button>
+
+              <div className="mx-0.5 h-5 w-[1px] bg-slate-200 dark:bg-slate-800" />
+
+              <div
+                onClick={() => navigate("/dashboard")}
+                className="flex min-w-0 cursor-pointer items-center gap-2.5"
+              >
+                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-lg font-black text-white shadow-md shadow-blue-600/25">
+                  K
+                </div>
+                <h1 className="truncate text-lg font-black tracking-tight text-slate-900 dark:text-white sm:text-xl">
+                  Skill Swap Agreement
+                </h1>
+              </div>
+            </div>
+
+            <Button
+              variant="outline"
+              size="sm"
+              className={`h-9 shrink-0 rounded-xl px-3.5 text-xs font-bold ${secondaryButtonClass}`}
+              onClick={handleReturnFromReadOnly}
+            >
+              {returnLabel}
+            </Button>
+          </header>
+        </div>
+
+        <main className="mx-auto max-w-[800px] space-y-5 px-4 pt-8 sm:px-6">
           <Card className="overflow-hidden rounded-3xl border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
             <CardHeader className="border-b border-slate-200 dark:border-slate-700">
-              <h1 className="text-2xl font-bold">Skill Swap Agreement</h1>
+              <h2 className="text-xl font-bold">Saved Terms & Approvals</h2>
               <p className="text-sm text-slate-600 dark:text-slate-300">
-                Saved terms and participant approvals
+                Recorded exchange details and participant signatures
               </p>
             </CardHeader>
             <CardContent className="space-y-6 pt-6">
@@ -216,7 +334,7 @@ export default function SwapAgreementPage() {
                     className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100"
                   >
                     {swap.status === "CONFIRMED"
-                      ? "Agreement confirmed. Your exchange is still in progress; these terms are read-only."
+                      ? "Agreement confirmed. Your exchange is active—head to Chat to coordinate your sessions."
                       : swap.status === "COMPLETED"
                         ? "Exchange completed. Your agreement and approvals are kept for your records."
                         : swap.status === "CANCELLED"
@@ -227,21 +345,17 @@ export default function SwapAgreementPage() {
                     <div className="flex flex-wrap gap-3">
                       <Button
                         className={primaryButtonClass}
-                        onClick={() => navigate(`/calendar?swapId=${swap.id}`)}
+                        onClick={() => navigate(getChatUrl())}
                       >
-                        {schedulableSessionNumbers(swap).length
-                          ? "Schedule Sessions"
-                          : "View Sessions"}
+                        Open Chat
                       </Button>
-                      {schedulableSessionNumbers(swap).length > 0 && (
-                        <Button
-                          variant="outline"
-                          className={secondaryButtonClass}
-                          onClick={() => navigate(`/swap-details/${swap.id}`)}
-                        >
-                          Schedule Later
-                        </Button>
-                      )}
+                      <Button
+                        variant="outline"
+                        className={secondaryButtonClass}
+                        onClick={() => navigate(`/swap-details/${swap.id}`)}
+                      >
+                        View Swap Tracking
+                      </Button>
                     </div>
                   )}
                   <section
@@ -296,13 +410,14 @@ export default function SwapAgreementPage() {
               </Button>
             </CardContent>
           </Card>
-        </div>
-      </main>
+        </main>
+      </div>
     );
   }
 
   return (
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans pb-20 flex flex-col relative overflow-x-hidden transition-colors duration-200">
+      {confirmationDialog}
       <div className="sticky top-4 z-30 px-4 sm:px-6">
         <header className="max-w-xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div className="flex items-center gap-2.5">
@@ -328,9 +443,6 @@ export default function SwapAgreementPage() {
               <div className="flex items-baseline gap-2">
                 <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
                   Review Agreement
-                </span>
-                <span className="hidden sm:inline-block text-[10px] font-bold uppercase tracking-widest px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700">
-                  Step {step} of 3
                 </span>
               </div>
             </div>
@@ -418,6 +530,7 @@ export default function SwapAgreementPage() {
                       participants.me.avatarUrl ||
                       `https://api.dicebear.com/7.x/avataaars/svg?seed=${participants.me.name}`
                     }
+                    className="object-cover"
                   />
                   <AvatarFallback className="bg-slate-900 dark:bg-slate-700 text-white font-bold rounded-xl text-xs">
                     {participants.me.name?.[0] || "Y"}
@@ -449,6 +562,7 @@ export default function SwapAgreementPage() {
                       participants.partner.avatarUrl ||
                       `https://api.dicebear.com/7.x/avataaars/svg?seed=${participants.partner.name}`
                     }
+                    className="object-cover"
                   />
                   <AvatarFallback className="bg-blue-600 text-white font-bold rounded-xl text-xs">
                     {participants.partner.name?.[0] || "P"}
@@ -456,7 +570,7 @@ export default function SwapAgreementPage() {
                 </Avatar>
                 <div className="min-w-0 flex-1">
                   <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400 block">
-                    Peer Partner
+                    Student Partner
                   </span>
                   <p className="font-bold text-slate-900 dark:text-white text-sm break-words mt-0.5">
                     {participants.partner.name}
@@ -486,9 +600,8 @@ export default function SwapAgreementPage() {
                 Session Plan
               </CardTitle>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Agree on how many sessions to complete. Dates and times are
-                optional now; schedule individual sessions later in the
-                calendar.
+                Agree on how many sessions you plan to complete together. You can
+                coordinate exact dates and times directly in Chat.
               </p>
             </CardHeader>
             <CardContent className="pt-6 space-y-4">
@@ -594,23 +707,22 @@ export default function SwapAgreementPage() {
                 Your Swap Commitment
               </CardTitle>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Honor-code commitment to uphold mutual accountability and
-                fairness.
+                Mutual commitment to fairness, preparation, and accountability in every exchange.
               </p>
             </CardHeader>
             <CardContent className="pt-6 space-y-4">
               <div className="text-xs text-slate-700 dark:text-slate-300 space-y-3 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800 max-h-48 overflow-y-auto leading-relaxed">
                 <p>
                   <strong>1. Reliability:</strong> I will arrive at scheduled
-                  peer sessions promptly and prepared.
+                  sessions promptly and fully prepared for my student partner.
                 </p>
                 <p>
                   <strong>2. Reciprocity:</strong> I will provide authentic,
-                  high-quality instruction in exchange for learning.
+                  high-quality instruction in exchange for the knowledge I will receive.
                 </p>
                 <p>
-                  <strong>3. Respect:</strong> I will foster a constructive,
-                  safe, and professional academic environment.
+                  <strong>3. Respect:</strong> I will uphold a constructive,
+                  safe, and respectful academic environment.
                 </p>
               </div>
 
@@ -627,8 +739,7 @@ export default function SwapAgreementPage() {
                   htmlFor="terms"
                   className="text-xs text-slate-700 dark:text-slate-300 leading-snug cursor-pointer select-none font-medium"
                 >
-                  I commit to this bilateral skill exchange and agree to uphold
-                  all community accountability guidelines.
+                  I commit to this skill exchange and agree to follow all community accountability guidelines.
                 </Label>
               </div>
             </CardContent>
@@ -653,7 +764,7 @@ export default function SwapAgreementPage() {
             {isSubmitting
               ? "Saving approval..."
               : step === 3
-                ? "Sign Bilateral Agreement"
+                ? "Sign Agreement"
                 : "Continue"}
           </Button>
         </div>

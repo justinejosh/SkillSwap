@@ -8,7 +8,7 @@ import { AdminConfirm } from "./AdminUI";
 
 export const adminNavigation = [
   ["Overview", "/admin-dashboard"], ["Analytics & Trends", "/admin-dashboard?section=analytics"],
-  ["Peer Evaluations", "/admin-dashboard?section=evaluations"],
+  ["Student Evaluations", "/admin-dashboard?section=evaluations"],
   ["Student Management", "/admin-dashboard?section=students"], ["Assessment Management", "/admin/assessments"],
   ["Forum Moderation", "/admin-dashboard?section=forum"], ["Reports", "/admin/assessments?section=reports"],
   ["Leaderboard Audit", "/admin-dashboard?section=leaderboard"], ["Integrity Review", "/admin/integrity"],

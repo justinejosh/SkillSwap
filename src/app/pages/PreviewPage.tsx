@@ -152,7 +152,7 @@ export default function PreviewPage() {
               {
                 step: "03",
                 title: "Complete & Leave Feedback",
-                desc: "Wrap up your session, confirm completion with your peer, and leave a review on their profile.",
+                desc: "Wrap up your session, confirm completion with the other student, and leave a review on their profile.",
               },
             ].map((item) => (
               <div

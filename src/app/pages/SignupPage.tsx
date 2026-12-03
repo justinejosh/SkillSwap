@@ -200,7 +200,7 @@ export default function SignupPage() {
     "h-12 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100";
 
   const labelClasses =
-    "text-xs uppercase tracking-wider font-semibold text-blue-600 dark:text-blue-400 ml-0.5";
+    "text-xs uppercase tracking-wider font-semibold text-slate-900 dark:text-slate-100";
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-slate-950 p-6 relative">

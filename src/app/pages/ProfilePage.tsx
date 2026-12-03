@@ -20,6 +20,7 @@ import {
   Loader2,
   Save,
   Repeat,
+  Users,
   Camera,
   FileText,
 } from "lucide-react";
@@ -80,7 +81,9 @@ export default function ProfilePage() {
         const data = await response.json();
         if (localStorage.getItem("knoxite_token") === token) {
           try {
-            const current = JSON.parse(localStorage.getItem("knoxite_user") || "{}");
+            const current = JSON.parse(
+              localStorage.getItem("knoxite_user") || "{}",
+            );
             if (current.id === data.id) {
               localStorage.setItem(
                 "knoxite_user",
@@ -283,60 +286,91 @@ export default function ProfilePage() {
                     {profile?.email}
                   </p>
 
+                  {/* Unified 3-Column Pipe-Divided Scoreboard */}
                   <div
                     role="group"
                     aria-label="Exchange statistics"
-                    className="grid grid-cols-2 gap-3 mt-4 py-3 px-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 w-full max-w-xs"
+                    className="grid grid-cols-3 divide-x divide-slate-200/80 dark:divide-slate-700 mt-4 py-3 px-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 w-full max-w-md"
                   >
-                    <div className="min-w-0 text-center">
+                    <div className="min-w-0 text-center px-2">
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-widest block mb-0.5">
-                        Peer Rating
+                        Rating
                       </span>
                       <div className="flex items-center justify-center gap-1">
-                        <Star className="size-3.5 fill-amber-400 text-amber-400" />
+                        <Star className="size-3.5 fill-amber-400 text-amber-400 shrink-0" />
                         <span
                           className={`${
                             profile?.metrics?.averageRating == null
-                              ? "text-sm font-semibold"
+                              ? "text-xs font-semibold"
                               : "text-lg font-black"
                           } text-slate-900 dark:text-white`}
                         >
                           {profile?.metrics?.averageRating == null
-                            ? "No reviews yet"
+                            ? "No reviews"
                             : Number(profile.metrics.averageRating).toFixed(1)}
                         </span>
                       </div>
                     </div>
-                    <div className="min-w-0 text-center border-l border-slate-200/80 dark:border-slate-700 pl-3">
+
+                    <div className="min-w-0 text-center px-2">
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-widest block mb-0.5">
                         Swaps
                       </span>
                       <div className="flex items-center justify-center gap-1">
-                        <Repeat className="size-3.5 text-blue-600 dark:text-blue-400" />
+                        <Repeat className="size-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
                         <span
                           className={`${
                             profile?.metrics?.completedSwaps == null
-                              ? "text-sm font-semibold"
+                              ? "text-xs font-semibold"
                               : "text-lg font-black"
                           } text-slate-900 dark:text-white`}
                         >
                           {profile?.metrics?.completedSwaps == null
-                            ? "Awaiting validation"
+                            ? "Pending"
                             : profile.metrics.completedSwaps}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="min-w-0 text-center px-2">
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-widest block mb-0.5">
+                        Partners
+                      </span>
+                      <div className="flex items-center justify-center gap-1">
+                        <Users className="size-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                        <span
+                          className={`${
+                            profile?.metrics?.uniqueRatingPartners == null
+                              ? "text-xs font-semibold"
+                              : "text-lg font-black"
+                          } text-slate-900 dark:text-white`}
+                        >
+                          {profile?.metrics?.uniqueRatingPartners == null
+                            ? "0"
+                            : profile.metrics.uniqueRatingPartners}
                         </span>
                       </div>
                     </div>
                   </div>
                 </div>
 
-                <form onSubmit={handleSave} className="space-y-4 max-w-2xl mx-auto">
+                <form
+                  onSubmit={handleSave}
+                  className="space-y-4 max-w-2xl mx-auto"
+                >
                   {profileNotice && (
-                    <p role="status" className="text-sm text-green-800 dark:text-green-300">
+                    <p
+                      role="status"
+                      className="text-sm text-green-800 dark:text-green-300"
+                    >
                       {profileNotice}
                     </p>
                   )}
                   {profileError && (
-                    <p role="alert" className="text-sm text-red-700 dark:text-red-300">
+                    <p
+                      role="alert"
+                      className="text-sm text-red-700 dark:text-red-300"
+                    >
                       {profileError}
                     </p>
                   )}
@@ -381,10 +415,10 @@ export default function ProfilePage() {
                     </select>
                   </div>
                   <p className="text-xs text-slate-500 dark:text-slate-300">
-                    Program and year level are self-reported. Department is derived
-                    from your program after official mapping confirmation. Academic
-                    similarity compares department and year level, never physical
-                    distance.
+                    Program and year level are self-reported. Department is
+                    derived from your program after official mapping
+                    confirmation. Academic similarity compares department and
+                    year level, never physical distance.
                   </p>
                   {academicOptions.programs.find((p) => p.id === programId)
                     ?.proposedDepartment && (
@@ -394,8 +428,8 @@ export default function ProfilePage() {
                         academicOptions.programs.find((p) => p.id === programId)
                           ?.proposedDepartment.name
                       }
-                      . Campus confirmation is pending; this draft is excluded from
-                      academic similarity in match scores.
+                      . Campus confirmation is pending; this draft is excluded
+                      from academic similarity in match scores.
                     </p>
                   )}
                   {(!academicOptions.programs.length ||
@@ -419,25 +453,6 @@ export default function ProfilePage() {
                       onChange={(e) => setName(e.target.value)}
                       className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus-visible:ring-blue-600 h-10 font-semibold rounded-xl text-xs"
                     />
-                  </div>
-
-                  <div className="space-y-1">
-                    <Label
-                      htmlFor="gender"
-                      className="text-[10px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider"
-                    >
-                      Gender Identity
-                    </Label>
-                    <select
-                      id="gender"
-                      value={gender}
-                      onChange={(e) => setGender(e.target.value)}
-                      className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-600"
-                    >
-                      <option value="Prefer not to say">Prefer not to say</option>
-                      <option value="Male">Male</option>
-                      <option value="Female">Female</option>
-                    </select>
                   </div>
 
                   <div className="space-y-1">
@@ -471,13 +486,13 @@ export default function ProfilePage() {
                       Save Profile Configuration
                     </Button>
 
-                    <div className="text-center pt-1 border-t border-slate-100 dark:border-slate-800/80">
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex flex-col items-center gap-2">
                       <button
                         type="button"
                         onClick={() => setShowTermsModal(true)}
-                        className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400 hover:text-blue-600 dark:hover:text-blue-400 transition-colors"
+                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline transition-colors"
                       >
-                        <FileText className="size-3.5 text-blue-500" />
+                        <FileText className="size-3.5" />
                         <span>View Terms of Service & Privacy Policy</span>
                       </button>
                     </div>

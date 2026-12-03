@@ -40,7 +40,7 @@ import { AssessmentPrompt } from "@/app/components/AssessmentPrompt";
 import { SkillPresetInput } from "@/app/components/SkillPresetInput";
 
 const secondaryButtonClass =
-  "border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200";
+  "border-blue-200/90 bg-blue-50/70 text-blue-700 hover:bg-blue-100/80 hover:text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200";
 
 export default function MySkillsPage() {
   const navigate = useNavigate();
@@ -106,13 +106,13 @@ export default function MySkillsPage() {
 
   const duplicateConflictMessage =
     skillType === "offer" && alreadyInOffered
-      ? "This skill is already in your Teaches list."
+      ? "This skill is already in your Can Teach list."
       : skillType === "want" && alreadyInWanted
-        ? "This skill is already in your Wants to Learn list."
+        ? "This skill is already in your Want to Learn list."
         : skillType === "offer" && alreadyInWanted
-          ? "Already listed under Wants to Learn — remove it there first before adding it to Teaches."
+          ? "Already listed under Want to Learn — remove it there first before adding it to Can Teach."
           : skillType === "want" && alreadyInOffered
-            ? "Already listed under Teaches — remove it there first before adding it to Wants to Learn."
+            ? "Already listed under Can Teach — remove it there first before adding it to Want to Learn."
             : "";
 
   const handleAddSkill = async (e: React.FormEvent) => {
@@ -196,12 +196,12 @@ export default function MySkillsPage() {
     message: string,
     defaultType: "offer" | "want",
   ) => (
-    <div className="col-span-full py-16 px-6 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-3">
-      <p className="text-base font-black text-slate-900 dark:text-white">
+    <div className="col-span-full py-14 px-6 text-center rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-2.5">
+      <p className="text-base font-bold text-slate-900 dark:text-white">
         {message}
       </p>
       <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-        Add skills to your matrix so KnoxHub can pair you with compatible peers.
+        Add skills to your profile so KnoxHub can find compatible students.
       </p>
       <Button
         onClick={() => {
@@ -210,7 +210,7 @@ export default function MySkillsPage() {
         }}
         variant="outline"
         size="sm"
-        className={`mt-2 rounded-xl text-xs font-bold ${secondaryButtonClass}`}
+        className={`mt-2 rounded-lg text-xs font-semibold ${secondaryButtonClass}`}
       >
         Add Your First Skill
       </Button>
@@ -220,7 +220,7 @@ export default function MySkillsPage() {
   return (
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
       <div className="sticky top-4 z-30 px-4 sm:px-6">
-        <header className="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <header className="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3 rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-2xs">
           <div className="flex items-center gap-2.5">
             <Button
               variant="ghost"
@@ -239,11 +239,11 @@ export default function MySkillsPage() {
               aria-label="Knoxite dashboard"
               className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300"
             >
-              <div className="size-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-600/25">
+              <div className="size-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-bold text-lg">
                 K
               </div>
               <div className="flex items-baseline gap-2">
-                <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
+                <span className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
                   My Skills
                 </span>
               </div>
@@ -251,9 +251,9 @@ export default function MySkillsPage() {
           </div>
 
           <Dialog open={isAddSkillOpen} onOpenChange={setIsAddSkillOpen}>
-            <DialogContent className="max-w-[95vw] sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-3xl p-6 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
+            <DialogContent className="max-w-[95vw] sm:max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl p-6 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
               <DialogHeader className="space-y-1">
-                <DialogTitle className="text-xl font-black text-slate-900 dark:text-white">
+                <DialogTitle className="text-xl font-bold text-slate-900 dark:text-white">
                   Add New Skill
                 </DialogTitle>
                 <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
@@ -278,16 +278,16 @@ export default function MySkillsPage() {
                   >
                     <SelectTrigger
                       id="skill-direction"
-                      className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 h-11 rounded-xl text-sm"
+                      className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 h-10 rounded-lg text-sm"
                     >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent className="bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-900 dark:text-slate-100">
                       <SelectItem value="offer">
-                        Teaches (Offer a skill)
+                        Can Teach (Offer a skill)
                       </SelectItem>
                       <SelectItem value="want">
-                        Wants to Learn (Request a skill)
+                        Want to Learn (Request a skill)
                       </SelectItem>
                     </SelectContent>
                   </Select>
@@ -311,7 +311,7 @@ export default function MySkillsPage() {
                   >
                     <SelectTrigger
                       id="skill-category"
-                      className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 h-11 rounded-xl text-sm"
+                      className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-slate-100 h-10 rounded-lg text-sm"
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -352,7 +352,7 @@ export default function MySkillsPage() {
                     Boolean(duplicateConflictMessage)
                   }
                   type="submit"
-                  className="w-full bg-blue-600 hover:bg-blue-700 h-11 font-bold text-xs text-white rounded-xl shadow-md shadow-blue-600/20 mt-2"
+                  className="w-full bg-blue-600 hover:bg-blue-700 h-10 font-semibold text-xs text-white rounded-lg mt-2"
                 >
                   {saving ? "Saving..." : "Save Skill"}
                 </Button>
@@ -373,107 +373,91 @@ export default function MySkillsPage() {
         />
       )}
 
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 pt-8 pb-20 space-y-6 relative z-10">
+      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 pt-7 pb-20 space-y-5 relative z-10">
         {isLoading ? (
           <LoadingContent layout="cards" label="Loading your skills..." />
         ) : (
           <>
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-              <div className="space-y-1">
-                <h1
-                  ref={skillsTitleRef}
-                  tabIndex={-1}
-                  className="text-3xl font-black text-slate-900 dark:text-white tracking-tight"
-                >
-                  My Skills
-                </h1>
-                <p className="text-sm text-slate-500 dark:text-slate-400">
-                  Manage the topics you can mentor others in and the subjects you
-                  want to learn in return.
-                </p>
-              </div>
-
-              <Button
-                onClick={() => setIsAddSkillOpen(true)}
-                className="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs h-10 px-5 self-start sm:self-auto shrink-0 shadow-md shadow-blue-600/20 transition-all duration-200 ease-out hover:-translate-y-0.5 hover:shadow-lg hover:shadow-blue-600/30 active:translate-y-0 active:scale-95"
-              >
-                + Add Skill
-              </Button>
-            </div>
-
-            {error && !isAddSkillOpen && (
-              <p role="alert" className="text-red-700 dark:text-red-300">
-                {error}
-              </p>
-            )}
-            {notice && (
-              <p
-                role="status"
-                className="rounded-xl border border-slate-200/90 bg-white p-4 text-sm font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
-              >
-                {notice}
-              </p>
-            )}
-
-            <details className="rounded-2xl border border-slate-200 bg-white p-4 text-sm dark:border-slate-800 dark:bg-slate-900">
-              <summary className="cursor-pointer font-semibold text-slate-700 dark:text-slate-200 focus-visible:outline-2 focus-visible:outline-blue-600">
-                About skill badges
-              </summary>
-              <ul className="mt-3 space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
-                <li>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    Not Assessed:
-                  </span>{" "}
-                  Basic knowledge assessment not passed yet.
-                </li>
-                <li>
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    Amateur:
-                  </span>{" "}
-                  Basic multiple-choice assessment passed (demonstrates
-                  foundational familiarity, not formal certification).
-                </li>
-              </ul>
-            </details>
+            <h1
+              ref={skillsTitleRef}
+              tabIndex={-1}
+              className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight"
+            >
+              Set up your skill profile
+            </h1>
 
             <Tabs
               value={activeTab}
               onValueChange={(val: any) => setActiveTab(val)}
-              className="space-y-6"
+              className="space-y-4"
             >
-              <TabsList className="grid w-full max-w-md grid-cols-2 bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 h-12 p-1 rounded-2xl shadow-xs">
-                <TabsTrigger
-                  value="offered"
-                  style={{
-                    backgroundColor:
-                      activeTab === "offered" ? "#2563EB" : "transparent",
-                    color: activeTab === "offered" ? "#ffffff" : undefined,
-                  }}
-                  className={`rounded-xl font-bold text-xs sm:text-sm transition-all border-0 ring-0 outline-none ${
-                    activeTab === "offered"
-                      ? "text-white"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  Teaches ({offeredSkills.length})
-                </TabsTrigger>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <TabsList className="inline-flex h-11 w-fit max-w-full items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900">
+                  <TabsTrigger
+                    value="offered"
+                    className={`h-full flex-none rounded-lg border-0 px-3.5 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                      activeTab === "offered"
+                        ? "!bg-blue-600 !text-white hover:!bg-blue-700"
+                        : "bg-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                    }`}
+                  >
+                    Can Teach ({offeredSkills.length})
+                  </TabsTrigger>
 
-                <TabsTrigger
-                  value="wanted"
-                  style={{
-                    backgroundColor:
-                      activeTab === "wanted" ? "#059669" : "transparent",
-                    color: activeTab === "wanted" ? "#ffffff" : undefined,
-                  }}
-                  className={`rounded-xl font-bold text-xs sm:text-sm transition-all border-0 ring-0 outline-none ${
-                    activeTab === "wanted"
-                      ? "text-white"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                  }`}
+                  <TabsTrigger
+                    value="wanted"
+                    className={`h-full flex-none rounded-lg border-0 px-3.5 text-xs font-semibold transition-colors focus-visible:ring-2 focus-visible:ring-emerald-600 ${
+                      activeTab === "wanted"
+                        ? "!bg-emerald-600 !text-white hover:!bg-emerald-700"
+                        : "bg-transparent text-slate-700 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white"
+                    }`}
+                  >
+                    Want to Learn ({wantedSkills.length})
+                  </TabsTrigger>
+                </TabsList>
+
+                <Button
+                  onClick={() => setIsAddSkillOpen(true)}
+                  className="h-10 shrink-0 rounded-lg bg-blue-600 px-4 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-blue-700"
                 >
-                  Wants to Learn ({wantedSkills.length})
-                </TabsTrigger>
-              </TabsList>
+                  + Add Skill
+                </Button>
+              </div>
+
+              {error && !isAddSkillOpen && (
+                <p role="alert" className="text-red-700 dark:text-red-300">
+                  {error}
+                </p>
+              )}
+              {notice && (
+                <p
+                  role="status"
+                  className="rounded-xl border border-slate-200/90 bg-white px-4 py-3 text-sm font-medium text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+                >
+                  {notice}
+                </p>
+              )}
+
+              <details className="w-fit max-w-2xl text-sm">
+                <summary className="cursor-pointer font-medium text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
+                  About skill badges
+                </summary>
+                <ul className="mt-2 space-y-1 pl-1 text-xs text-slate-600 dark:text-slate-400">
+                  <li>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      Not Assessed:
+                    </span>{" "}
+                    Basic knowledge assessment not passed yet.
+                  </li>
+                  <li>
+                    <span className="font-semibold text-slate-800 dark:text-slate-200">
+                      Amateur:
+                    </span>{" "}
+                    Basic multiple-choice assessment passed (demonstrates
+                    foundational familiarity, not formal certification).
+                  </li>
+                </ul>
+              </details>
 
               <TabsContent value="offered" className="mt-0">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -593,47 +577,53 @@ function SkillCard({
   const navigate = useNavigate();
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 overflow-hidden shadow-xs hover:shadow-md hover:border-slate-300 dark:hover:border-slate-700 transition-all flex flex-col justify-between">
-      <div>
-        <div
-          className={`px-5 py-2 flex items-center justify-between gap-2 ${
-            isBlue
-              ? "bg-blue-600 text-white"
-              : "bg-emerald-600 text-white"
-          }`}
-        >
-          <span className="text-[11px] font-extrabold uppercase tracking-widest">
+    <div
+      className={`rounded-2xl border p-4 shadow-2xs transition-colors flex flex-col justify-between gap-4 ${
+        isBlue
+          ? "border-[#BDE0FE] bg-[#D1E8FC]/55 hover:bg-[#D1E8FC]/80 dark:border-blue-800/60 dark:bg-blue-950/35 dark:hover:bg-blue-950/55"
+          : "border-[#B7D29A] bg-[#CFE8B6]/55 hover:bg-[#CFE8B6]/80 dark:border-emerald-800/60 dark:bg-emerald-950/35 dark:hover:bg-emerald-950/55"
+      }`}
+    >
+      <div className="space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <span
+            className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-bold uppercase tracking-wider bg-white/90 dark:bg-slate-900/80 ${
+              isBlue
+                ? "border-[#BDE0FE] text-blue-800 dark:border-blue-800/60 dark:text-blue-200"
+                : "border-[#B7D29A] text-emerald-800 dark:border-emerald-800/60 dark:text-emerald-200"
+            }`}
+          >
             {skill.category}
           </span>
-          {isBlue && <AssessmentBadge tier={skill.tier} />}
+
+          <div className="flex items-center gap-1">
+            {isBlue && <AssessmentBadge tier={skill.tier} />}
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={onDelete}
+              className="size-8 text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-300 hover:bg-white/70 dark:hover:bg-rose-950/30 transition-colors rounded-lg shrink-0"
+              title="Remove Skill"
+              aria-label={`Remove ${skill.name}`}
+            >
+              <Trash2 className="size-4" />
+            </Button>
+          </div>
         </div>
 
-        <div className="px-5 py-4 flex items-center justify-between gap-3">
-          <h3 className="text-lg font-black text-slate-900 dark:text-white capitalize break-words">
-            {skill.name}
-          </h3>
-
-          <Button
-            variant="ghost"
-            size="icon"
-            onClick={onDelete}
-            className="text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/30 transition-colors rounded-xl shrink-0"
-            title="Remove Skill"
-            aria-label={`Remove ${skill.name}`}
-          >
-            <Trash2 className="size-4" />
-          </Button>
-        </div>
+        <h3 className="text-base font-bold text-slate-900 dark:text-white capitalize break-words">
+          {skill.name}
+        </h3>
       </div>
 
       {isBlue && (
-        <div className="px-5 pb-4 flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800/80">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-blue-900/10 dark:border-slate-800/80">
           {skill.tier === "NOT_ASSESSED" &&
           (skill.activeBasicAttemptId || skill.basicAvailable) ? (
             <Button
               size="sm"
               variant="outline"
-              className={`rounded-lg ${secondaryButtonClass}`}
+              className={`rounded-lg bg-white/85 hover:bg-white ${secondaryButtonClass}`}
               onClick={() =>
                 navigate(
                   skill.activeBasicAttemptId
@@ -648,7 +638,7 @@ function SkillCard({
             </Button>
           ) : (
             skill.tier === "NOT_ASSESSED" && (
-              <span className="text-xs text-slate-500 dark:text-slate-400">
+              <span className="text-xs text-slate-600 dark:text-slate-400">
                 Assessment Unavailable
               </span>
             )
@@ -657,7 +647,7 @@ function SkillCard({
             type="button"
             size="sm"
             variant="outline"
-            className={`rounded-lg ${secondaryButtonClass}`}
+            className={`rounded-lg bg-white/85 hover:bg-white ${secondaryButtonClass}`}
             onClick={() =>
               navigate(`/assessments/offerings/${skill.offeringId}`)
             }

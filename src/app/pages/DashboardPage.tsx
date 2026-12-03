@@ -2,6 +2,7 @@ import { LoadingContent } from "@/app/components/PageSkeleton";
 import { useAccountTheme } from "@/app/lib/theme";
 import { authenticatedFetch } from "@/app/lib/api";
 import { MatchResults } from "@/app/components/MatchResults";
+import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
 import { logoutSession } from "@/app/lib/api";
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
@@ -262,6 +263,8 @@ export default function DashboardPage() {
               </Badge>
             )}
 
+            <HelpGuideDialog />
+
             <div>
               <Button
                 id="tour-nav-messages"
@@ -495,11 +498,10 @@ export default function DashboardPage() {
                   {activeRotations.length === 0 ? (
                     <div className="col-span-full p-10 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-2">
                       <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
-                        No active bilateral swaps yet
+                        You don't have any active swaps yet
                       </p>
                       <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mx-auto">
-                        Connect with a compatible peer below or explore the KnoxHub
-                        board to start your first knowledge exchange.
+                        Connect with a matched student or explore KnoxHub to find someone to learn with.
                       </p>
                     </div>
                   ) : (
@@ -523,7 +525,7 @@ export default function DashboardPage() {
                 <div className="dashboard-section-heading flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                      Compatible Peer Matches
+                      Compatible Student Matches
                     </h2>
                   </div>
                   <Button

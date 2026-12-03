@@ -1,6 +1,6 @@
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import {
@@ -32,6 +32,32 @@ const primaryButtonClass =
 const secondaryButtonClass =
   "border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200";
 
+const EXCHANGE_STATUS_LABELS: Record<string, string> = {
+  PENDING: "Pending",
+  ACCEPTED: "Request accepted",
+  PENDING_AGREEMENT: "Agreement pending",
+  CONFIRMED: "In progress",
+  COMPLETED: "Completed",
+  CANCELLED: "Cancelled",
+  REJECTED: "Declined",
+  WITHDRAWN: "Withdrawn",
+};
+
+function getAuthToken() {
+  return localStorage.getItem("knoxite_token") || localStorage.getItem("token");
+}
+
+function getStoredUserId(): string | null {
+  const userString =
+    localStorage.getItem("knoxite_user") || localStorage.getItem("user");
+  if (!userString) return null;
+  try {
+    return JSON.parse(userString)?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export default function NotificationPage() {
   const navigate = useNavigate();
   const [error, setError] = useState("");
@@ -41,34 +67,11 @@ export default function NotificationPage() {
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
 
-  useEffect(() => {
-    const userString =
-      localStorage.getItem("knoxite_user") || localStorage.getItem("user");
-    if (userString) {
-      setCurrentUserId(JSON.parse(userString).id);
-    }
-    void fetchSwaps();
-    const sync = () => {
-      if (document.visibilityState !== "hidden") void fetchSwaps(true);
-    };
-    window.addEventListener("focus", sync);
-    window.addEventListener("pageshow", sync);
-    const timer = window.setInterval(sync, 10000);
-    return () => {
-      requestSequence.current++;
-      window.removeEventListener("focus", sync);
-      window.removeEventListener("pageshow", sync);
-      window.clearInterval(timer);
-    };
-  }, []);
-
-  const fetchSwaps = async (quiet = false) => {
+  const fetchSwaps = useCallback(async (quiet = false) => {
     const sequence = ++requestSequence.current;
     try {
       if (!quiet) setLoading(true);
-      const token =
-        localStorage.getItem("knoxite_token") || localStorage.getItem("token");
-
+      const token = getAuthToken();
       const res = await authenticatedFetch(`${API_BASE_URL}/swap-requests`, {
         headers: {
           Authorization: `Bearer ${token}`,
@@ -77,24 +80,42 @@ export default function NotificationPage() {
         },
       });
 
+      const data = await res.json().catch(() => null);
+      if (sequence !== requestSequence.current) return;
+
       if (res.ok) {
-        const data = await res.json();
-        if (sequence === requestSequence.current) {
-          setSwaps(data);
-          setError("");
-        }
+        setSwaps(Array.isArray(data) ? data : []);
+        setError("");
       } else {
-        const data = await res.json();
-        if (sequence === requestSequence.current)
-          setError(data.error || "Unable to load swap requests.");
+        setError(data?.error || "Unable to load swap requests.");
       }
-    } catch (err) {
-      if (sequence === requestSequence.current)
+    } catch {
+      if (sequence === requestSequence.current) {
         setError("Unable to load swap requests. Please retry.");
+      }
     } finally {
       if (sequence === requestSequence.current) setLoading(false);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    setCurrentUserId(getStoredUserId());
+    void fetchSwaps();
+
+    const sync = () => {
+      if (document.visibilityState !== "hidden") void fetchSwaps(true);
+    };
+    window.addEventListener("focus", sync);
+    window.addEventListener("pageshow", sync);
+    const timer = window.setInterval(sync, 10000);
+
+    return () => {
+      requestSequence.current++;
+      window.removeEventListener("focus", sync);
+      window.removeEventListener("pageshow", sync);
+      window.clearInterval(timer);
+    };
+  }, [fetchSwaps]);
 
   const handleSwapAction = async (
     swapId: string,
@@ -102,7 +123,7 @@ export default function NotificationPage() {
   ) => {
     setActionLoading(swapId);
     try {
-      const token = localStorage.getItem("knoxite_token");
+      const token = getAuthToken();
       const res = await authenticatedFetch(
         `${API_BASE_URL}/swap-requests/${swapId}/status`,
         {
@@ -120,13 +141,13 @@ export default function NotificationPage() {
         if (status === "ACCEPTED") {
           navigate(`/swap-agreement/${data.redirectId || data.id}`);
         } else {
-          fetchSwaps();
+          void fetchSwaps();
         }
       } else {
-        const data = await res.json();
-        setError(data.error || "Request could not be updated.");
+        const data = await res.json().catch(() => null);
+        setError(data?.error || "Request could not be updated.");
       }
-    } catch (err) {
+    } catch {
       setError("Unable to update this request. Please retry.");
     } finally {
       setActionLoading(null);
@@ -146,8 +167,7 @@ export default function NotificationPage() {
 
     setActionLoading(id);
     try {
-      const token =
-        localStorage.getItem("knoxite_token") || localStorage.getItem("token");
+      const token = getAuthToken();
       const res = await authenticatedFetch(
         `${API_BASE_URL}/swaps/cancel/request/${id}`,
         {
@@ -157,13 +177,11 @@ export default function NotificationPage() {
       );
 
       if (res.ok) {
-        fetchSwaps();
+        void fetchSwaps();
       } else {
-        setError(
-          "The request could not be withdrawn. Refresh and try again.",
-        );
+        setError("The request could not be withdrawn. Refresh and try again.");
       }
-    } catch (err) {
+    } catch {
       setError("Unable to withdraw this request. Please retry.");
     } finally {
       setActionLoading(null);
@@ -177,6 +195,33 @@ export default function NotificationPage() {
     (s) => s.requesterId === currentUserId && s.status === "PENDING",
   );
   const historicalSwaps = swaps.filter((s) => s.status !== "PENDING");
+
+  const tabs = [
+    {
+      value: "incoming",
+      label: `Incoming (${incomingPending.length})`,
+      emptyMessage: "No new skill swap requests.",
+      items: incomingPending,
+      getIsReceiver: () => true,
+      showActions: true,
+    },
+    {
+      value: "outgoing",
+      label: `Sent (${outgoingRequests.length})`,
+      emptyMessage: "You haven't sent any requests yet.",
+      items: outgoingRequests,
+      getIsReceiver: () => false,
+      showActions: true,
+    },
+    {
+      value: "history",
+      label: `History (${historicalSwaps.length})`,
+      emptyMessage: "No historical records found.",
+      items: historicalSwaps,
+      getIsReceiver: (swap: any) => swap.receiverId === currentUserId,
+      showActions: false,
+    },
+  ];
 
   const renderEmptyState = (message: string) => (
     <div className="py-16 px-6 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-3">
@@ -243,80 +288,47 @@ export default function NotificationPage() {
 
         <Tabs defaultValue="incoming" className="space-y-6">
           <TabsList className="grid grid-cols-3 w-full bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 h-12 p-1 rounded-2xl shadow-2xs">
-            <TabsTrigger
-              value="incoming"
-              className="rounded-xl font-bold text-xs sm:text-sm data-[state=active]:bg-blue-600 data-[state=active]:text-white text-slate-600 dark:text-slate-300 transition-all"
-            >
-              Incoming ({incomingPending.length})
-            </TabsTrigger>
-            <TabsTrigger
-              value="outgoing"
-              className="rounded-xl font-bold text-xs sm:text-sm data-[state=active]:bg-blue-600 data-[state=active]:text-white text-slate-600 dark:text-slate-300 transition-all"
-            >
-              Sent ({outgoingRequests.length})
-            </TabsTrigger>
-            <TabsTrigger
-              value="history"
-              className="rounded-xl font-bold text-xs sm:text-sm data-[state=active]:bg-blue-600 data-[state=active]:text-white text-slate-600 dark:text-slate-300 transition-all"
-            >
-              History ({historicalSwaps.length})
-            </TabsTrigger>
+            {tabs.map((tab) => (
+              <TabsTrigger
+                key={tab.value}
+                value={tab.value}
+                className="rounded-xl font-bold text-xs sm:text-sm text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white data-[state=active]:!bg-blue-600 data-[state=active]:!text-white data-[state=active]:shadow-sm transition-all"
+              >
+                {tab.label}
+              </TabsTrigger>
+            ))}
           </TabsList>
 
           {loading ? (
             <LoadingContent layout="list" label="Loading swap requests..." />
           ) : (
-            <>
-              <TabsContent value="incoming" className="space-y-4 mt-0">
-                {incomingPending.length === 0 ? (
-                  renderEmptyState("No new skill swap requests.")
+            tabs.map((tab) => (
+              <TabsContent
+                key={tab.value}
+                value={tab.value}
+                className="space-y-4 mt-0"
+              >
+                {tab.items.length === 0 ? (
+                  renderEmptyState(tab.emptyMessage)
                 ) : (
-                  incomingPending.map((swap) => (
+                  tab.items.map((swap) => (
                     <SwapRequestItem
                       key={swap.id}
                       swap={swap}
-                      isReceiver={true}
-                      onAction={handleSwapAction}
+                      isReceiver={tab.getIsReceiver(swap)}
+                      onAction={tab.showActions ? handleSwapAction : undefined}
+                      onCancel={
+                        tab.value === "outgoing"
+                          ? () => handleCancelRequest(swap.id, "request")
+                          : undefined
+                      }
                       onNavigate={navigate}
                       isLoading={actionLoading === swap.id}
                     />
                   ))
                 )}
               </TabsContent>
-
-              <TabsContent value="outgoing" className="space-y-4 mt-0">
-                {outgoingRequests.length === 0 ? (
-                  renderEmptyState("You haven't sent any requests yet.")
-                ) : (
-                  outgoingRequests.map((swap) => (
-                    <SwapRequestItem
-                      key={swap.id}
-                      swap={swap}
-                      isReceiver={false}
-                      onCancel={() => handleCancelRequest(swap.id, "request")}
-                      onNavigate={navigate}
-                      isLoading={actionLoading === swap.id}
-                    />
-                  ))
-                )}
-              </TabsContent>
-
-              <TabsContent value="history" className="space-y-4 mt-0">
-                {historicalSwaps.length === 0 ? (
-                  renderEmptyState("No historical records found.")
-                ) : (
-                  historicalSwaps.map((swap) => (
-                    <SwapRequestItem
-                      key={swap.id}
-                      swap={swap}
-                      isReceiver={swap.receiverId === currentUserId}
-                      onNavigate={navigate}
-                      isLoading={actionLoading === swap.id}
-                    />
-                  ))
-                )}
-              </TabsContent>
-            </>
+            ))
           )}
         </Tabs>
       </main>
@@ -335,16 +347,12 @@ function SwapRequestItem({
   const isPending = swap.status === "PENDING";
   const partner = isReceiver ? swap.requester : swap.receiver;
   const exchangeStatus = swap.linkedSwap?.status || swap.status;
-  const labels: Record<string, string> = {
-    PENDING: "Pending",
-    ACCEPTED: "Request accepted",
-    PENDING_AGREEMENT: "Agreement pending",
-    CONFIRMED: "In progress",
-    COMPLETED: "Completed",
-    CANCELLED: "Cancelled",
-    REJECTED: "Declined",
-    WITHDRAWN: "Withdrawn",
-  };
+
+  const statusBadgeClass = isPending
+    ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200/60 dark:border-blue-800/60"
+    : swap.status === "ACCEPTED"
+      ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/60 dark:border-emerald-800/60"
+      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700";
 
   return (
     <div
@@ -379,15 +387,9 @@ function SwapRequestItem({
         </div>
 
         <span
-          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${
-            isPending
-              ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200/60 dark:border-blue-800/60"
-              : swap.status === "ACCEPTED"
-                ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/60 dark:border-emerald-800/60"
-                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
-          }`}
+          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${statusBadgeClass}`}
         >
-          {labels[exchangeStatus] || exchangeStatus}
+          {EXCHANGE_STATUS_LABELS[exchangeStatus] || exchangeStatus}
         </span>
       </div>
 
@@ -431,7 +433,9 @@ function SwapRequestItem({
               size="sm"
               variant="outline"
               className={`rounded-lg text-xs font-bold ${secondaryButtonClass}`}
-              onClick={() => onNavigate?.(`/swap-agreement/${swap.linkedSwap.id}`)}
+              onClick={() =>
+                onNavigate?.(`/swap-agreement/${swap.linkedSwap.id}`)
+              }
             >
               <FileCheck className="size-3.5" aria-hidden="true" />
               {swap.linkedSwap.status === "PENDING_AGREEMENT"
@@ -485,7 +489,7 @@ function SwapRequestItem({
             onClick={onCancel}
           >
             <Trash2 className="mr-1.5 size-4" />
-            {isPending ? "Withdraw Request" : "Remove Record"}
+            Withdraw Request
           </Button>
         )}
       </div>

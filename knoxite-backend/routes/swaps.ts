@@ -1,22 +1,28 @@
 import express from "express";
-import { actualCompletionTime, confirmationEligibility } from "../services/sessionConfirmationEligibility";
+import {
+  actualCompletionTime,
+  confirmationEligibility,
+} from "../services/sessionConfirmationEligibility";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { actor, requireStudent } from "../middleware/authMiddleware";
 import { HttpError, integer, onlyKeys, text } from "../lib/http";
 import { lockSwap, transaction } from "../lib/transaction";
 import { AppConfig, studentEmailAllowed } from "../lib/config";
+
 const peerSelect = {
   id: true,
   name: true,
   avatarUrl: true,
   bio: true,
 } as const;
+
 const swapInclude = {
   requester: { select: peerSelect },
   receiver: { select: peerSelect },
   offeredSkill: true,
   wantedSkill: true,
 } as const;
+
 export function assertParticipant(
   swap: { requesterId: string; receiverId: string },
   id: string,
@@ -24,12 +30,15 @@ export function assertParticipant(
   if (swap.requesterId !== id && swap.receiverId !== id)
     throw new HttpError(403, "You are not a participant in this exchange.");
 }
+
 export function swapRouters(db: PrismaClient, config: AppConfig) {
   const swaps = express.Router();
   const requests = express.Router();
   const reputation = express.Router();
+
   for (const router of [swaps, requests, reputation])
     router.use(requireStudent);
+
   swaps.post("/request", async (req, res) => {
     onlyKeys(req.body, [
       "receiverId",
@@ -42,11 +51,14 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
     const offeredSkillId = text(req.body.offeredSkillId, "Offered skill");
     const wantedSkillId = text(req.body.wantedSkillId, "Wanted skill");
     const message = text(req.body.message ?? "", "Message", 1000, true);
+
     if (requesterId === receiverId)
       throw new HttpError(422, "You cannot swap with yourself.");
+
     const result = await transaction(db, async (tx) => {
       for (const id of [requesterId, receiverId].sort())
         await tx.$queryRaw`SELECT id FROM User WHERE id = ${id} FOR UPDATE`;
+
       const receiver = await tx.user.findFirst({
         where: { id: receiverId, role: "USER", isSuspended: false },
         select: { id: true, email: true, emailVerifiedAt: true },
@@ -57,6 +69,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
         (config.verificationRequired && !receiver.emailVerifiedAt)
       )
         throw new HttpError(404, "Eligible student not found.");
+
       const offerings = await tx.userOfferedSkill.count({
         where: {
           isActive: true,
@@ -79,6 +92,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
           422,
           "Both selected skills must form an active reciprocal match.",
         );
+
       const pair = [
         { requesterId, receiverId },
         { requesterId: receiverId, receiverId: requesterId },
@@ -94,6 +108,32 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
           409,
           "An exchange with this student is already pending or active.",
         );
+
+      const completedSameSkills = await tx.swap.findFirst({
+        where: {
+          status: "COMPLETED",
+          OR: [
+            {
+              requesterId,
+              receiverId,
+              offeredSkillId,
+              wantedSkillId,
+            },
+            {
+              requesterId: receiverId,
+              receiverId: requesterId,
+              offeredSkillId: wantedSkillId,
+              wantedSkillId: offeredSkillId,
+            },
+          ],
+        },
+      });
+      if (completedSameSkills)
+        throw new HttpError(
+          409,
+          "You have already completed an exchange with this student for these exact skills.",
+        );
+
       return tx.swapRequest.create({
         data: {
           requesterId,
@@ -107,22 +147,28 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
     });
     res.status(201).json(result);
   });
+
   requests.get("/", async (req, res) => {
     res.json(
       await db.swapRequest.findMany({
         where: {
           OR: [{ requesterId: actor(req) }, { receiverId: actor(req) }],
         },
-        include: { ...swapInclude, linkedSwap: { select: { id: true, status: true } } },
+        include: {
+          ...swapInclude,
+          linkedSwap: { select: { id: true, status: true } },
+        },
         orderBy: { createdAt: "desc" },
       }),
     );
   });
+
   requests.patch("/:id/status", async (req, res) => {
     onlyKeys(req.body, ["newStatus"]);
     const status = req.body.newStatus;
     if (status !== "ACCEPTED" && status !== "REJECTED")
       throw new HttpError(422, "Only accept or reject is allowed here.");
+
     const result = await transaction(db, async (tx) => {
       const id = String(req.params.id);
       await tx.$queryRaw`SELECT id FROM SwapRequest WHERE id = ${id} FOR UPDATE`;
@@ -143,6 +189,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
         return { ...request, redirectId: request.linkedSwap?.id };
       if (request.status !== "PENDING")
         throw new HttpError(409, "This request is no longer pending.");
+
       if (status === "ACCEPTED") {
         const requester = await tx.user.findFirst({
           where: { id: request.requesterId, isSuspended: false, role: "USER" },
@@ -157,6 +204,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
             409,
             "The requester is no longer eligible for a new exchange.",
           );
+
         const offerings = await tx.userOfferedSkill.count({
           where: {
             isActive: true,
@@ -186,6 +234,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
             "The reciprocal skill selections changed. Review the profiles before sending another request.",
           );
       }
+
       const unlinked = await tx.swap.count({
         where: {
           requesterId: request.requesterId,
@@ -201,11 +250,13 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
           409,
           "This legacy exchange needs administrator reconciliation before proceeding.",
         );
+
       const updated = await tx.swapRequest.update({
         where: { id },
         data: { status },
       });
       if (status === "REJECTED") return updated;
+
       const swap = await tx.swap.create({
         data: {
           requestId: request.id,
@@ -221,6 +272,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
     });
     res.json(result);
   });
+
   swaps.get("/", async (req, res) => {
     res.json(
       await db.swap.findMany({
@@ -232,6 +284,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
       }),
     );
   });
+
   swaps.delete("/cancel/:type/:id", async (req, res) => {
     await transaction(db, async (tx) => {
       const id = String(req.params.id);
@@ -285,6 +338,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
     });
     res.json({ message: "Cancelled. Exchange history has been retained." });
   });
+
   swaps.get("/:id", async (req, res) => {
     const swap = await db.swap.findUnique({
       where: { id: String(req.params.id) },
@@ -292,33 +346,75 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
     });
     if (!swap) throw new HttpError(404, "Swap not found.");
     assertParticipant(swap, actor(req));
+
     const requester = swap.requesterId === actor(req);
     const partnerId = requester ? swap.receiverId : swap.requesterId;
     const reviews = await db.review.findMany({
       where: { swapId: swap.id },
-      select: { id: true, reviewerId: true, revieweeId: true, rating: true, comment: true, isValidated: true, createdAt: true },
+      select: {
+        id: true,
+        reviewerId: true,
+        revieweeId: true,
+        rating: true,
+        comment: true,
+        isValidated: true,
+        createdAt: true,
+      },
     });
-    const own = reviews.find(r => r.reviewerId === actor(req));
-    const nextNumber = (requester ? swap.requesterSessions : swap.receiverSessions) + 1;
-    const schedule = await db.swapSession.findUnique({where:{swapId_sessionNumber:{swapId:swap.id,sessionNumber:nextNumber}}});
+    const own = reviews.find((r) => r.reviewerId === actor(req));
+    const nextNumber =
+      (requester ? swap.requesterSessions : swap.receiverSessions) + 1;
+    const schedule = await db.swapSession.findUnique({
+      where: { swapId_sessionNumber: { swapId: swap.id, sessionNumber: nextNumber } },
+    });
+
     res.json({
       ...swap,
-      confirmationEligibility: confirmationEligibility(swap, actor(req), nextNumber, schedule),
+      confirmationEligibility: confirmationEligibility(
+        swap,
+        actor(req),
+        nextNumber,
+        schedule,
+      ),
       sessionConfirmations: await db.sessionConfirmation.findMany({
         where: { swapId: swap.id },
-        select: { participantId: true, sessionNumber: true, confirmedAt: true, actualCompletedAt: true },
+        select: {
+          participantId: true,
+          sessionNumber: true,
+          confirmedAt: true,
+          actualCompletedAt: true,
+        },
         orderBy: [{ sessionNumber: "asc" }, { confirmedAt: "asc" }],
       }),
       me: requester ? swap.requester : swap.receiver,
       partner: requester ? swap.receiver : swap.requester,
-      canReview: partnerId !== actor(req) && swap.status === "CONFIRMED" && swap.integrityVerified &&
-        swap.requesterSessions >= swap.sessions && swap.receiverSessions >= swap.sessions && !own,
+      canReview:
+        partnerId !== actor(req) &&
+        swap.status === "CONFIRMED" &&
+        swap.integrityVerified &&
+        swap.requesterSessions >= swap.sessions &&
+        swap.receiverSessions >= swap.sessions &&
+        !own,
       reviewSummary: {
-        myReview: own ? { id: own.id, rating: own.rating, comment: own.comment, isValidated: own.isValidated, createdAt: own.createdAt } : null,
-        partnerSubmitted: reviews.some(r => r.reviewerId === partnerId && r.revieweeId === actor(req) && r.isValidated),
+        myReview: own
+          ? {
+              id: own.id,
+              rating: own.rating,
+              comment: own.comment,
+              isValidated: own.isValidated,
+              createdAt: own.createdAt,
+            }
+          : null,
+        partnerSubmitted: reviews.some(
+          (r) =>
+            r.reviewerId === partnerId &&
+            r.revieweeId === actor(req) &&
+            r.isValidated,
+        ),
       },
     });
   });
+
   swaps.post("/:id/agreement", async (req, res) => {
     onlyKeys(req.body, [
       "sessions",
@@ -328,8 +424,12 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
     ]);
     const sessions = integer(req.body.sessions, "Sessions", 1, 30);
     // Preserve the old API for legacy clients; new agreements omit fixed hours.
-    const suppliedDuration = req.body.duration === undefined ? undefined
-      : req.body.duration === null ? null : integer(req.body.duration, "Duration", 1, 8);
+    const suppliedDuration =
+      req.body.duration === undefined
+        ? undefined
+        : req.body.duration === null
+          ? null
+          : integer(req.body.duration, "Duration", 1, 8);
     const version = integer(
       req.body.agreementVersion,
       "Agreement version",
@@ -338,6 +438,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
     );
     if (req.body.agreedToTerms !== true)
       throw new HttpError(422, "Explicit agreement to the terms is required.");
+
     const swap = await transaction(db, async (tx) => {
       const id = String(req.params.id);
       await lockSwap(tx, id);
@@ -356,18 +457,25 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
           409,
           "Agreement terms changed. Reload and review before signing.",
         );
-      const duration = suppliedDuration === undefined
-        ? (s.status === "CONFIRMED" ? s.duration : null) : suppliedDuration;
+
+      const duration =
+        suppliedDuration === undefined
+          ? s.status === "CONFIRMED"
+            ? s.duration
+            : null
+          : suppliedDuration;
       const changed = sessions !== s.sessions || duration !== s.duration;
       if (s.status === "CONFIRMED") {
         if (changed)
           throw new HttpError(409, "A confirmed agreement cannot be edited.");
         return s;
       }
+
       let requesterApprovedAt = changed ? null : s.requesterApprovedAt;
       let receiverApprovedAt = changed ? null : s.receiverApprovedAt;
       if (s.requesterId === actor(req)) requesterApprovedAt = new Date();
       else receiverApprovedAt = new Date();
+
       return tx.swap.update({
         where: { id },
         data: {
@@ -383,6 +491,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
         },
       });
     });
+
     res.json({
       message:
         swap.status === "CONFIRMED"
@@ -391,16 +500,19 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
       swap,
     });
   });
+
   swaps.post("/:id/log-session", async (req, res) => {
     onlyKeys(req.body, ["sessionNumber", "completedAt"]);
     const number = integer(req.body.sessionNumber, "Session number", 1, 30);
     const completedAt = actualCompletionTime(req.body.completedAt);
+
     const swap = await transaction(db, async (tx) => {
       const id = String(req.params.id);
       await lockSwap(tx, id);
       const s = await tx.swap.findUnique({ where: { id } });
       if (!s) throw new HttpError(404, "Swap not found.");
       assertParticipant(s, actor(req));
+
       const prior = await tx.sessionConfirmation.findUnique({
         where: {
           swapId_participantId_sessionNumber: {
@@ -411,11 +523,13 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
         },
       });
       if (prior) return s;
+
       if (s.status !== "CONFIRMED" || !s.integrityVerified)
         throw new HttpError(
           409,
           "Only a confirmed, validated exchange can log sessions.",
         );
+
       const requester = s.requesterId === actor(req);
       const count = requester ? s.requesterSessions : s.receiverSessions;
       if (number !== count + 1 || number > s.sessions)
@@ -423,14 +537,39 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
           422,
           "Confirm the next unlogged session within the agreement limit.",
         );
-      const schedule = await tx.swapSession.findUnique({ where: { swapId_sessionNumber: { swapId: id, sessionNumber: number } } });
-      const eligibility = confirmationEligibility(s, actor(req), number, schedule);
-      if (!eligibility.eligible) throw new HttpError(409, eligibility.reason);
-      if (completedAt.getTime() < Math.max(s.requesterApprovedAt!.getTime(), s.receiverApprovedAt!.getTime()))
-        throw new HttpError(422, "Actual completion cannot predate final agreement approval.");
-      await tx.sessionConfirmation.create({
-        data: { swapId: id, participantId: actor(req), sessionNumber: number, actualCompletedAt: completedAt },
+
+      const schedule = await tx.swapSession.findUnique({
+        where: { swapId_sessionNumber: { swapId: id, sessionNumber: number } },
       });
+      const eligibility = confirmationEligibility(
+        s,
+        actor(req),
+        number,
+        schedule,
+      );
+      if (!eligibility.eligible) throw new HttpError(409, eligibility.reason);
+
+      if (
+        completedAt.getTime() <
+        Math.max(
+          s.requesterApprovedAt!.getTime(),
+          s.receiverApprovedAt!.getTime(),
+        )
+      )
+        throw new HttpError(
+          422,
+          "Actual completion cannot predate final agreement approval.",
+        );
+
+      await tx.sessionConfirmation.create({
+        data: {
+          swapId: id,
+          participantId: actor(req),
+          sessionNumber: number,
+          actualCompletedAt: completedAt,
+        },
+      });
+
       return tx.swap.update({
         where: { id },
         data: requester
@@ -440,16 +579,19 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
     });
     res.json(swap);
   });
+
   reputation.post("/submit", async (req, res) => {
     onlyKeys(req.body, ["swapId", "partnerId", "rating", "comment"]);
     const swapId = text(req.body.swapId, "Swap");
     const rating = integer(req.body.rating, "Rating", 1, 5);
     const comment = text(req.body.comment ?? "", "Comment", 2000, true);
+
     const review = await transaction(db, async (tx) => {
       await lockSwap(tx, swapId);
       const s = await tx.swap.findUnique({ where: { id: swapId } });
       if (!s) throw new HttpError(404, "Swap not found.");
       assertParticipant(s, actor(req));
+
       const revieweeId =
         s.requesterId === actor(req) ? s.receiverId : s.requesterId;
       if (revieweeId === actor(req))
@@ -459,6 +601,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
           422,
           "Review partner does not match this exchange.",
         );
+
       const existing = await tx.review.findUnique({
         where: { swapId_reviewerId: { swapId, reviewerId: actor(req) } },
       });
@@ -471,6 +614,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
           comment: existing.comment,
         };
       }
+
       if (
         s.status !== "CONFIRMED" ||
         !s.integrityVerified ||
@@ -481,6 +625,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
           409,
           "Both participants must finish the agreed sessions before reviewing.",
         );
+
       const saved = await tx.review.create({
         data: {
           swapId,
@@ -491,6 +636,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
           isValidated: true,
         },
       });
+
       const reviews = await tx.review.findMany({
         where: { swapId, isValidated: true },
         select: { reviewerId: true, revieweeId: true },
@@ -510,9 +656,11 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
           data: { status: "COMPLETED", completedAt: new Date() },
         });
       }
+
       return { id: saved.id, rating: saved.rating, comment: saved.comment };
     });
     res.json(review);
   });
+
   return { swaps, requests, reputation };
 }
