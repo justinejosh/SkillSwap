@@ -190,13 +190,13 @@ export default function SwapDetailsPage() {
               <ArrowLeft className="size-5" />
             </Button>
 
-            <div className="mx-0.5 h-5 w-[1px] bg-slate-200 dark:bg-slate-800" />
+            <div className="mx-0.5 hidden h-5 w-[1px] bg-slate-200 dark:bg-slate-800 min-[400px]:block" />
 
             <div
               onClick={() => navigate("/dashboard")}
               className="flex min-w-0 cursor-pointer items-center gap-2.5"
             >
-              <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-lg font-black text-white shadow-md shadow-blue-600/25">
+              <div className="hidden size-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-lg font-black text-white shadow-md shadow-blue-600/25 min-[400px]:flex">
                 K
               </div>
               <h1 className="truncate text-lg font-black tracking-tight text-slate-900 dark:text-white sm:text-xl">
@@ -209,13 +209,14 @@ export default function SwapDetailsPage() {
             <Button
               variant="outline"
               size="sm"
-              className={`h-9 shrink-0 rounded-xl px-3.5 text-xs font-bold ${secondaryButtonClass}`}
+              aria-label="Message"
+              className={`h-9 shrink-0 rounded-xl px-2.5 text-xs font-bold min-[400px]:px-3.5 ${secondaryButtonClass}`}
               onClick={() =>
                 navigate(`/chat?partnerId=${swap.partner.id}&swapId=${swap.id}`)
               }
             >
-              <MessageSquare className="mr-1.5 size-4" />
-              Message
+              <MessageSquare className="size-4 min-[400px]:mr-1.5" />
+              <span className="hidden min-[400px]:inline">Message</span>
             </Button>
           )}
         </header>
