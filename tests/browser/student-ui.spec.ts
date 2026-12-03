@@ -114,6 +114,8 @@ for(const theme of ["light","dark"] as const){
     state.status="COMPLETED";state.partnerReviewSubmitted=true;await page.getByRole("button",{name:"Refresh status",exact:true}).click();await expect(page.getByText("Exchange completed. Both students have submitted their reviews.",{exact:true})).toBeVisible();expect(state.posts).toBe(1);
   });
   test(`${theme}: preference survives routes, refresh, back and forward`,async({page})=>{
+    // Seven document navigations, seven reloads and Back/Forward share this budget.
+    test.setTimeout(45000);
     await fixture(page,"COMPLETED",theme);
     for(const route of ["/dashboard","/swap-agreement/swap-a","/swap-details/swap-a","/reputation?swapId=swap-a","/students/student-b","/profile","/notification"]){
       await page.goto(route);await expect(page.locator("html")).toHaveAttribute("style",`color-scheme: ${theme};`);await page.reload();await expect(page.locator("html")).toHaveClass(theme==="dark"?/dark/:/^(?!.*dark)/);

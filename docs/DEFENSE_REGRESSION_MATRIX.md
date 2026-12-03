@@ -32,6 +32,7 @@ Categories: A functional regression; B security/data integrity; C API contract; 
 - F: fresh synthetic setup used an incomplete historical bootstrap and outdated seed payloads. New empty owned instances now use existing release migrations, normal consent and canonical presets. Existing nonempty schemas are never silently rewritten.
 - F: Prisma-generated formatting and directive relocation caused needless Windows DLL regeneration. The readiness check now compares significant schema tokens/directives while retaining quoted values and version/model checks.
 - F: repeated diagnostics on a long-lived synthetic instance reached the unchanged registration throttle. A normal restart of only the newly owned validation services isolated subsequent runs; no authentication limit was relaxed.
+- F: the two theme-history scenarios each perform sixteen document navigations. On the resumed Windows run, completed navigations took roughly 1.4–2.1 seconds each and exhausted the shared 30-second test budget at final Forward. Only these scenarios receive 45 seconds; route, reload, history, theme and overflow assertions remain intact. No global timeout or assertion retry was increased.
 - F: a WRMR lifecycle assertion accidentally matched the test student's own wrmr namespace. It now checks score-label terminology separately while preserving the probability/false-success-claim assertions.
 - B: a development-only tar advisory was resolved with a targeted override; production dependency audit was already clear.
 
