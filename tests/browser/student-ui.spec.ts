@@ -290,6 +290,8 @@ test("responsive student polish keeps headings readable and full badge guidance 
 
 
 test("remaining student workspaces keep visible content and controls inside narrow viewports",async({page},info)=>{
+  // Twelve document loads and six full workspace captures share this budget.
+  test.setTimeout(45000);
   await fixture(page,"COMPLETED");
   const errors:string[]=[];page.on("pageerror",error=>errors.push(error.message));
   await page.route("**/api/analytics/me",route=>route.fulfill({json:{metrics:{completedSwaps:0,averageRating:null},skills:[],exchanges:[]}}));

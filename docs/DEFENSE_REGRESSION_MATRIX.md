@@ -20,7 +20,7 @@ Categories: A functional regression; B security/data integrity; C API contract; 
 | General workflows | 24 | 36 | A/C/D/E/F: restore assessment/matching/evidence behavior, correct hub fixtures and discovery interaction, preserve leaderboards, remove repeat ban |
 | Session security | 1 | 1 | D: select a mobile conversation before checking private-message expiry and polling cessation |
 | Session timeouts | 1 | 1 | D: select again after mobile reload; retain idle-time and no-polling-renewal assertions |
-| **Total** | **88** | **148** | **60 additional incoming failures; no blanket deletion/skip/timeout increase** |
+| **Total** | **88** | **148** | **60 additional incoming failures; no blanket deletion, skips or global timeout increase** |
 
 ## Backend and cross-cutting findings
 
@@ -34,6 +34,7 @@ Categories: A functional regression; B security/data integrity; C API contract; 
 - F: repeated diagnostics on a long-lived synthetic instance reached the unchanged registration throttle. A normal restart of only the newly owned validation services isolated subsequent runs; no authentication limit was relaxed.
 - F: the two theme-history scenarios each perform sixteen document navigations. On the resumed Windows run, completed navigations took roughly 1.4–2.1 seconds each and exhausted the shared 30-second test budget at final Forward. Only these scenarios receive 45 seconds; route, reload, history, theme and overflow assertions remain intact. No global timeout or assertion retry was increased.
 - F: the responsive-polish scenario combines twenty-four document loads with screenshots and layout checks. It also exhausted the shared 30 seconds during navigation, so its specific budget is 60 seconds. Every theme, width, badge, layout and overflow check remains; application deadlines and the global test timeout are unchanged.
+- F: the remaining-workspaces review reached the last of twelve document loads plus six captures but exhausted 30 seconds on mobile. Its specific budget is 45 seconds; all routes, widths, captures, overflow and page-error assertions remain.
 - F: a WRMR lifecycle assertion accidentally matched the test student's own wrmr namespace. It now checks score-label terminology separately while preserving the probability/false-success-claim assertions.
 - B: a development-only tar advisory was resolved with a targeted override; production dependency audit was already clear.
 
