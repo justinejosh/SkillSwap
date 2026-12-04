@@ -369,6 +369,7 @@ test("portfolio contains complete lists, truthful empty metrics and badge meanin
     page.getByText("Learning topic 12", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("No reviews yet", { exact: true })).toBeVisible();
+  await page.getByText("About assessment badges", { exact: true }).click();
   await expect(
     page.getByText("Badges apply to individual skills", { exact: false }),
   ).toBeVisible();
@@ -522,6 +523,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     });
     await expect(group).toBeVisible();
     await expect(group.getByText("Unranked", { exact: true })).toBeVisible();
+    await group.getByRole("button", { name: "Show", exact: true }).click();
     await expect(
       group.getByText(
         "You can request a swap while this score is unavailable.",
@@ -617,6 +619,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
       await expect(scored.getByText(label, { exact: true })).toBeVisible();
     await expect(page.locator("main")).not.toContainText("WRMR");
     const first = scored.getByRole("article").first();
+    await first.getByRole("button", { name: "Show", exact: true }).click();
     await expect(first).toContainText("Peer rating:");
     await page.getByText("How matching works", { exact: true }).click();
     await expect(page.locator("main")).toContainText("peer ratings (50%), completion (30%), and academic similarity (20%)");
@@ -626,6 +629,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     await expect(first.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
     const unranked = page.getByRole("region", { name: "Matches awaiting enough evidence (1)", exact: true });
     await expect(unranked).not.toContainText("% Match Score");
+    await unranked.getByRole("button", { name: "Show", exact: true }).click();
     await expect(unranked.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
   });
   test(`match score rounding and missing values remain distinct at ${path}`, async ({ page }) => {
@@ -642,6 +646,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     const unranked = page.getByRole("article", { name: "Formatting Peer 4 reciprocal match", exact: true });
     await expect(unranked.getByText("Unranked", { exact: true })).toBeVisible();
     await expect(unranked).not.toContainText("% Match Score");
+    await unranked.getByRole("button", { name: "Show", exact: true }).click();
     await expect(unranked.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
   });
 }
@@ -1043,7 +1048,7 @@ for(const path of ["/dashboard","/knox-hub"]){
     const state=await fixture(page);await page.addInitScript(()=>localStorage.setItem("knoxite_onboarding_completed","true"));
     state.matches.push(unrankedPeer("only","Synthetic Only Peer"));await page.goto(path); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
     await expect(page.getByRole("heading",{name:"Compatible peers",exact:true})).toBeVisible();await expect(page.getByText("1 match found",{exact:true})).toBeVisible();await expect(page.getByRole("navigation",{name:"Match groups",exact:true})).toHaveCount(0);
-    await expect(page.getByText("0.0% Match Score",{exact:true})).toHaveCount(0);await expect(page.getByRole("button",{name:"Request Swap",exact:true})).toBeEnabled();
+    await expect(page.getByText("0.0% Match Score",{exact:true})).toHaveCount(0);await page.getByRole("article").getByRole("button",{name:"Show",exact:true}).click();await expect(page.getByRole("button",{name:"Request Swap",exact:true})).toBeEnabled();
     state.matches.push({...unrankedPeer("two","Synthetic Scored Peer"),matchScore:88.7},unrankedPeer("three","Synthetic Third Peer"));await page.reload(); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
     await expect(page.getByText("3 matches found",{exact:true})).toBeVisible();await expect(page.getByText("88.7% Match Score",{exact:true})).toBeVisible();
     await expect(page.getByRole("region",{name:"Matches awaiting enough evidence (2)",exact:true}).getByRole("article")).toHaveCount(2);

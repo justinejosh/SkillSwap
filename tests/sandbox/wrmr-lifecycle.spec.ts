@@ -239,6 +239,7 @@ test("synthetic academic configuration: unranked students reach first WRMR and b
       const card = page.getByRole("article", { name: `${subject.name} reciprocal match`, exact: true });
       await expect(card.getByText("Unranked", { exact: true })).toBeVisible();
       await expect(card).toContainText("You can request a swap while this score is unavailable.");
+      await card.getByRole("button", { name: "Show", exact: true }).click();
       await expect(card.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
     });
     await test.step("bilateral sessions and reviews produce the first score immediately", async () => {
@@ -250,6 +251,7 @@ test("synthetic academic configuration: unranked students reach first WRMR and b
       await expect(card).toContainText("Limited evidence: peer feedback comes from one partner.");
       await expect(card).not.toContainText("WRMR");
       await expect(card).not.toContainText(/probability|chance of success/i);
+      await card.getByRole("button", { name: "Show", exact: true }).click();
       await expect(card.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
     });
     await test.step("all four proximity categories are returned by the actual matching API", async () => {

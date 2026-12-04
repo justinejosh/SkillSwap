@@ -53,9 +53,6 @@ export function PortfolioContent({ profile }: { profile: PublicProfile }) {
         </p>
       )}
 
-      {!profile.department && <p className="text-xs text-slate-600 dark:text-slate-300">Department unavailable. Academic similarity requires a validated program-to-department mapping.</p>}
-      <MetricPolicyNotice />
-      <AssessmentLegend />
       {/* Profile Header */}
       <div className="flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-5">
         {profile.avatarUrl ? (
@@ -106,6 +103,7 @@ export function PortfolioContent({ profile }: { profile: PublicProfile }) {
         </div>
       </div>
 
+      {!profile.department && <p className="text-xs text-slate-600 dark:text-slate-300">Department unavailable. Academic similarity requires a validated program-to-department mapping.</p>}
       {/* Unified Pipe-Divided Stats Card */}
       <div
         className={`grid grid-cols-1 ${
@@ -248,6 +246,13 @@ export function PortfolioContent({ profile }: { profile: PublicProfile }) {
           </ul>
         )}
       </section>
+      <div className="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+        <MetricPolicyNotice />
+        <details className="text-sm text-slate-600 dark:text-slate-300">
+          <summary className="w-fit cursor-pointer rounded-lg py-1 font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-blue-300">About assessment badges</summary>
+          <div className="pt-2"><AssessmentLegend /></div>
+        </details>
+      </div>
     </div>
   );
 }

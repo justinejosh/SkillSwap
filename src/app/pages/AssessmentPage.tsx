@@ -68,6 +68,9 @@ interface Attempt {
     options: { id: string; text: string }[];
   }[];
 }
+const primaryButtonClass = "bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500";
+const secondaryButtonClass = "border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200";
+
 export default function AssessmentPage() {
   const sessionPolicyActive = useContext(SessionTimeoutContext);
   const { offeringId, attemptId } = useParams();
@@ -195,25 +198,25 @@ export default function AssessmentPage() {
   return (
     <main className="knoxite-surface min-h-screen p-4 text-slate-900 dark:text-slate-100">
       <div className="mx-auto max-w-3xl space-y-5">
-        <Button asChild variant="outline" size="sm" className="rounded-lg"><Link to="/my-skills"><ArrowLeft className="size-4" aria-hidden="true" />Back to My Skills</Link></Button>
+        <Button asChild variant="outline" size="sm" className={`rounded-lg ${secondaryButtonClass}`}><Link to="/my-skills"><ArrowLeft className="size-4" aria-hidden="true" />Back to My Skills</Link></Button>
         <div className="space-y-6 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold capitalize">
             {attempt?.skillName ||
               availability?.skillName ||
               "Skill assessment"}
           </h1>
+          {(attempt || availability) && <AssessmentBadge tier={attempt?.tier || availability!.tier} />}
+          </div>
           {error && (
             <p
               role="alert"
-              className="rounded border border-red-300 p-3 text-red-700 dark:text-red-300"
+              className="rounded-xl border border-red-300 bg-red-50/70 p-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300"
             >
               {error}
             </p>
           )}
           {loading && <LoadingContent layout="form" label="Loading assessment..." />}
-          {(attempt || availability) && (
-            <AssessmentBadge tier={attempt?.tier || availability!.tier} />
-          )}
           {(attempt?.offeringActive === false || availability?.isActive === false) && (
             <p role="status">This teaching skill was removed. Your history and earned tier are retained. Restore the skill in My Skills before continuing an assessment.</p>
           )}
@@ -289,7 +292,7 @@ export default function AssessmentPage() {
                 ))}
                 <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5 dark:border-slate-700">
                   <div className="text-sm"><p className="font-medium">{answered} of {attempt.questions.length} answered</p><p className="mt-1 text-slate-600 dark:text-slate-300">Review your answers before submitting.</p></div>
-                  <Button type="submit" className="w-full rounded-lg bg-blue-600 text-white hover:bg-blue-700 sm:w-auto" disabled={busy || !remaining || attempt.offeringActive === false}>
+                  <Button type="submit" className={`w-full rounded-lg sm:w-auto ${primaryButtonClass}`} disabled={busy || !remaining || attempt.offeringActive === false}>
                     {busy ? "Submitting..." : "Submit Assessment"}
                   </Button>
                 </footer>
@@ -311,7 +314,7 @@ export default function AssessmentPage() {
                   </p>
                 )}
                 {attempt.status === "PASSED" && attempt.level === "BASIC" && <p className="font-semibold text-blue-700 dark:text-blue-300">{attempt.tier === "VERIFIED" ? "Basic assessment passed. Your previously earned Verified badge is retained." : "Basic assessment complete. You earned the Amateur badge."}</p>}
-                <Button onClick={() => navigate("/my-skills")}>Return to My Skills</Button>
+                <Button className={primaryButtonClass} onClick={() => navigate("/my-skills")}>Return to My Skills</Button>
                 <p>
                   Your current skill tier is{" "}
                   {attempt.tier === "NOT_ASSESSED"
@@ -323,6 +326,7 @@ export default function AssessmentPage() {
                 </p>
                 <Button
                   variant="outline"
+                  className={secondaryButtonClass}
                   onClick={() =>
                     navigate(`/assessments/offerings/${attempt.offeringId}`)
                   }
@@ -343,7 +347,7 @@ export default function AssessmentPage() {
                   {availability.levels.filter(level => level.level === "BASIC").map((level) => (
                     <section
                       key={level.level}
-                      className="space-y-3 rounded-xl border p-4 dark:border-slate-700"
+                      className="space-y-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/40"
                     >
                       <h2 className="font-bold">
                         Basic → Amateur
@@ -368,6 +372,7 @@ export default function AssessmentPage() {
                         </p>
                       )}
                       <Button
+                        className={primaryButtonClass}
                         disabled={!level.eligible || busy}
                         onClick={() => void start("BASIC")}
                       >
@@ -378,7 +383,7 @@ export default function AssessmentPage() {
                     </section>
                   ))}
                 </div>
-                <section>
+                <section className="border-t border-slate-100 pt-5 dark:border-slate-800">
                   <h2 className="mb-3 text-lg font-bold">
                     Your assessment history
                   </h2>
@@ -406,7 +411,7 @@ export default function AssessmentPage() {
               </>
             )
           )}
-          {attempt?.status !== "IN_PROGRESS" && <AssessmentLegend />}
+          {attempt?.status !== "IN_PROGRESS" && <details className="text-sm text-slate-600 dark:text-slate-300"><summary className="w-fit cursor-pointer rounded-lg py-1 font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-blue-300">About assessment badges</summary><div className="pt-2"><AssessmentLegend /></div></details>}
         </div>
       </div>
     </main>

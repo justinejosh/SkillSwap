@@ -64,13 +64,23 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       await expect(page.getByRole("dialog")).toContainText("Your teaching skill is saved");
       await page.getByRole("button", { name: "Take Basic Assessment", exact: true }).click();
       await expect(page.getByText(demo.LABEL, { exact: false }).first()).toBeVisible();
-      await expect(page.getByRole("button", { name: "Take Advanced Assessment", exact: true })).toBeDisabled();
+      await expect(page.getByRole("button", { name: "Take Advanced Assessment", exact: true })).toHaveCount(0);
       page.on("dialog", (dialog) => dialog.accept());
       async function complete(level: "BASIC" | "ADVANCED", count: number) {
-        const response = page.waitForResponse((r) => r.url().endsWith("/attempts") && r.request().method() === "POST");
-        await page.getByRole("button", { name: level === "BASIC" ? "Take Basic Assessment" : "Take Advanced Assessment", exact: true }).click();
-        const started = await response; expect(started.status()).toBe(201);
-        const attempt = await started.json(); expect(attempt.questions).toHaveLength(count);
+        let attempt: any;
+        if (level === "BASIC") {
+          const response = page.waitForResponse((r) => r.url().endsWith("/attempts") && r.request().method() === "POST");
+          await page.getByRole("button", { name: "Take Basic Assessment", exact: true }).click();
+          const started = await response; expect(started.status()).toBe(201); attempt = await started.json();
+        } else {
+          // This legacy opt-in fixture requires an explicitly enabled internal
+          // configuration. The ordinary student UI never offers an upgrade.
+          const profile = await f.call("GET", "/profile", 200, actor.token);
+          const offering = profile.offeredSkills.find((s: any) => s.name === "JavaScript Fundamentals");
+          attempt = await f.call("POST", `/assessments/offerings/${offering.offeringId}/attempts`, 201, actor.token, { level });
+          await page.goto(`/assessments/${attempt.id}`);
+        }
+        expect(attempt.questions).toHaveLength(count);
         expect(JSON.stringify(attempt)).not.toMatch(/isCorrect|rubric|answerOptionId|validationNotes/);
         await expect(page.getByRole("radio")).toHaveCount(count * 4);
         const stored = await f.db.assessmentAttempt.findUnique({ where: { id: attempt.id }, include: { items: { include: { item: { include: { options: true } } } } } });
@@ -89,9 +99,9 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
         return attempt;
       }
       const basic = await complete("BASIC", 10);
-      await expect(page.getByRole("dialog")).toContainText("earned the Amateur badge");
-      await page.getByRole("button", { name: "Take Advanced Assessment", exact: true }).click();
-      await expect(page.getByRole("button", { name: "Take Advanced Assessment", exact: true })).toBeEnabled();
+      await expect(page.getByText("Basic assessment complete. You earned the Amateur badge.", { exact: true })).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Take Advanced Assessment", exact: true })).toHaveCount(0);
       const advanced = await complete("ADVANCED", 6);
       await expect(page.getByText("Verified", { exact: true }).first()).toBeVisible();
       await page.getByRole("link", { name: "Back to My Skills", exact: true }).click();
