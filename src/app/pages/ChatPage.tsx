@@ -1,9 +1,8 @@
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { Button } from "@/app/components/ui/button";
-import { Input } from "@/app/components/ui/input";
 import {
   Card,
   CardContent,
@@ -29,6 +28,8 @@ const primaryButtonClass =
 
 const secondaryButtonClass =
   "border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200";
+
+const MESSAGE_LIMIT = 4000;
 
 const FILLER_WORDS = new Set([
   "microsoft",
@@ -64,8 +65,19 @@ export default function ChatPage() {
   const [searchParams] = useSearchParams();
   const [conversations, setConversations] = useState<any[]>([]);
   const [selectedPartner, setSelectedPartner] = useState<any>(null);
-  const [messages, setMessages] = useState<any[]>([]);
-  const [messageInput, setMessageInput] = useState("");
+  const [threads, setThreads] = useState<Record<string, any[]>>({});
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [sendErrors, setSendErrors] = useState<Record<string, string>>({});
+  const [sending, setSending] = useState<string[]>([]);
+  const [newMessages, setNewMessages] = useState(false);
+  const [visibleHeight, setVisibleHeight] = useState<number>();
+  const inFlight = useRef(new Set<string>());
+  const threadId: string = selectedPartner?.swapId || "";
+  const messages = threads[threadId];
+  const messageInput = drafts[threadId] || "";
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  const positions = useRef(new Map<string, { top: number; nearBottom: boolean; lastId?: string; firstId?: string; height: number }>());
+  const forceLatest = useRef(new Set<string>());
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
@@ -74,6 +86,16 @@ export default function ChatPage() {
   const currentUser = JSON.parse(localStorage.getItem("knoxite_user") || "{}");
   const urlPartnerId = searchParams.get("partnerId");
   const urlSwapId = searchParams.get("swapId");
+
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const resize = () => setVisibleHeight(viewport.scale === 1 ? viewport.height : undefined);
+    viewport.addEventListener("resize", resize);
+    resize();
+    return () => viewport.removeEventListener("resize", resize);
+  }, []);
 
   const handleBackClick = () => {
     if (window.innerWidth < 768 && selectedPartner) {
@@ -165,66 +187,103 @@ export default function ChatPage() {
 
   useEffect(() => {
     if (!selectedPartner) return;
-
+    const controller = new AbortController();
+    let reading = false;
     const fetchMessages = async () => {
+      if (reading || inFlight.current.has(threadId)) return;
+      reading = true;
       try {
-        const token = localStorage.getItem("knoxite_token");
         const res = await authenticatedFetch(
-          `${API_BASE_URL}/chat/conversation/${selectedPartner.id}?swapId=${selectedPartner.swapId}`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "bypass-tunnel-reminder": "true",
-            },
-          },
+          `${API_BASE_URL}/chat/conversation/${selectedPartner.id}?swapId=${threadId}`,
+          { signal: controller.signal },
         );
-        if (res.ok) {
-          const data = await res.json();
-          setMessages(data);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!controller.signal.aborted && Array.isArray(data)) {
+          // Merge by server ID so a read started just before sending cannot remove the delivered message.
+          setThreads(prev => {
+            const byId = new Map((prev[threadId] || []).map(message => [message.id, message]));
+            for (const message of data) byId.set(message.id, message);
+            return { ...prev, [threadId]: [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt)) };
+          });
         }
       } catch (err) {
-        console.error("Fetch messages failed", err);
+        if (!controller.signal.aborted) console.error("Fetch messages failed", err);
+      } finally {
+        reading = false;
       }
     };
+    void fetchMessages();
+    const interval = window.setInterval(fetchMessages, 3000);
+    return () => { controller.abort(); window.clearInterval(interval); };
+  }, [selectedPartner?.id, threadId]);
 
-    fetchMessages();
-    const interval = setInterval(fetchMessages, 3000);
-    return () => clearInterval(interval);
-  }, [selectedPartner?.id, selectedPartner?.swapId]);
+  function rememberScroll() {
+    const viewport = scrollRef.current;
+    if (!viewport || !messages) return;
+    const nearBottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 64;
+    positions.current.set(threadId, {
+      top: viewport.scrollTop, nearBottom, height: viewport.scrollHeight,
+      firstId: messages[0]?.id, lastId: messages.at(-1)?.id,
+    });
+    if (nearBottom) setNewMessages(false);
+  }
 
-  useEffect(() => {
-    if (scrollRef.current) {
-      scrollRef.current.scrollIntoView({ behavior: "smooth" });
+  function jumpToLatest() {
+    const viewport = scrollRef.current;
+    if (!viewport) return;
+    viewport.scrollTop = viewport.scrollHeight;
+    rememberScroll();
+    setNewMessages(false);
+  }
+
+  useLayoutEffect(() => {
+    const viewport = scrollRef.current;
+    if (!viewport || !messages) { setNewMessages(false); return; }
+    const previous = positions.current.get(threadId);
+    if (forceLatest.current.delete(threadId) || !previous || previous.nearBottom) {
+      jumpToLatest();
+    } else {
+      const prepended = previous.firstId && messages[0]?.id !== previous.firstId
+        && messages.at(-1)?.id === previous.lastId;
+      viewport.scrollTop = previous.top + (prepended ? viewport.scrollHeight - previous.height : 0);
+      if (previous.lastId !== messages.at(-1)?.id) setNewMessages(true);
+      positions.current.set(threadId, { ...previous, top: viewport.scrollTop, height: viewport.scrollHeight, firstId: messages[0]?.id });
     }
-  }, [messages]);
+  }, [threadId, messages]);
 
-  const handleSendMessage = async (e: React.FormEvent) => {
+  useLayoutEffect(() => {
+    const input = composerRef.current;
+    if (!input) return;
+    input.style.height = "auto";
+    input.style.height = `${input.scrollHeight + 2}px`;
+    if (positions.current.get(threadId)?.nearBottom && scrollRef.current)
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+  }, [messageInput, threadId]);
+
+  const handleSendMessage = async (e: React.SyntheticEvent) => {
     e.preventDefault();
-    if (!messageInput.trim() || !selectedPartner) return;
+    if (!messageInput.trim() || messageInput.length > MESSAGE_LIMIT || !selectedPartner || inFlight.current.has(threadId)) return;
 
+    inFlight.current.add(threadId);
+    setSending(prev => [...prev, threadId]);
+    setSendErrors(prev => ({ ...prev, [threadId]: "" }));
     try {
-      const token = localStorage.getItem("knoxite_token");
       const res = await authenticatedFetch(`${API_BASE_URL}/chat/send`, {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-          "bypass-tunnel-reminder": "true",
-        },
-        body: JSON.stringify({
-          receiverId: selectedPartner.id,
-          content: messageInput,
-          swapId: selectedPartner.swapId,
-        }),
+        headers: { "Content-Type": "application/json", "bypass-tunnel-reminder": "true" },
+        body: JSON.stringify({ receiverId: selectedPartner.id, content: messageInput, swapId: threadId }),
       });
-
-      if (res.ok) {
-        const sentMsg = await res.json();
-        setMessages((prev) => [...prev, sentMsg]);
-        setMessageInput("");
-      }
+      const result = await res.json();
+      if (!res.ok) throw new Error(result.error || "Unable to send your message. Try again.");
+      forceLatest.current.add(threadId);
+      setThreads(prev => ({ ...prev, [threadId]: [...(prev[threadId] || []).filter(message => message.id !== result.id), result] }));
+      setDrafts(prev => prev[threadId] === messageInput ? { ...prev, [threadId]: "" } : prev);
     } catch (err) {
-      console.error("Send failed", err);
+      setSendErrors(prev => ({ ...prev, [threadId]: err instanceof Error ? err.message : "Unable to send your message. Try again." }));
+    } finally {
+      inFlight.current.delete(threadId);
+      setSending(prev => prev.filter(id => id !== threadId));
     }
   };
 
@@ -316,7 +375,7 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="h-screen max-h-screen knoxite-surface text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden font-sans relative transition-colors duration-200">
+    <div style={{ height: visibleHeight }} className="h-dvh knoxite-surface text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden font-sans relative transition-colors duration-200">
       {header}
 
       <div className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 overflow-hidden min-h-0 relative z-10">
@@ -324,7 +383,7 @@ export default function ChatPage() {
           <Card
             className={`${
               selectedPartner ? "hidden md:flex" : "flex"
-            } col-span-12 md:col-span-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-slate-200/90 dark:border-slate-800 flex-col overflow-hidden h-full rounded-3xl shadow-xs`}
+            } col-span-12 md:col-span-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-slate-200/90 dark:border-slate-800 flex-col overflow-hidden min-w-0 min-h-0 h-full rounded-3xl shadow-xs`}
           >
             <CardHeader className="flex-none border-b border-slate-100 dark:border-slate-800 px-5 py-4">
               <CardTitle className="text-slate-900 dark:text-white text-xs font-bold uppercase tracking-widest">
@@ -397,7 +456,7 @@ export default function ChatPage() {
           <Card
             className={`${
               !selectedPartner ? "hidden md:flex" : "flex"
-            } col-span-12 md:col-span-8 bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 flex-col overflow-hidden h-full rounded-3xl shadow-xs`}
+            } col-span-12 md:col-span-8 bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 flex-col overflow-hidden min-w-0 min-h-0 h-full rounded-3xl shadow-xs`}
           >
             {selectedPartner ? (
               <>
@@ -442,9 +501,9 @@ export default function ChatPage() {
                 </CardHeader>
 
                 <CardContent className="flex-1 overflow-hidden p-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
-                  <ScrollArea className="flex-1 w-full h-full">
+                  <div key={threadId} ref={scrollRef} role="region" aria-label="Conversation messages" tabIndex={0} onScroll={rememberScroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [overflow-anchor:none]">
                     <div className="p-4 sm:p-5 space-y-2.5">
-                      {messages.map((m) => {
+                      {(messages || []).map((m) => {
                         const isOwn = m.senderId === currentUser.id;
                         return (
                           <div
@@ -458,7 +517,7 @@ export default function ChatPage() {
                                   : "bg-slate-200/90 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-2xl rounded-bl-sm"
                               }`}
                             >
-                              <p className="text-sm font-normal leading-relaxed whitespace-pre-wrap">
+                              <p className="text-sm font-normal leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
                                 {m.content}
                               </p>
                               <span
@@ -477,20 +536,35 @@ export default function ChatPage() {
                           </div>
                         );
                       })}
-                      <div ref={scrollRef} className="h-2" />
                     </div>
-                  </ScrollArea>
+                  </div>
+                  {newMessages && <Button type="button" variant="ghost" className="self-center shrink-0" onClick={jumpToLatest}>Jump to latest messages</Button>}
 
                   <div className="border-t border-slate-200/80 dark:border-slate-800 p-3 md:p-4 bg-white dark:bg-slate-900 flex-none">
                     <form onSubmit={handleSendMessage} className="flex gap-2">
-                      <Input
-                        value={messageInput}
-                        onChange={(e) => setMessageInput(e.target.value)}
-                        placeholder="Type a message..."
-                        className="flex-1 border-slate-200 dark:border-slate-700 focus-visible:ring-blue-600 bg-slate-50/60 dark:bg-slate-800 text-slate-900 dark:text-white rounded-xl h-11 text-xs sm:text-sm font-medium"
-                      />
+                      <div className="flex-1 min-w-0">
+                        <textarea
+                          ref={composerRef}
+                          rows={1}
+                          aria-label="Message"
+                          aria-describedby={messageInput.length >= MESSAGE_LIMIT - 200 ? "chat-length" : undefined}
+                          value={messageInput}
+                          onChange={e => setDrafts(prev => ({ ...prev, [threadId]: e.target.value }))}
+                          onKeyDown={event => {
+                            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing
+                              && event.keyCode !== 229 && !window.matchMedia("(pointer: coarse)").matches)
+                              void handleSendMessage(event);
+                          }}
+                          placeholder="Type a message..."
+                          className="block w-full min-h-11 max-h-28 resize-none overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-base sm:text-sm leading-6 text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                        />
+                        {messageInput.length >= MESSAGE_LIMIT - 200 && <p id="chat-length" className="text-xs text-slate-600 dark:text-slate-300">{messageInput.length} / {MESSAGE_LIMIT} characters</p>}
+                        {sendErrors[threadId] && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{sendErrors[threadId]}</p>}
+                      </div>
                       <Button
                         type="submit"
+                        aria-label="Send message"
+                        disabled={sending.includes(threadId) || !messageInput.trim() || messageInput.length > MESSAGE_LIMIT}
                         size="icon"
                         className={`${primaryButtonClass} shrink-0 rounded-xl h-11 w-11 shadow-sm shadow-blue-600/20`}
                       >

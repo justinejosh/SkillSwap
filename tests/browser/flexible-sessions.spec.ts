@@ -14,8 +14,8 @@ async function fixture(page:Page){
       if(body.sessions!==state.sessions||state.duration!==null){state.version++;state.a=null;state.b=null;}state.sessions=body.sessions;state.duration=null;state[state.caller]="2030-04-10T02:00:00Z";
       if(state.a&&state.b)state.status="CONFIRMED";return route.fulfill({json:{message:state.status==="CONFIRMED"?"Both students approved. Exchange confirmed.":"Your approval is saved.",swap:snapshot()}});
     }
-    if(u.pathname==="/api/swaps/flex")return route.fulfill({json:{...snapshot(),confirmationEligibility:{eligible:state.status==="CONFIRMED"&&!!state.a&&!!state.b&&state.mine<state.sessions,reason:"Confirm only actual participation; scheduling is optional."}}});
-    if(u.pathname==="/api/swaps/flex/log-session"){const body=route.request().postDataJSON();state.logPosts.push(body);state.mine++;return route.fulfill({json:snapshot()});}
+    if(u.pathname==="/api/swaps/flex")return route.fulfill({json:{...snapshot(),confirmationEligibility:{eligible:state.status==="CONFIRMED"&&!!state.a&&!!state.b&&(state.caller==="a"?state.mine:state.theirs)<state.sessions,reason:"Confirm only actual participation; scheduling is optional."}}});
+    if(u.pathname==="/api/swaps/flex/log-session"){const body=route.request().postDataJSON();state.logPosts.push(body);if(state.caller==="a")state.mine++;else state.theirs++;return route.fulfill({json:snapshot()});}
     if(u.pathname==="/api/swaps")return route.fulfill({json:[snapshot()]});
     if(u.pathname==="/api/sessions"){
       if(route.request().method()==="POST"){const body=route.request().postDataJSON();state.schedulePosts.push(body);state.rows.push({...body,id:String(state.rows.length),partner:{name:"Synthetic Partner"},exchangeStatus:state.status});return route.fulfill({status:201,json:body});}
@@ -24,6 +24,26 @@ async function fixture(page:Page){
     return route.fulfill({json:[]});
   });return state;
 }
+test("both participants independently confirm Sessions 1 and 2 with completed-now intent", async ({ page }) => {
+  const state = await fixture(page);
+  state.status = "CONFIRMED";
+  state.sessions = 2;
+  state.a = state.b = "2030-04-10T02:00:00Z";
+  for (const [caller, key, other] of [["a", "mine", "theirs"], ["b", "theirs", "mine"]]) {
+    state.caller = caller;
+    await page.goto("/swap-details/flex");
+    const partnerProgress = state[other];
+    for (const sessionNumber of [1, 2]) {
+      await page.getByRole("button", { name: "Confirm Session " + sessionNumber, exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Confirm Session", exact: true }).click();
+      await expect.poll(() => state[key]).toBe(sessionNumber);
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      expect(state[other]).toBe(partnerProgress);
+    }
+  }
+  expect(state.logPosts).toEqual([1, 2, 1, 2].map(sessionNumber => ({ sessionNumber, completedNow: true })));
+  expect(state.rows).toHaveLength(0);
+});
 test("total-only agreement supports both approvals and stays responsive without fixed-hour fields",async({page})=>{
   const state=await fixture(page);await page.goto("/swap-agreement/flex");
   await page.getByRole("button",{name:"Continue",exact:true}).click();

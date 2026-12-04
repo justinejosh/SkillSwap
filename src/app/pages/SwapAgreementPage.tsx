@@ -269,7 +269,7 @@ export default function SwapAgreementPage() {
     return (
       <div className="knoxite-surface min-h-screen pb-12 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
         {confirmationDialog}
-        <div className="sticky top-4 z-30 px-4 sm:px-6">
+        <div className="relative z-30 pt-4 px-4 sm:px-6">
           <header className="mx-auto flex max-w-[800px] items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3.5 shadow-xs backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/85 sm:px-5">
             <div className="flex min-w-0 items-center gap-2.5">
               <Button
@@ -413,7 +413,7 @@ export default function SwapAgreementPage() {
   return (
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans pb-20 flex flex-col relative overflow-x-hidden transition-colors duration-200">
       {confirmationDialog}
-      <div className="sticky top-4 z-30 px-4 sm:px-6">
+      <div className="relative z-30 pt-4 px-4 sm:px-6">
         <header className="max-w-xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
           <div className="flex items-center gap-2.5">
             <Button

@@ -170,7 +170,7 @@ export default function SwapDetailsPage() {
 
   return (
     <div className="knoxite-surface min-h-screen pb-12 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
-      <div className="sticky top-4 z-30 px-4 sm:px-6">
+      <div className="relative z-30 pt-4 px-4 sm:px-6">
         <header className="mx-auto flex w-full max-w-[800px] items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3.5 shadow-xs backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/85 sm:px-5">
           <div className="flex min-w-0 items-center gap-2.5">
             <Button
