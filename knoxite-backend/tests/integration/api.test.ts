@@ -1136,8 +1136,8 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
           termsAccepted: true,
           noticeVersion: config.registrationConsent!.version,
         };
-        for(const accepted of [undefined,false])assert.equal((await call("POST","/auth/register",undefined,{...input,termsAccepted:accepted})).status,422);
-        assert.equal((await call("POST","/auth/register",undefined,{...input,noticeVersion:"stale-notice"})).status,409);
+        for(const accepted of [undefined,false])assert.equal((await call("POST","/auth/register",undefined,{...input,email:randomUUID()+"lag@fixture.example",termsAccepted:accepted})).status,422);
+        assert.equal((await call("POST","/auth/register",undefined,{...input,email:randomUUID()+"lag@fixture.example",noticeVersion:"stale-notice"})).status,409);
         assert.equal(await db.user.count({where:{email}}),0);
         const registration = await call("POST", "/auth/register", undefined, input);
         assert.equal(registration.status, 201);

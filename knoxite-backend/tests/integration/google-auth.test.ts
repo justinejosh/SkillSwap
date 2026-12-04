@@ -386,7 +386,7 @@ test("isolated Google authentication and account preservation", async (t) => {
       async () => {
         const f = await fixture();
         try {
-          const input = await f.start();
+          let input = await f.start();
           assert.equal(
             (
               await f.complete({
@@ -415,11 +415,13 @@ test("isolated Google authentication and account preservation", async (t) => {
             data: { purpose: "LINK" },
           });
           assert.equal((await f.complete(input)).status, 422);
+          input = await f.start();
           await db.googleAuthChallenge.update({
             where: { id: input.challengeId },
             data: { purpose: "LOGIN", policyVersion: "unapproved-policy" },
           });
           assert.equal((await f.complete(input)).status, 422);
+          input = await f.start();
           await db.googleAuthChallenge.update({
             where: { id: input.challengeId },
             data: {
@@ -438,8 +440,7 @@ test("isolated Google authentication and account preservation", async (t) => {
       async () => {
         const f = await fixture();
         try {
-          const input = await f.start();
-          const original = { ...f.tokens.get(input.credential)! };
+          let input = await f.start();
           for (const changes of [
             { email_verified: false },
             { hd: undefined },
@@ -449,7 +450,8 @@ test("isolated Google authentication and account preservation", async (t) => {
             { aud: "other.apps.googleusercontent.com" },
             { exp: 1 },
           ]) {
-            f.tokens.set(input.credential, { ...original, ...changes });
+            input = await f.start();
+            f.tokens.set(input.credential, { ...f.tokens.get(input.credential)!, ...changes });
             assert.equal((await f.complete(input)).status, 403);
           }
         } finally {
