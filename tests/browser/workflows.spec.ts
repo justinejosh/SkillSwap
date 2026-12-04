@@ -472,6 +472,7 @@ test("reciprocal match cards show evidence gaps and provide a working public-pro
   await page.goto("/knox-hub"); await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
   await expect(page.getByText("Unranked", { exact: true })).toBeVisible();
   await expect(page.getByText("4.8", { exact: true })).toHaveCount(0);
+  await page.getByRole("article").getByRole("button", { name: "Show", exact: true }).click();
   await page.getByRole("link", { name: "View Profile", exact: true }).click();
   await expect(page).toHaveURL(/\/students\/peer$/);
   await expect(
