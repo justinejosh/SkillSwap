@@ -1,3 +1,5 @@
+import { useStudentNotices } from "@/app/components/StudentNotifications";
+import { ExchangeGuide } from "@/app/components/ExchangeGuide";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { useAccountTheme } from "@/app/lib/theme";
 import { authenticatedFetch } from "@/app/lib/api";
@@ -38,6 +40,7 @@ import { API_BASE_URL } from "@/config";
 
 export default function DashboardPage() {
   const navigate = useNavigate();
+  const { unread, events } = useStudentNotices();
   const [dashboardError, setDashboardError] = useState("");
   const [swaps, setSwaps] = useState<any[]>([]);
   const [matches, setMatches] = useState<any[]>([]);
@@ -46,7 +49,6 @@ export default function DashboardPage() {
   const [currentUserEmail, setCurrentUserEmail] = useState<string>("");
   const [currentUserAvatar, setCurrentUserAvatar] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
-  const [hasNewNotifications, setHasNewNotifications] = useState(false);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const profileTriggerRef = useRef<HTMLButtonElement>(null);
@@ -122,10 +124,9 @@ export default function DashboardPage() {
         "bypass-tunnel-reminder": "true",
       };
 
-      const [sRes, mRes, reqRes] = await Promise.all([
+      const [sRes, mRes] = await Promise.all([
         authenticatedFetch(`${API_BASE_URL}/swaps`, { headers }),
         authenticatedFetch(`${API_BASE_URL}/matches`, { headers }),
-        authenticatedFetch(`${API_BASE_URL}/swap-requests`, { headers }),
       ]);
 
       if (sRes.ok) setSwaps(await sRes.json());
@@ -136,14 +137,7 @@ export default function DashboardPage() {
         throw new Error(data.error || "Unable to load matches.");
       }
 
-      if (reqRes.ok) {
-        const requests = await reqRes.json();
-        const user = JSON.parse(localStorage.getItem("knoxite_user") || "{}");
-        const hasPending = requests.some(
-          (req: any) => req.receiverId === user.id && req.status === "PENDING",
-        );
-        setHasNewNotifications(hasPending);
-      }
+
     } catch (error) {
       setDashboardError(
         error instanceof Error
@@ -257,7 +251,7 @@ export default function DashboardPage() {
                 className="size-9 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-xl transition-colors"
                 title="Messages"
               >
-                <MessageSquare className="size-5" />
+                <MessageSquare className="size-5 md:size-6" />
               </Button>
             </div>
 
@@ -269,10 +263,11 @@ export default function DashboardPage() {
                 onClick={() => navigate("/notification")}
                 className="relative size-9 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-xl transition-colors"
                 title="Notifications"
+                aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
               >
-                <Bell className="size-5" />
-                {hasNewNotifications && (
-                  <span className="absolute top-2 right-2 size-2 bg-rose-500 rounded-full ring-2 ring-white dark:ring-slate-900" />
+                <Bell className="size-5 md:size-6" />
+                {unread > 0 && (
+                  <span aria-hidden="true" className="absolute -top-1 -right-1 min-w-4 rounded-full bg-rose-700 px-1 text-[10px] font-bold leading-4 text-white">{unread > 99 ? "99+" : unread}</span>
                 )}
               </Button>
             </div>
@@ -455,7 +450,10 @@ export default function DashboardPage() {
           </div>
         </aside>
 
-        <main className="md:col-span-9 space-y-10">
+        <main className="min-w-0 md:col-span-9 space-y-10">
+          <ExchangeGuide userId={currentUserId} candidates={events.filter(event =>
+            event.kind === "accepted" && swaps.some(swap => swap.id === event.swapId && swap.status === "PENDING_AGREEMENT")
+          ).map(event => ({ id: event.id, text: "Your swap request was accepted. Review and approve your Skill Swap Agreement.", href: event.href, action: "View Agreement" }))} />
           {isLoading ? (
             <LoadingContent layout="dashboard" label="Loading dashboard..." />
           ) : (

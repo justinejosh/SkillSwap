@@ -1,3 +1,5 @@
+import { ExchangeGuide } from "@/app/components/ExchangeGuide";
+import { useStudentNotices } from "@/app/components/StudentNotifications";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
@@ -86,7 +88,11 @@ export default function ChatPage() {
   const currentUser = JSON.parse(localStorage.getItem("knoxite_user") || "{}");
   const urlPartnerId = searchParams.get("partnerId");
   const urlSwapId = searchParams.get("swapId");
-
+  const { setOpenChat } = useStudentNotices();
+  useEffect(() => {
+    setOpenChat(threadId);
+    return () => setOpenChat("");
+  }, [threadId, setOpenChat]);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -142,6 +148,7 @@ export default function ChatPage() {
             return {
               id: partner.id,
               swapId: s.id,
+              active: s.status === "CONFIRMED" && s.integrityVerified === true,
               user: partner.name,
               swapInfo: `${shortSkillLabel(offeredName)} ↔ ${shortSkillLabel(wantedName)}`,
               fullSwapInfo: `${offeredName} ↔ ${wantedName}`,
@@ -500,6 +507,9 @@ export default function ChatPage() {
                   </div>
                 </CardHeader>
 
+                {selectedPartner.active && <div className="shrink-0 px-3 pt-2">
+                  <ExchangeGuide userId={currentUser.id} candidates={[{ id: "chat:" + threadId, text: "Coordinate your sessions here. After each session, confirm your participation in Swap Tracking. Your partner confirms independently.", href: "/swap-details/" + encodeURIComponent(threadId), action: "View Swap Tracking" }]} />
+                </div>}
                 <CardContent className="flex-1 overflow-hidden p-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
                   <div key={threadId} ref={scrollRef} role="region" aria-label="Conversation messages" tabIndex={0} onScroll={rememberScroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [overflow-anchor:none]">
                     <div className="p-4 sm:p-5 space-y-2.5">

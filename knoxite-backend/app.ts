@@ -3,6 +3,7 @@ import { ReportEvidenceService } from "./services/reportEvidence";
 import { academicOptions, eligibleStudentWhere } from "./services/academics";
 import { sessionsRouter } from "./routes/sessions";
 import express from "express";
+import { notificationsRouter } from "./routes/notifications";
 import cors from "cors";
 import { PrismaClient } from "@prisma/client";
 import { AppConfig, studentEmailAllowed } from "./lib/config";
@@ -166,6 +167,7 @@ export function createApp(
   app.use("/api/assessments", assessmentsRouter(db, config));
   app.use("/api/admin", adminRouter(db, evidence, config));
   app.use("/api/chat", chatRouter(db));
+  app.use("/api/notifications", notificationsRouter(db));
   app.use("/api/analytics", analyticsRouter(db));
   app.use("/api/forum", forumRouter(db));
   app.use("/api/board", boardRouter(db));

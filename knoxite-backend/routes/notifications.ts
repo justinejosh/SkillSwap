@@ -1,0 +1,70 @@
+import express from "express";
+import { PrismaClient } from "@prisma/client";
+import { actor } from "../middleware/authMiddleware";
+
+const feedSize = 100;
+
+export function notificationsRouter(db: PrismaClient) {
+  const router = express.Router();
+  router.get("/", async (req, res) => {
+    const userId = actor(req);
+    const participant = { OR: [{ requesterId: userId }, { receiverId: userId }] };
+    const [incoming, outgoing, swaps, messages, comments, confirmations] = await Promise.all([
+      db.swapRequest.findMany({ where: { receiverId: userId }, select: { id: true, createdAt: true },
+        orderBy: { createdAt: "desc" }, take: feedSize }),
+      db.swapRequest.findMany({ where: { requesterId: userId, status: { in: ["ACCEPTED", "REJECTED"] } },
+        select: { id: true, status: true, updatedAt: true, linkedSwap: { select: { id: true } } },
+        orderBy: { updatedAt: "desc" }, take: feedSize }),
+      db.swap.findMany({ where: { ...participant, integrityVerified: true },
+        select: { id: true, status: true, requesterId: true, receiverId: true, agreementVersion: true,
+          requesterApprovedAt: true, receiverApprovedAt: true, completedAt: true, sessions: true,
+          requesterSessions: true, receiverSessions: true,
+          sessionLogs: { select: { confirmedAt: true }, orderBy: { confirmedAt: "desc" }, take: 1 },
+          reviews: { where: { reviewerId: userId }, select: { id: true } } },
+        orderBy: { updatedAt: "desc" }, take: feedSize }),
+      db.message.findMany({ where: { receiverId: userId, senderId: { not: userId }, swap: participant },
+        select: { id: true, createdAt: true, swapId: true, senderId: true },
+        orderBy: { createdAt: "desc" }, take: feedSize }),
+      db.comment.findMany({ where: { authorId: { not: userId }, post: { authorId: userId } },
+        select: { id: true, postId: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: feedSize }),
+      db.sessionConfirmation.findMany({ where: { participantId: { not: userId }, swap: { ...participant, integrityVerified: true } },
+        select: { id: true, swapId: true, sessionNumber: true, confirmedAt: true },
+        orderBy: { confirmedAt: "desc" }, take: feedSize }),
+    ]);
+    const events: { id: string; kind: string; at: Date; title: string; description: string; href: string; swapId?: string }[] = [];
+    function add(id: string, kind: string, at: Date, title: string, description: string, href: string, swapId?: string) {
+      events.push({ id, kind, at, title, description, href, swapId });
+    }
+    for (const request of incoming)
+      add("incoming:" + request.id, "incoming", request.createdAt, "New swap request", "A student requested an exchange.", "/notification");
+    for (const request of outgoing) {
+      const swapId = request.linkedSwap?.id;
+      if (request.status === "ACCEPTED" && swapId)
+        add("accepted:" + request.id, "accepted", request.updatedAt, "Swap request accepted", "Review and approve your Skill Swap Agreement.", "/swap-agreement/" + swapId, swapId);
+      if (request.status === "REJECTED")
+        add("declined:" + request.id, "declined", request.updatedAt, "Swap request declined", "Open Notifications to see your requests.", "/notification");
+    }
+    for (const swap of swaps) {
+      const partner = swap.requesterId === userId ? swap.receiverId : swap.requesterId;
+      const mine = swap.requesterId === userId ? swap.requesterApprovedAt : swap.receiverApprovedAt;
+      const theirs = swap.requesterId === userId ? swap.receiverApprovedAt : swap.requesterApprovedAt;
+      if (theirs)
+        add("approval:" + swap.id + ":" + swap.agreementVersion, "approval", theirs, "Partner approved the agreement", "Review the current agreement version.", "/swap-agreement/" + swap.id, swap.id);
+      if (mine && theirs && ["CONFIRMED", "COMPLETED"].includes(swap.status))
+        add("active:" + swap.id + ":" + swap.agreementVersion, "active", new Date(Math.max(+mine, +theirs)), "Exchange active", "Open Chat to coordinate your sessions.", "/chat?partnerId=" + encodeURIComponent(partner) + "&swapId=" + encodeURIComponent(swap.id), swap.id);
+      if (partner !== userId && swap.status === "CONFIRMED" && swap.requesterSessions >= swap.sessions && swap.receiverSessions >= swap.sessions && !swap.reviews.length && swap.sessionLogs[0])
+        add("review:" + swap.id, "review", swap.sessionLogs[0].confirmedAt, "Peer review available", "Both reviews are required to conclude the exchange.", "/reputation?swapId=" + encodeURIComponent(swap.id) + "&partnerId=" + encodeURIComponent(partner), swap.id);
+      if (swap.status === "COMPLETED" && swap.completedAt)
+        add("completed:" + swap.id, "completed", swap.completedAt, "Exchange completed", "Both reviews have been recorded.", "/swap-details/" + swap.id, swap.id);
+    }
+    for (const c of confirmations)
+      add("session:" + c.id, "session", c.confirmedAt, "Partner confirmed a session", "Your partner confirmed Session " + c.sessionNumber + ".", "/swap-details/" + c.swapId, c.swapId);
+    for (const message of messages)
+      add("message:" + message.id, "message", message.createdAt, "New chat message", "Open your exchange conversation.", "/chat?partnerId=" + encodeURIComponent(message.senderId) + "&swapId=" + encodeURIComponent(message.swapId), message.swapId);
+    for (const comment of comments)
+      add("comment:" + comment.id, "comment", comment.createdAt, "New forum reply", "Another student replied to your thread.", "/community-forum/" + comment.postId);
+    events.sort((a, b) => +b.at - +a.at || a.id.localeCompare(b.id));
+    res.json({ events: events.slice(0, feedSize) });
+  });
+  return router;
+}

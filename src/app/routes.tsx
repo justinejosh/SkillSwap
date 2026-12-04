@@ -7,6 +7,7 @@ import AccountRecoveryPage from "@/app/pages/AccountRecoveryPage";
 import ResetPasswordPage from "@/app/pages/ResetPasswordPage";
 import IntegrityAdminPage from "@/app/pages/IntegrityAdminPage";
 import { Outlet, createBrowserRouter } from "react-router";
+import { StudentNotifications } from "./components/StudentNotifications";
 
 import PreviewPage from "@/app/pages/PreviewPage";
 import LoginPage from "@/app/pages/LoginPage";
@@ -263,5 +264,5 @@ const routes = [
 const publicPaths = new Set(["/", "/login", "/signup", "/verify-email", "/recover-account", "/reset-password", "/privacy"]);
 export const router = createBrowserRouter([
   ...routes.filter(route => publicPaths.has(route.path)),
-  { element: <AuthGuard><Outlet /></AuthGuard>, children: routes.filter(route => !publicPaths.has(route.path)) },
+  { element: <AuthGuard><StudentNotifications><Outlet /></StudentNotifications></AuthGuard>, children: routes.filter(route => !publicPaths.has(route.path)) },
 ]);

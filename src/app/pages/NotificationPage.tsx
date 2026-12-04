@@ -1,3 +1,5 @@
+import { useStudentNotices } from "@/app/components/StudentNotifications";
+import { Link } from "react-router";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -60,6 +62,8 @@ function getStoredUserId(): string | null {
 
 export default function NotificationPage() {
   const navigate = useNavigate();
+  const { events, unread, markRead, sound, toggleSound, error: feedError } = useStudentNotices();
+  useEffect(() => { if (unread) markRead(); }, [unread, markRead]);
   const [error, setError] = useState("");
   const requestSequence = useRef(0);
   const [swaps, setSwaps] = useState<any[]>([]);
@@ -286,6 +290,23 @@ export default function NotificationPage() {
           </p>
         )}
 
+        <section aria-labelledby="activity-title" className="rounded-2xl border bg-white p-4 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="activity-title" className="font-bold">Recent activity</h2>
+            <Button variant="outline" aria-pressed={sound} onClick={toggleSound}>Notification sound</Button>
+          </div>
+          {feedError && <p role="status" className="text-sm">Recent activity is temporarily unavailable.</p>}
+          {!events.length && !feedError && <p className="text-sm">No recent activity.</p>}
+          <ul className="divide-y">
+            {events.map(event => <li key={event.id} className="py-2">
+              <Link to={event.href} className="block rounded focus-visible:outline-2">
+                <span className="block text-sm font-semibold">{event.title}</span>
+                <span className="block text-xs">{event.description}</span>
+                <time dateTime={event.at} className="text-xs text-slate-600 dark:text-slate-300">{new Date(event.at).toLocaleString()}</time>
+              </Link>
+            </li>)}
+          </ul>
+        </section>
         <Tabs defaultValue="incoming" className="space-y-6">
           <TabsList className="grid grid-cols-3 w-full bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 h-12 p-1 rounded-2xl shadow-2xs">
             {tabs.map((tab) => (

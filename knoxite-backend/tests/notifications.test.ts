@@ -1,0 +1,62 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { once } from "node:events";
+import express from "express";
+import type { PrismaClient } from "@prisma/client";
+import { notificationsRouter } from "../routes/notifications";
+import { errorHandler } from "../lib/http";
+
+test("notification feed uses the authenticated recipient and only emits committed milestones", async () => {
+  const at = new Date("2026-12-04T00:00:00Z");
+  const scoped = { OR: [{ requesterId: "student" }, { receiverId: "student" }] };
+  let bilateral = false;
+  const swap = { id: "swap", integrityVerified: true, requesterId: "student", receiverId: "peer", agreementVersion: 2,
+    requesterApprovedAt: null, receiverApprovedAt: at, completedAt: null, sessions: 2,
+    requesterSessions: 2, receiverSessions: 2, sessionLogs: [{ confirmedAt: at }], reviews: [] };
+  const db = {
+    swapRequest: { findMany: async ({ where }: any) => {
+      if (where.receiverId === "student") return [{ id: "incoming", createdAt: at }];
+      assert.equal(where.requesterId, "student");
+      return [{ id: "accepted", status: "ACCEPTED", updatedAt: at, linkedSwap: { id: "swap" } },
+        { id: "declined", status: "REJECTED", updatedAt: at, linkedSwap: null }];
+    } },
+    swap: { findMany: async ({ where }: any) => {
+      assert.deepEqual(where, { ...scoped, integrityVerified: true });
+      return [{ ...swap, status: bilateral ? "CONFIRMED" : "PENDING_AGREEMENT", requesterApprovedAt: bilateral ? at : null }];
+    } },
+    message: { findMany: async ({ where }: any) => {
+      assert.deepEqual(where, { receiverId: "student", senderId: { not: "student" }, swap: scoped });
+      return [{ id: "message", senderId: "peer", swapId: "swap", createdAt: at }];
+    } },
+    comment: { findMany: async ({ where }: any) => {
+      assert.deepEqual(where, { authorId: { not: "student" }, post: { authorId: "student" } });
+      return [{ id: "comment", postId: "thread", createdAt: at }];
+    } },
+    sessionConfirmation: { findMany: async ({ where }: any) => {
+      assert.deepEqual(where, { participantId: { not: "student" }, swap: { ...scoped, integrityVerified: true } });
+      return [{ id: "session", swapId: "swap", sessionNumber: 2, confirmedAt: at }];
+    } },
+  };
+  const app = express();
+  app.use((req, _res, next) => { req.userId = "student"; next(); });
+  app.use("/notifications", notificationsRouter(db as unknown as PrismaClient));
+  app.use(errorHandler);
+  const server = app.listen(0, "127.0.0.1");
+  try {
+    await once(server, "listening");
+    const endpoint = "http://127.0.0.1:" + (server.address() as { port: number }).port + "/notifications?userId=other";
+    async function read() {
+      const response = await fetch(endpoint);
+      assert.equal(response.status, 200);
+      return (await response.json() as { events: { kind: string; id: string; href: string }[] }).events;
+    }
+    const first = await read();
+    assert.deepEqual(first.map(event => event.kind).sort(), ["accepted","approval","comment","declined","incoming","message","session"]);
+    bilateral = true;
+    const second = await read();
+    assert.equal(second.find(event => event.kind === "active")?.href, "/chat?partnerId=peer&swapId=swap");
+    assert.equal(second.find(event => event.kind === "review")?.href, "/reputation?swapId=swap&partnerId=peer");
+    assert.equal(new Set(second.map(event => event.id)).size, second.length);
+    assert.deepEqual(await read(), second);
+  } finally { server.close(); await once(server, "close"); }
+});
