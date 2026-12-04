@@ -1,0 +1,85 @@
+name: Targeted Browser Validation
+on:
+  workflow_dispatch:
+    inputs:
+      test_files:
+        description: "Existing tests/browser/*.spec.ts paths, separated by spaces, commas or newlines"
+        required: true
+        type: string
+        default: tests/browser/student-ui.spec.ts
+      test_name:
+        description: "Playwright --grep regular expression; empty runs all tests in the selected files"
+        required: false
+        type: string
+        default: responsive student polish keeps headings readable and full badge guidance accessible
+      projects:
+        description: Browser viewport projects
+        required: true
+        type: choice
+        default: both
+        options: [both, desktop, mobile]
+      max_parallel:
+        description: "Concurrent project jobs; choose 1 when runner capacity is limited"
+        required: true
+        type: choice
+        default: "2"
+        options: ["1", "2"]
+permissions:
+  contents: read
+jobs:
+  browser:
+    name: Targeted browser (${{ matrix.project }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      max-parallel: ${{ fromJSON(inputs.max_parallel) }}
+      matrix:
+        project: ${{ fromJSON(inputs.projects == 'both' && '["desktop","mobile"]' || inputs.projects == 'desktop' && '["desktop"]' || inputs.projects == 'mobile' && '["mobile"]' || '[]') }}
+    env:
+      VITE_API_BASE_URL: http://127.0.0.1:5009/api
+      BROWSER_TEST_FILES: ${{ inputs.test_files }}
+      BROWSER_TEST_GREP: ${{ inputs.test_name }}
+      BROWSER_PROJECT: ${{ matrix.project }}
+      PLAYWRIGHT_HTML_OPEN: never
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Validate selection
+        run: node tools/targeted-browser.cjs --check
+      - run: npm ci --ignore-scripts
+      - name: Install backend dependencies for browser tests
+        working-directory: knoxite-backend
+        run: npm ci --ignore-scripts
+      - name: Generate backend Prisma Client for browser tests
+        working-directory: knoxite-backend
+        run: npm run db:generate
+      - name: Build backend utilities for browser tests
+        working-directory: knoxite-backend
+        run: npm run build
+      - name: Validate selector safeguards
+        run: node --test tools/targeted-browser.test.cjs
+      - run: npm run typecheck
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - name: Run selected browser tests
+        run: node tools/targeted-browser.cjs
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=moderate
+      - name: Report development dependency vulnerabilities
+        run: npm audit --audit-level=moderate
+        continue-on-error: true
+      - name: Upload browser report and failure traces
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: targeted-browser-${{ matrix.project }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            playwright-report/targeted-${{ matrix.project }}/
+            test-results/targeted-${{ matrix.project }}/
+          if-no-files-found: warn
+          retention-days: 14
