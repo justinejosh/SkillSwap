@@ -48,6 +48,8 @@ export default function SwapDetailsPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const cancelTriggerRef = useRef<HTMLButtonElement>(null);
+  const confirmationTriggerRef = useRef<HTMLButtonElement>(null);
+  const refreshTriggerRef = useRef<HTMLButtonElement>(null);
   const currentUser = swap?.me;
 
   const logSession = async () => {
@@ -316,6 +318,7 @@ export default function SwapDetailsPage() {
                 swap.integrityVerified &&
                 !iAmDone && (
                   <Button
+                    ref={confirmationTriggerRef}
                     className={primaryButtonClass}
                     disabled={isUpdating || !!syncError || swap.confirmationEligibility?.eligible !== true}
                     onClick={() => {
@@ -351,6 +354,7 @@ export default function SwapDetailsPage() {
                 </Button>
               )}
               <Button
+                ref={refreshTriggerRef}
                 variant="outline"
                 className={secondaryButtonClass}
                 onClick={() => void fetchDetails()}
@@ -474,7 +478,14 @@ export default function SwapDetailsPage() {
           if (!isUpdating) setConfirmOpen(open);
         }}
       >
-        <DialogContent className="max-w-[90vw] sm:max-w-md rounded-3xl border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+        <DialogContent
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            const trigger = confirmationTriggerRef.current;
+            (trigger && !trigger.disabled ? trigger : refreshTriggerRef.current)?.focus();
+          }}
+          className="max-w-[90vw] sm:max-w-md rounded-3xl border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
+        >
           <DialogHeader className="items-center text-center space-y-2">
             <div className="size-12 rounded-2xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800/60 flex items-center justify-center text-blue-600 dark:text-blue-400">
               <CheckCircle2 className="size-6" />

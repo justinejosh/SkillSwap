@@ -724,9 +724,11 @@ test("activity order follows distinct partners rather than larger raw swap total
   await expect(
     page.getByText("100", { exact: true }),
   ).toBeVisible();
-  await expect(
-    page.getByText("Raw swap totals are shown as history.", { exact: false }),
-  ).toBeVisible();
+  await expect(page.getByText("3 distinct students · 75.0% completion", { exact: true })).toBeVisible();
+  await expect(page.getByText("2 distinct students · 100.0% completion", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "How Knoxite Works", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("Most Active ranks distinct partners, then completion.");
+  await page.keyboard.press("Escape");
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,

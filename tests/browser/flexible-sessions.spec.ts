@@ -171,6 +171,17 @@ test("completion dialog has branded actions and a usable close target in both th
     expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   }
   await page.keyboard.press("Escape");await expect(dialog).toHaveCount(0);expect(state.logPosts).toHaveLength(0);
+  await expect(page.getByRole("button",{name:"Confirm Session 1",exact:true})).toBeFocused();
+});
+
+test("last session confirmation restores focus to refresh when its opener disappears",async({page})=>{
+  const state=await fixture(page);state.status="CONFIRMED";state.sessions=1;state.a=state.b="2030-04-10T02:00:00Z";
+  await page.goto("/swap-details/flex");await page.getByRole("button",{name:"Confirm Session 1",exact:true}).click();
+  await page.getByRole("dialog").getByRole("button",{name:"Confirm Session",exact:true}).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Confirm Session 1",exact:true})).toHaveCount(0);
+  await expect(page.getByRole("button",{name:"Refresh status",exact:true})).toBeFocused();
+  expect(state.logPosts).toEqual([{sessionNumber:1,completedNow:true}]);expect(state.mine).toBe(1);expect(state.theirs).toBe(0);expect(state.status).toBe("CONFIRMED");
 });
 
 test("confirmation dialog respects reduced motion",async({page})=>{

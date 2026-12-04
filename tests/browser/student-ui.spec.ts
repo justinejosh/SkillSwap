@@ -236,6 +236,12 @@ for (const path of ["/dashboard", "/knox-hub"]) {
       await expect(expand).toBeFocused();
       expect((await card.boundingBox())!.height).toBe(collapsed);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await expect(page.getByText("How matching works", { exact: true })).toHaveCount(0);
+      const help = page.getByRole("button", { name: "How Knoxite Works", exact: true });
+      await help.focus(); await page.keyboard.press("Enter");
+      await expect(page.getByRole("dialog")).toContainText("WRMR match scores");
+      await page.keyboard.press("Escape");
+      await expect(help).toBeFocused();
     });
   }
 }
