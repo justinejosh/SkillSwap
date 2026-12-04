@@ -303,7 +303,7 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
   });
   router.get("/assessments", async (_req, res) => {
     res.json(
-      await db.assessmentBank.findMany({
+      (await db.assessmentBank.findMany({
         include: {
           skill: true,
           versions: {
@@ -315,7 +315,7 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
           },
         },
         orderBy: { title: "asc" },
-      }),
+      })).map(bank => ({ ...bank, publicationEnabled: bank.level === "BASIC" || config?.advancedAssessmentsEnabled === true })),
     );
   });
   router.post("/assessments/versions", async (req, res) => {
@@ -394,6 +394,8 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
         !version.validationNotes
       )
         throw new HttpError(409, "A validated draft is required.");
+      if (version.bank.level === "ADVANCED" && config?.advancedAssessmentsEnabled !== true)
+        throw new HttpError(409, "Advanced publication is disabled in the Basic-only defense configuration. Draft review, retirement and historical records remain available.");
       validateBankInput({
         skillId: version.bank.skillId,
         level: version.bank.level,

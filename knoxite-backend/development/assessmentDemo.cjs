@@ -52,10 +52,30 @@ function existingVersion(banks, body, adminId, notes) {
   if (version.status === "PUBLISHED") requireCondition(!!version.validatedAt && version.validationNotes === notes, "Published test metadata is incomplete.");
   return version;
 }
-async function openVerifiedSandbox() {
+
+function integrationBasicTarget(branch, checkout, settings, profile) {
+  let u; try { u = new URL(settings.environment.DATABASE_URL); } catch { return false; }
+  return branch === "integration/defense-release" && path.win32.resolve(checkout).toLowerCase() === "c:\\knoxite\\skillswap-integration" &&
+    profile === "recovery-3" && settings.environment.NODE_ENV === "development" && settings.environment.KNOXITE_SYNTHETIC_SANDBOX === "true" &&
+    settings.environment.ADVANCED_ASSESSMENTS_ENABLED === "false" && u.hostname === "127.0.0.1" && u.port === "3313" && u.pathname === "/knoxite_sandbox_recovery_3_dev";
+}
+function catalogAdditions(before, after, presets) {
+  requireCondition(before.every(old => after.some(row => row.id === old.id && row.name === old.name && row.category === old.category)), "An existing canonical skill changed; publication stopped.");
+  const added = after.filter(row => !before.some(old => old.id === row.id));
+  requireCondition(added.every(row => presets.some(p => p.name === row.name && p.category === row.category)), "Unexpected non-catalog skill creation; publication stopped.");
+  return added.map(row => row.id);
+}
+function advancedRetirements(banks, adminId) {
+  return banks.filter(bank => bank.level === "ADVANCED").flatMap(bank => bank.versions.filter(v => v.status === "PUBLISHED").map(v => {
+    requireCondition(bank.title.startsWith(LABEL) && v.createdById === adminId && v.validatedById === adminId && v.validationNotes?.includes("NOT an academic subject-expert review"), "An Advanced bank needs manual ownership/content review; no publication or retirement attempted.");
+    return v.id;
+  }));
+}
+
+async function openVerifiedSandbox(basicOnly = false) {
   requireCondition(process.env.NODE_ENV !== "production", "The demonstration command is prohibited in production.");
   const branch = spawnSync("git", ["branch", "--show-current"], { cwd: root, encoding: "utf8", windowsHide: true });
-  requireCondition(branch.status === 0 && branch.stdout.trim() === "dev-justine", "Use the existing dev-justine checkout.");
+  requireCondition(branch.status === 0 && (basicOnly ? branch.stdout.trim() === "integration/defense-release" : branch.stdout.trim() === "dev-justine"), "Use the existing dev-justine checkout, or the specifically authorized integration Basic-only target.");
   const base = path.join(process.env.LOCALAPPDATA || "", "Knoxite/sandbox");
   const selection = path.join(base, "active-profile.json");
   const profile = profiles.layout(fs.existsSync(selection) ? JSON.parse(fs.readFileSync(selection, "utf8")).profile : "legacy");
@@ -63,6 +83,7 @@ async function openVerifiedSandbox() {
   const settingsText = fs.readFileSync(path.join(directory, "settings.json"), "utf8");
   const settings = JSON.parse(settingsText);
   const checkpoint = JSON.parse(fs.readFileSync(path.join(directory, "settings.verified.json"), "utf8"));
+  if (basicOnly) requireCondition(integrationBasicTarget(branch.stdout.trim(), root, settings, profile.name), "Basic-only preparation requires the exact integration worktree and Advanced-disabled recovery-3 target.");
   requireCondition(profiles.forSettings(settings).name === profile.name, "Selected sandbox profile and private settings differ.");
   const inspect = (args) => {
     const r = spawnSync("docker", args, { encoding: "utf8", windowsHide: true });
@@ -90,10 +111,10 @@ async function openVerifiedSandbox() {
   }
   return { settings, settingsText, profile, directory, db, api, call };
 }
-async function protectedSnapshot(db) {
+async function protectedSnapshot(db, addedSkillIds = []) {
   return hash(await Promise.all([
     db.user.findMany({ orderBy: { id: "asc" }, include: { offeredSkills: { orderBy: { id: "asc" } }, wantedSkills: { orderBy: { id: "asc" } } } }),
-    db.skill.findMany({ orderBy: { id: "asc" } }), db.userOfferedSkill.findMany({ orderBy: { id: "asc" } }),
+    db.skill.findMany({ where: { id: { notIn: addedSkillIds } }, orderBy: { id: "asc" } }), db.userOfferedSkill.findMany({ orderBy: { id: "asc" } }),
     db.assessmentAttempt.findMany({ orderBy: { id: "asc" } }), db.assessmentAttemptItem.findMany({ orderBy: { id: "asc" } }),
     db.program.findMany({ orderBy: { id: "asc" }, include: { yearLevels: { orderBy: { id: "asc" } } } }), db.department.findMany({ orderBy: { id: "asc" } }),
     db.swap.findMany({ orderBy: { id: "asc" } }), db.swapRequest.findMany({ orderBy: { id: "asc" } }), db.swapSession.findMany({ orderBy: { id: "asc" } }),
@@ -101,34 +122,55 @@ async function protectedSnapshot(db) {
   ]));
 }
 async function run(command) {
-  requireCondition(["prepare", "check", "prepare-expanded", "check-expanded"].includes(command), "Use assessmentDemo.cjs prepare or check, optionally with the -expanded suffix. No arbitrary database/API targets are accepted.");
+  requireCondition(["prepare", "check", "prepare-expanded", "check-expanded", "prepare-basic", "check-basic"].includes(command), "Use assessmentDemo.cjs prepare or check, optionally with the -expanded suffix. No arbitrary database/API targets are accepted.");
+  const basicOnly = command.endsWith("-basic");
   const expanded = command.endsWith("-expanded");
   const prepare = command.startsWith("prepare");
-  const keys = expanded ? EXPANDED_KEYS : KEYS;
-  const f = await openVerifiedSandbox();
+  const keys = basicOnly ? [...KEYS, ...EXPANDED_KEYS] : expanded ? EXPANDED_KEYS : KEYS;
+  const f = await openVerifiedSandbox(basicOnly);
   let token, lock;
   const lockPath = path.join(f.directory, "assessment-demo.lock");
   try {
     // Exclusive local lock. A stale lock is retained for manual review, never
     // removed by guessing its owner or resetting the database.
     if (prepare) lock = fs.openSync(lockPath, "wx");
+    if (prepare && !basicOnly) requireCondition(f.settings.environment.ADVANCED_ASSESSMENTS_ENABLED === "true", "Multi-level preparation requires explicitly authorized Advanced availability. Use prepare-basic for the defense target.");
+    const originalSkills = await f.db.skill.findMany({ select: { id: true, name: true, category: true } });
+    let addedSkillIds = [];
     const before = await protectedSnapshot(f.db);
     const admin = f.settings.accounts.find((a) => a.role === "ADMIN");
     requireCondition(!!admin && admin.email.endsWith("@students.knoxite.test"), "An existing synthetic administrator is required.");
     const login = await f.call("POST", "/auth/login", 200, undefined, { email: admin.email, password: admin.password });
     token = login.token; requireCondition(login.user.role === "ADMIN", "The signed-in account is not an administrator.");
-    const catalog = await f.call("GET", "/profile/skill-catalog", 200, token);
+    let catalog = await f.call("GET", "/profile/skill-catalog", 200, token);
     const { validateBankInput } = require(path.join(root, "knoxite-backend/dist/services/bankValidation.js"));
     const banks = await f.call("GET", "/admin/assessments", 200, token);
-    const plans = loadDrafts(keys).flatMap((draft) => {
+    const drafts = loadDrafts(keys);
+    const retire = basicOnly ? advancedRetirements(banks, login.user.id) : [];
+    // Validate every source and any existing bank before materializing missing catalog IDs.
+    for (const draft of drafts) {
+      const preset = catalog.presets.find(p => p.key === draft.presetKey);
+      requireCondition(preset && !preset.conflict && preset.name === draft.skillName, "A canonical preset conflicts with the draft; no write attempted.");
+      for (const level of basicOnly ? ["BASIC"] : ["BASIC", "ADVANCED"]) {
+        const body = payloadFor(draft, preset.skillId || "PENDING_CANONICAL_UUID", level); validateBankInput(body);
+        if (preset.skillId) existingVersion(banks, body, login.user.id, validationNotes(body, f.profile.name));
+      }
+    }
+    if (prepare && basicOnly && catalog.presets.some(p => !p.skillId)) {
+      await f.call("POST", "/admin/skill-catalog/initialize", 200, token, {});
+      addedSkillIds = catalogAdditions(originalSkills, await f.db.skill.findMany({ select: { id: true, name: true, category: true } }), catalog.presets);
+      catalog = await f.call("GET", "/profile/skill-catalog", 200, token);
+    }
+    const plans = drafts.flatMap((draft) => {
       const p = catalog.presets.find((p) => p.key === draft.presetKey);
       requireCondition(p && p.skillId && !p.conflict && p.name === draft.skillName, "A canonical preset is missing or conflicting; no skills were created.");
-      return ["BASIC", "ADVANCED"].map((level) => {
+      return (basicOnly ? ["BASIC"] : ["BASIC", "ADVANCED"]).map((level) => {
         const body = payloadFor(draft, p.skillId, level); validateBankInput(body);
         const notes = validationNotes(body, f.profile.name);
         return { key: draft.presetKey, sourceHash: draft.sourceHash, body, notes, previous: existingVersion(banks, body, login.user.id, notes) };
       });
     }); // Preflight every target before any bank write.
+    if (prepare) for (const id of retire) await f.call("POST", `/admin/assessments/versions/${id}/retire`, 200, token, {});
     let created = 0, reused = 0;
     const manifest = [];
     for (const plan of plans) {
@@ -142,14 +184,15 @@ async function run(command) {
           await f.call("POST", `/admin/assessments/versions/${version.id}/publish`, 200, token, {});
         }
       }
-      manifest.push({ presetKey: plan.key, skillId: plan.body.skillId, level: plan.body.level, versionId: version.id, questionCount: plan.body.questionCount, sourceHash: plan.sourceHash, contentFingerprint: contentFingerprint(plan.body) });
+      manifest.push({ presetKey: plan.key, skillId: plan.body.skillId, level: plan.body.level, versionId: version.id, questionCount: plan.body.questionCount, poolSize: plan.body.items.length, sourceHash: plan.sourceHash, contentFingerprint: contentFingerprint(plan.body) });
     }
     const final = await f.call("GET", "/admin/assessments", 200, token);
     for (const plan of plans) requireCondition(existingVersion(final, plan.body, login.user.id, plan.notes)?.status === "PUBLISHED", "Final bank verification failed; existing records were retained.");
-    requireCondition(await protectedSnapshot(f.db) === before && fs.readFileSync(path.join(f.directory, "settings.json"), "utf8") === f.settingsText, "Protected sandbox state changed during the operation; manual review is required.");
-    const questions = manifest.reduce((total, version) => total + version.questionCount, 0);
-    const report = { syntheticOnly: true, academicReview: "NOT SUBJECT-REVIEWED", profile: f.profile.name, skills: keys.length, banks: manifest.length, questions, createdVersions: created, reusedVersions: reused, protectedRecordsUnchanged: true, versions: manifest };
-    if (prepare) fs.writeFileSync(path.join(f.directory, expanded ? "assessment-demo-expanded.json" : "assessment-demo.json"), JSON.stringify(report, null, 2) + "\n", { mode: 0o600 });
+    requireCondition(await protectedSnapshot(f.db, addedSkillIds) === before && fs.readFileSync(path.join(f.directory, "settings.json"), "utf8") === f.settingsText, "Protected sandbox state changed during the operation; manual review is required.");
+    if (basicOnly) requireCondition(!final.some(b => b.level === "ADVANCED" && b.versions.some(v => v.status === "PUBLISHED")), "Advanced remains published; manual review required.");
+    const questions = manifest.reduce((total, version) => total + version.poolSize, 0);
+    const report = { syntheticOnly: true, academicReview: "NOT SUBJECT-REVIEWED", profile: f.profile.name, basicOnly, advancedRetired: retire.length, canonicalSkillsCreated: addedSkillIds.length, skills: keys.length, banks: manifest.length, questions, createdVersions: created, reusedVersions: reused, protectedRecordsUnchanged: true, versions: manifest };
+    if (prepare) fs.writeFileSync(path.join(f.directory, basicOnly ? "assessment-demo-basic.json" : expanded ? "assessment-demo-expanded.json" : "assessment-demo.json"), JSON.stringify(report, null, 2) + "\n", { mode: 0o600 });
     console.log(JSON.stringify({ ...report, versions: manifest.map(({ presetKey, level, questionCount }) => ({ presetKey, level, questionCount })) }));
     return report;
   } finally {
@@ -158,7 +201,7 @@ async function run(command) {
     if (lock !== undefined) { fs.closeSync(lock); fs.unlinkSync(lockPath); }
   }
 }
-module.exports = { LABEL, KEYS, EXPANDED_KEYS, payloadFor, contentFingerprint, existingVersion, loadDrafts, validationNotes, openVerifiedSandbox, protectedSnapshot, run };
+module.exports = { integrationBasicTarget, catalogAdditions, advancedRetirements, LABEL, KEYS, EXPANDED_KEYS, payloadFor, contentFingerprint, existingVersion, loadDrafts, validationNotes, openVerifiedSandbox, protectedSnapshot, run };
 if (require.main === module) run(process.argv[2]).catch((error) => {
   console.error(`[SANDBOX_ASSESSMENTS] ${error.safeMessage || "Operation failed safely; check the verified sandbox, build and private configuration. No credentials were printed."}`);
   process.exitCode = 1;

@@ -10,7 +10,6 @@ import {
   AssessmentLegend,
   AssessmentTier,
 } from "@/app/components/AssessmentBadge";
-import { AssessmentPrompt } from "@/app/components/AssessmentPrompt";
 import { restoreAssessmentDraft, saveAssessmentDraft } from "@/app/lib/assessmentDraft";
 import { SessionTimeoutContext } from "@/app/components/SessionGuardian";
 import { formatAssessmentQuestionText, syntheticAssessmentPrefix } from "@/app/lib/assessmentQuestionText";
@@ -80,7 +79,6 @@ export default function AssessmentPage() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(Date.now());
-  const [advancedPrompt, setAdvancedPrompt] = useState(false);
   useEffect(() => {
     if (sessionPolicyActive && attempt) saveAssessmentDraft(attempt, answers);
   }, [sessionPolicyActive, attempt, answers]);
@@ -95,7 +93,6 @@ export default function AssessmentPage() {
     setAttempt(null);
     setAvailability(null);
     setAnswers({});
-    setAdvancedPrompt(false);
     const load = async () => {
       if (attemptId) {
         const a = await api<Attempt>(`/assessments/attempts/${attemptId}`);
@@ -107,13 +104,6 @@ export default function AssessmentPage() {
         );
         if (!live) return;
         setAvailability(info);
-        setAdvancedPrompt(
-          a.status === "PASSED" &&
-            a.level === "BASIC" &&
-            a.tier === "AMATEUR" &&
-            !a.advancedPromptDismissed &&
-            info.levels.some((l) => l.level === "ADVANCED" && l.supported),
-        );
       } else if (offeringId) {
         const info = await api<Availability>(
           `/assessments/offerings/${offeringId}`,
@@ -188,14 +178,6 @@ export default function AssessmentPage() {
         `/assessments/offerings/${result.offeringId}`,
       );
       setAvailability(info);
-      setAdvancedPrompt(
-        info.advancedAssessmentsEnabled !== false &&
-          result.status === "PASSED" &&
-          result.level === "BASIC" &&
-          result.tier === "AMATEUR" &&
-          !result.advancedPromptDismissed &&
-          info.levels.some((l) => l.level === "ADVANCED" && l.supported),
-      );
     } catch (e) {
       showError(e);
     } finally {
@@ -235,8 +217,8 @@ export default function AssessmentPage() {
           {(attempt?.offeringActive === false || availability?.isActive === false) && (
             <p role="status">This teaching skill was removed. Your history and earned tier are retained. Restore the skill in My Skills before continuing an assessment.</p>
           )}
-          {attempt?.level === "ADVANCED" && <AdvancedAssessmentScope />}
-          {attempt?.learningOutcomes && attempt.learningOutcomes !== syntheticAssessmentPrefix && (
+          {attempt?.level === "ADVANCED" && attempt.status === "IN_PROGRESS" && !attempt.assessmentRestricted && <AdvancedAssessmentScope />}
+          {attempt?.learningOutcomes && !attempt.assessmentRestricted && attempt.learningOutcomes !== syntheticAssessmentPrefix && (
             <p className="whitespace-pre-wrap text-sm">
               <strong>
                 Learning outcomes for version {attempt.assessmentVersion}:
@@ -328,6 +310,8 @@ export default function AssessmentPage() {
                     {attempt.passingPercent}%.
                   </p>
                 )}
+                {attempt.status === "PASSED" && attempt.level === "BASIC" && <p className="font-semibold text-blue-700 dark:text-blue-300">{attempt.tier === "VERIFIED" ? "Basic assessment passed. Your previously earned Verified badge is retained." : "Basic assessment complete. You earned the Amateur badge."}</p>}
+                <Button onClick={() => navigate("/my-skills")}>Return to My Skills</Button>
                 <p>
                   Your current skill tier is{" "}
                   {attempt.tier === "NOT_ASSESSED"
@@ -355,20 +339,15 @@ export default function AssessmentPage() {
                   or expired attempts have a 24-hour cooldown. Removing a skill
                   does not reset attempts.
                 </p>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  {availability.levels.map((level) => (
+                <div className="space-y-4">
+                  {availability.levels.filter(level => level.level === "BASIC").map((level) => (
                     <section
                       key={level.level}
                       className="space-y-3 rounded-xl border p-4 dark:border-slate-700"
                     >
                       <h2 className="font-bold">
-                        {level.level === "BASIC"
-                          ? "Basic → Amateur"
-                          : "Advanced → Verified"}
+                        Basic → Amateur
                       </h2>
-                      {level.level === "ADVANCED" && (
-                        <AdvancedAssessmentScope />
-                      )}
                       <p>{level.reason}</p>
                       {level.learningOutcomes && (
                         <p className="whitespace-pre-wrap text-sm">
@@ -390,13 +369,11 @@ export default function AssessmentPage() {
                       )}
                       <Button
                         disabled={!level.eligible || busy}
-                        onClick={() => void start(level.level)}
+                        onClick={() => void start("BASIC")}
                       >
                         {level.activeAttemptId
                           ? "Resume Assessment"
-                          : level.level === "BASIC"
-                            ? "Take Basic Assessment"
-                            : "Take Advanced Assessment"}
+                          : "Take Basic Assessment"}
                       </Button>
                     </section>
                   ))}
@@ -431,13 +408,6 @@ export default function AssessmentPage() {
           )}
           {attempt?.status !== "IN_PROGRESS" && <AssessmentLegend />}
         </div>
-        {advancedPrompt && attempt && (
-          <AssessmentPrompt
-            offeringId={attempt.offeringId}
-            level="ADVANCED"
-            onClose={() => setAdvancedPrompt(false)}
-          />
-        )}
       </div>
     </main>
   );

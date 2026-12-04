@@ -288,7 +288,7 @@ test("unsupported teaching skills remain available without invented assessments"
     page.getByRole("button", { name: "Take Assessment", exact: true }),
   ).toHaveCount(0);
 });
-test("basic pass uses the returned score, offers advanced and preserves Amateur after advanced failure", async ({
+test("Basic pass ends at Amateur while an authorized internal Advanced attempt retains secure result behavior", async ({
   page,
 }) => {
   const state = await fixture(page);
@@ -313,20 +313,21 @@ test("basic pass uses the returned score, offers advanced and preserves Amateur 
   await page
     .getByRole("button", { name: "Submit Assessment", exact: true })
     .click();
-  await expect(page.getByRole("dialog")).toContainText(
-    "You've earned the Amateur badge",
-  );
+  await expect(page.getByText("Basic assessment complete. You earned the Amateur badge.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Take Advanced Assessment", exact: true })).toHaveCount(0);
   expect(Object.keys(state.submits[0])).toEqual(["answers"]);
-  await page.getByRole("button", { name: "Maybe Later", exact: true }).click();
   await expect(
     page.getByText("8/10 points (80.0%)", { exact: false }),
   ).toBeVisible();
   await page.reload();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.goto("/assessments/offerings/offering");
-  await page
-    .getByRole("button", { name: "Take Advanced Assessment", exact: true })
-    .click();
+  await expect(page.getByRole("button", { name: "Take Advanced Assessment", exact: true })).toHaveCount(0);
+  // The retained implementation is exercised through an explicitly enabled internal fixture,
+  // without bringing a student upgrade entry point back into the defense interface.
+  state.level = "ADVANCED"; state.result = null;
+  await page.goto("/assessments/attempt");
   await expect(
     page.getByText("Advanced assessment format: applied scenario choices", {
       exact: true,
@@ -374,7 +375,7 @@ test("portfolio contains complete lists, truthful empty metrics and badge meanin
   await expect(page.getByText("BSCS", { exact: false })).toBeVisible();
   await expect(
     page.getByLabel(
-      "Verified: passed Knoxite's advanced scenario-based assessment for this skill. This is not an observed practical test or professional certification.",
+      "Historical Verified: a previously passed Knoxite Advanced assessment for this skill. The earned tier is retained; new progression is Basic to Amateur. This is not professional certification.",
       { exact: true },
     ),
   ).toBeVisible();

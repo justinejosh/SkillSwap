@@ -36,7 +36,7 @@ function privateAttempt(a: Attempt, access: AssessmentAccess) {
     level: a.level,
     attemptNumber: a.attemptNumber,
     assessmentVersion: a.version.version,
-    learningOutcomes: a.version.learningOutcomes,
+    learningOutcomes: assessmentRestricted ? "" : a.version.learningOutcomes,
     status,
     passingPercent: a.passingPercent,
     startedAt: a.startedAt,
@@ -132,7 +132,7 @@ export async function assessmentAvailability(
       questionCount:
         active?.version.questionCount ?? version?.questionCount ?? null,
       learningOutcomes:
-        active?.version.learningOutcomes ?? version?.learningOutcomes ?? null,
+        restricted ? null : active?.version.learningOutcomes ?? version?.learningOutcomes ?? null,
     };
   });
   return {

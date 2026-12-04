@@ -52,8 +52,8 @@ test("removed-skill attempt stays readable with history and disabled submission"
 });
 test("missing Advanced bank is clearly unavailable and wanted skills have no assessments", async ({ page }) => {
   await fixture(page, false, true); await page.goto("/assessments/offerings/offering");
-  await expect(page.getByText("Assessment is unavailable for this skill and level.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Take Advanced Assessment" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Take Advanced Assessment" })).toHaveCount(0);
+  await expect(page.getByText("Advanced → Verified", { exact: true })).toHaveCount(0);
   await page.goto("/my-skills"); await page.getByRole("tab", { name: /Want to Learn/ }).click();
   await expect(page.getByText("Synthetic supported skill")).toBeVisible();
   await expect(page.getByRole("button", { name: /Assessment/ })).toHaveCount(0);
@@ -128,4 +128,16 @@ test("temporary Advanced restriction preserves unexpired answer drafts without e
     return{preserved,hidden,resumed,expiredCleared:sessionStorage.getItem(key)===null};
   });
   expect(result).toEqual({preserved:true,hidden:{},resumed:{q:"a"},expiredCleared:true});
+});
+
+
+test("Basic-only eligibility omits Advanced even when old metadata advertises it", async ({page})=>{
+  await fixture(page);
+  await page.route("**/api/assessments/offerings/offering",route=>route.fulfill({json:{offeringId:"offering",isActive:true,skillName:"Synthetic supported skill",tier:"NOT_ASSESSED",advancedAssessmentsEnabled:false,attempts:[],levels:[{level:"BASIC",supported:true,eligible:true,reason:"Assessment available",activeAttemptId:null,passingPercent:80,questionCount:10},{level:"ADVANCED",supported:true,eligible:true,reason:"Old advertised upgrade",activeAttemptId:"old-advanced",passingPercent:80,questionCount:6,learningOutcomes:"Hidden advanced preview"}]}}));
+  await page.goto("/assessments/offerings/offering");
+  await expect(page.getByRole("heading",{name:"Basic → Amateur",exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Take Basic Assessment",exact:true})).toBeEnabled();
+  await expect(page.getByRole("button",{name:/Advanced|Verified|Resume Assessment/})).toHaveCount(0);
+  await expect(page.getByText("Hidden advanced preview",{exact:true})).toHaveCount(0);
+  await expect(page.getByText("Advanced → Verified",{exact:true})).toHaveCount(0);
 });

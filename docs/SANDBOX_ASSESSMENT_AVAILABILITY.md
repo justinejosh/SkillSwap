@@ -1,5 +1,7 @@
 # Sandbox assessment availability
 
+> Historical recovery-1 demonstration record. The current integration defense release is Basic-only on recovery-3; use [DEFENSE_BASIC_ASSESSMENTS.md](DEFENSE_BASIC_ASSESSMENTS.md). Do not run the original-worktree commands or Advanced upgrade procedure below for the current release. Existing historical records are retained.
+
 Date: **2026-11-14 (Asia/Manila)**. Checkout: `C:\KNOXITE\SkillSwap`; branch: `dev-justine`.
 
 ## December 1 sandbox expansion

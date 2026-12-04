@@ -5,7 +5,7 @@ export const badgeDescriptions = {
     "Not Assessed: no passing Knoxite basic assessment. This student can still teach and swap.",
   AMATEUR: "Amateur: passed Knoxite's basic assessment for this skill.",
   VERIFIED:
-    "Verified: passed Knoxite's advanced scenario-based assessment for this skill. This is not an observed practical test or professional certification.",
+    "Historical Verified: a previously passed Knoxite Advanced assessment for this skill. The earned tier is retained; new progression is Basic to Amateur. This is not professional certification.",
 };
 export function AssessmentBadge({
   tier = "NOT_ASSESSED",
@@ -38,12 +38,11 @@ export function AssessmentBadge({
 export function AssessmentLegend() {
   return (
     <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-      Not Assessed means no passing basic result. Amateur means a basic
-      assessment was passed. Verified means Knoxite's advanced scenario-based
-      assessment was passed. Advanced assessments currently measure reasoning
-      about applied situations, not writing and running a program or observed
-      hands-on performance. Badges apply to individual skills and are not
-      professional certifications.
+      Not Assessed means no passing Basic result. Amateur means the Basic
+      knowledge assessment was passed and is the highest newly obtainable tier
+      in the defense configuration. Previously earned Verified records are
+      retained. Badges apply to individual skills and are not professional
+      certifications or proof of practical mastery.
     </p>
   );
 }

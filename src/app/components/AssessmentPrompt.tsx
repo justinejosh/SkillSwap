@@ -15,7 +15,7 @@ export function AssessmentPrompt({
   onClose,
 }: {
   offeringId: string;
-  level: "BASIC" | "ADVANCED";
+  level: "BASIC";
   onClose: () => void;
 }) {
   const navigate = useNavigate();
@@ -38,7 +38,7 @@ export function AssessmentPrompt({
     }
   }
   const close = () => {
-    if (!busy) level === "BASIC" ? setConfirmSkip(true) : void dismiss();
+    if (!busy) setConfirmSkip(true);
   };
   return (
     <Dialog
@@ -52,16 +52,12 @@ export function AssessmentPrompt({
           <DialogTitle>
             {confirmSkip
               ? "Skip the basic assessment?"
-              : level === "BASIC"
-                ? "Your teaching skill is saved"
-                : "Amateur badge earned"}
+              : "Your teaching skill is saved"}
           </DialogTitle>
           <DialogDescription>
             {confirmSkip
               ? 'Your skill will remain marked "Not Assessed". You can continue teaching, matching, and swapping. Take the assessment later from My Skills.'
-              : level === "BASIC"
-                ? "Would you like to take a basic assessment to earn the Amateur badge?"
-                : "Congratulations! You've earned the Amateur badge. You can now take the advanced assessment to earn Verified status."}
+              : "Would you like to take a basic assessment to earn the Amateur badge?"}
           </DialogDescription>
         </DialogHeader>
         {error && (
@@ -92,18 +88,14 @@ export function AssessmentPrompt({
                   navigate(`/assessments/offerings/${offeringId}`);
                 }}
               >
-                {level === "BASIC"
-                  ? "Take Basic Assessment"
-                  : "Take Advanced Assessment"}
+                Take Basic Assessment
               </Button>
               <Button
                 disabled={busy}
                 variant="outline"
-                onClick={() =>
-                  level === "BASIC" ? setConfirmSkip(true) : void dismiss()
-                }
+                onClick={() => setConfirmSkip(true)}
               >
-                {level === "BASIC" ? "Skip for Now" : "Maybe Later"}
+                Skip for Now
               </Button>
             </>
           )}

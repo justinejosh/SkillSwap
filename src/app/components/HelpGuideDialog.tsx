@@ -23,7 +23,7 @@ export function HelpGuideDialog() {
           </div>
           <div>
             <p className="font-bold text-slate-900 dark:text-white">Skill Badges</p>
-            <p><span className="font-semibold text-slate-800 dark:text-slate-200">Not Assessed</span> means you haven't passed the basic check yet. <span className="font-semibold text-slate-800 dark:text-slate-200">Amateur</span> means you passed the basic multiple-choice assessment (foundational familiarity, not formal certification). <span className="font-semibold">Verified</span> records a passed Advanced scenario-based assessment, not professional certification. New Advanced assessments require academic content review and authorization.</p>
+            <p><span className="font-semibold text-slate-800 dark:text-slate-200">Not Assessed</span> means you haven't passed the basic check yet. <span className="font-semibold text-slate-800 dark:text-slate-200">Amateur</span> means you passed the basic multiple-choice assessment (foundational familiarity, not formal certification). <span className="font-semibold">Historical Verified</span> records are retained. Basic is the only active assessment, leading to Amateur; Advanced progression is inactive.</p>
           </div>
           <div>
             <p className="font-bold text-slate-900 dark:text-white">Ratings & Leaderboard</p>

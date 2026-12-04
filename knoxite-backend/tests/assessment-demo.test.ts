@@ -4,6 +4,29 @@ import { resolve } from "node:path";
 import { validateBankInput } from "../services/bankValidation";
 
 const demo = require(resolve(process.cwd(), "development/assessmentDemo.cjs"));
+test("Basic-only integration preparation accepts only the exact disabled recovery-3 target", () => {
+  const environment = { NODE_ENV: "development", KNOXITE_SYNTHETIC_SANDBOX: "true", ADVANCED_ASSESSMENTS_ENABLED: "false", DATABASE_URL: "mysql://fixture:synthetic@127.0.0.1:3313/knoxite_sandbox_recovery_3_dev" };
+  const allowed = (branch = "integration/defense-release", root = "C:/KNOXITE/SkillSwap-Integration", env = environment, profile = "recovery-3") => demo.integrationBasicTarget(branch, root, { environment: env }, profile);
+  assert.equal(allowed(), true);
+  assert.equal(allowed("dev-justine"), false); assert.equal(allowed(undefined, "C:/KNOXITE/SkillSwap"), false);
+  for (const change of [{ NODE_ENV: "production" }, { KNOXITE_SYNTHETIC_SANDBOX: "false" }, { ADVANCED_ASSESSMENTS_ENABLED: "true" }, { DATABASE_URL: "mysql://fixture:synthetic@remote.example:3313/knoxite_sandbox_recovery_3_dev" }, { DATABASE_URL: "mysql://fixture:synthetic@127.0.0.1:3311/knoxite_sandbox_recovery_1_dev" }]) assert.equal(allowed(undefined, undefined, { ...environment, ...change }), false);
+  assert.equal(allowed(undefined, undefined, undefined, "recovery-1"), false);
+});
+test("catalog initialization may append only canonical rows and must retain every old identity", () => {
+  const old = [{ id: "old", name: "Historical skill", category: "other" }], added = { id: "new", name: "Python", category: "technology" }, presets = [{ name: "Python", category: "technology" }];
+  assert.deepEqual(demo.catalogAdditions(old, [...old, added], presets), ["new"]);
+  assert.throws(() => demo.catalogAdditions(old, [added], presets));
+  assert.throws(() => demo.catalogAdditions(old, [{ ...old[0], name: "changed" }], presets));
+  assert.throws(() => demo.catalogAdditions(old, [...old, { ...added, name: "arbitrary" }], presets));
+});
+test("Advanced retirement preflight accepts only owned explicitly synthetic published versions", () => {
+  const version = { id: "advanced", status: "PUBLISHED", createdById: "admin", validatedById: "admin", validationNotes: "NOT an academic subject-expert review" };
+  const bank = { level: "ADVANCED", title: demo.LABEL + " fixture", versions: [version] };
+  assert.deepEqual(demo.advancedRetirements([bank], "admin"), ["advanced"]);
+  assert.deepEqual(demo.advancedRetirements([{ ...bank, level: "BASIC" }], "admin"), []);
+  assert.throws(() => demo.advancedRetirements([{ ...bank, title: "unknown historical bank" }], "admin"));
+  assert.throws(() => demo.advancedRetirements([bank], "different-admin"));
+});
 test("the sandbox expansion adds eight distinct skills", () => {
   assert.equal(new Set([...demo.KEYS, ...demo.EXPANDED_KEYS]).size, 15);
   for (const key of ["sql-fundamentals", "java-programming-fundamentals", "microsoft-excel-fundamentals"]) {

@@ -88,8 +88,9 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       expect((await f.call("GET",`/assessments/attempts/${attempt.id}`,200,user.token)).expiresAt).toBe(attempt.expiresAt);
       page.on("dialog", (d) => d.accept());
       await page.getByRole("button", { name: "Submit Assessment", exact: true }).click();
-      await expect(page.getByRole("dialog")).toContainText("You've earned the Amateur badge");
-      await page.getByRole("button", { name: "Maybe Later", exact: true }).click();
+      await expect(page.getByText("Basic assessment complete. You earned the Amateur badge.", { exact: true })).toBeVisible();
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Take Advanced Assessment", exact: true })).toHaveCount(0);
       expect((await availability()).tier).toBe("AMATEUR");
       const advancedFailed = await f.call("POST", `/assessments/offerings/${offering}/attempts`, 201, user.token, { level: "ADVANCED" });
       const advancedFailure = await f.call("POST", `/assessments/attempts/${advancedFailed.id}/submit`, 200, user.token, { answers: await answers(advancedFailed.id, 4) });
@@ -109,8 +110,8 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       f.access.advancedAssessmentsEnabled=true;
 
       const advAnswers = await answers(advanced.id, 6);
-      await page.goto(`/assessments/offerings/${offering}`);
-      await page.getByRole("button", { name: "Resume Assessment", exact: true }).click();
+      // Explicit authorized internal configuration; no ordinary student upgrade action.
+      await page.goto(`/assessments/${advanced.id}`);
       for (const answer of advAnswers) {
         const question = advanced.questions.find((q: any) => q.id === answer.questionId);
         const choice = question.options.find((o: any) => o.id === answer.optionId);

@@ -1097,12 +1097,19 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
       await db.swap.update({where:{id:historyIds[0]},data:{integrityVerified:true}});
     });
     await t.test("default-closed Advanced access withholds pinned questions without altering attempts or earned tiers", async () => {
-      const version=await db.assessmentVersion.findFirstOrThrow({where:{bank:{skillId:skillA.id,level:"ADVANCED"}},include:{items:{include:{options:true}}}});
+      const version=await db.assessmentVersion.findFirstOrThrow({where:{bank:{skillId:skillA.id,level:"ADVANCED"}},include:{bank:true,items:{include:{options:true}}}});
       const item=version.items[0];const deadline=new Date(Date.now()+60000);
       const attempt=await db.assessmentAttempt.create({data:{offeringId:offering.id,level:"ADVANCED",versionId:version.id,attemptNumber:99,passingPercent:80,policy:{},expiresAt:deadline,items:{create:{itemId:item.id,position:0,optionOrder:item.options.map(o=>o.id)}}}});
       const tier=(await db.userOfferedSkill.findUniqueOrThrow({where:{id:offering.id}})).tier;
+      const draft = await call("POST", "/admin/assessments/versions", tad, {skillId:skillA.id,level:"ADVANCED",title:version.bank?.title || "Synthetic retained Advanced bank",learningOutcomes:version.learningOutcomes,questionCount:version.questionCount,passingPercent:version.passingPercent,durationMinutes:version.durationMinutes,items:version.items.map(i=>({kind:i.kind,prompt:i.prompt,competency:i.competency,rubric:i.rubric,points:i.points,options:i.options.map(o=>({text:o.text,isCorrect:o.isCorrect}))}))});
+      assert.equal(draft.status,201);
+      assert.equal((await call("POST",`/admin/assessments/versions/${draft.data.id}/validate`,tad,{validationNotes:"Synthetic software-fixture review, not academic approval"})).status,200);
       config.advancedAssessmentsEnabled=false;
       try {
+        const publication=await call("POST",`/admin/assessments/versions/${draft.data.id}/publish`,tad,{});
+        assert.equal(publication.status,409);assert.match(publication.data.error,/Advanced publication is disabled/);
+        assert.equal((await call("POST",`/admin/assessments/versions/${draft.data.id}/publish`,tc,{})).status,403);
+        assert.equal((await db.assessmentVersion.findUniqueOrThrow({where:{id:draft.data.id}})).status,"DRAFT");
         const availability=(await call("GET",`/assessments/offerings/${offering.id}`,ta)).data;
         assert.equal(availability.levels.find((l:any)=>l.level==="ADVANCED").eligible,false);
         assert.equal((await call("POST",`/assessments/offerings/${offering.id}/attempts`,ta,{level:"ADVANCED"})).status,409);
