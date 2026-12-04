@@ -198,7 +198,15 @@ export default function AssessmentPage() {
   return (
     <main className="knoxite-surface min-h-screen p-4 text-slate-900 dark:text-slate-100">
       <div className="mx-auto max-w-3xl space-y-5">
-        <Button asChild variant="outline" size="sm" className={`rounded-lg ${secondaryButtonClass}`}><Link to="/my-skills"><ArrowLeft className="size-4" aria-hidden="true" />Back to My Skills</Link></Button>
+        <header className="knoxite-student-header">
+          <div className="flex min-w-0 items-center gap-2">
+            <Button asChild variant="ghost" size="icon" className="knoxite-student-back">
+              <Link to="/my-skills" aria-label="Back to My Skills"><ArrowLeft className="size-5" aria-hidden="true" /></Link>
+            </Button>
+            <span className="knoxite-student-logo" aria-hidden="true">K</span>
+            <span className="min-w-0 text-xl font-black tracking-tight">Skill Assessment</span>
+          </div>
+        </header>
         <div className="space-y-6 rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-8 shadow-xs dark:border-slate-800 dark:bg-slate-900">
           <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-bold capitalize">

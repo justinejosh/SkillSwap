@@ -108,13 +108,13 @@ export default function CommunityForumPage() {
 
 
       <div className="sticky top-4 z-30 px-4 sm:px-6">
-        <header className="max-w-5xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <header className="knoxite-student-header max-w-5xl mx-auto">
           <div className="flex items-center gap-2.5">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => navigate("/dashboard")}
-              className="size-9 rounded-xl text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-700 transition-colors shrink-0"
+              className="knoxite-student-back text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-700 transition-colors shrink-0"
               title="Back to Dashboard"
             >
               <ArrowLeft className="size-5" />
@@ -127,7 +127,7 @@ export default function CommunityForumPage() {
               aria-label="Knoxite dashboard"
               className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300"
             >
-              <div className="size-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-600/25">
+              <div className="knoxite-student-logo">
                 K
               </div>
               <div className="flex items-baseline gap-2">

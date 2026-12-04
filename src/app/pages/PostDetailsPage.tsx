@@ -35,6 +35,8 @@ export default function PostDetailsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const requestVersion = useRef(0);
+  const submitLock = useRef(false);
+  const replyAttempt = useRef<{ postId: string | undefined; content: string; id: string } | null>(null);
 
   useEffect(() => {
     setPost(null);
@@ -62,7 +64,11 @@ export default function PostDetailsPage() {
   };
 
   const handleAddComment = async () => {
-    if (!newComment.trim() || isSubmitting) return;
+    if (!newComment.trim() || submitLock.current) return;
+    submitLock.current = true;
+    const prior = replyAttempt.current;
+    const submissionId = prior?.postId === id && prior?.content === newComment ? prior.id : crypto.randomUUID();
+    replyAttempt.current = { postId: id, content: newComment, id: submissionId };
     setError("");
     setIsSubmitting(true);
 
@@ -74,16 +80,18 @@ export default function PostDetailsPage() {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
-        body: JSON.stringify({ content: newComment }),
+        body: JSON.stringify({ content: newComment, submissionId }),
       });
 
       if (response.ok) {
-        setNewComment("");
+        replyAttempt.current = null;
+        setNewComment(value => value === newComment ? "" : value);
         fetchPostDetails();
       } else throw new Error((await response.json()).error || "Unable to add your reply.");
     } catch (error) {
       setError(error instanceof Error ? error.message : "Unable to add your reply.");
     } finally {
+      submitLock.current = false;
       setIsSubmitting(false);
     }
   };
@@ -146,7 +154,7 @@ export default function PostDetailsPage() {
 
       {/* 1. FLOATING GLASS HEADER */}
       <div className="sticky top-4 z-30 px-4 sm:px-6">
-        <header className="max-w-4xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <header className="knoxite-student-header max-w-4xl mx-auto">
           <div className="flex items-center gap-2.5">
             <Button
               variant="ghost"

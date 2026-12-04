@@ -83,7 +83,7 @@ export function MatchResults({
           </div>
         </section>
       )}
-      {listings.length > 0 && <section aria-label={`Marketplace student profiles (${listings.length})`} className="space-y-3"><h3 className="text-sm font-semibold">General skill listings</h3><p className="text-xs text-slate-600 dark:text-slate-300">These profiles do not currently form a reciprocal skill match. No compatibility score is calculated.</p><div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">{listings.map(peer => <MatchCard key={peer.id} peer={peer} onRequest={() => onRequest(peer)} mode="hub" skillFilter={skillFilter} />)}</div></section>}
+      {listings.length > 0 && <section aria-label={`Student Skills (${listings.length})`} className="space-y-3"><h3 className="text-sm font-semibold">Student Skills</h3><p className="text-xs text-slate-600 dark:text-slate-300">These profiles do not currently form a reciprocal skill match. No compatibility score is calculated.</p><div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">{listings.map(peer => <MatchCard key={peer.id} peer={peer} onRequest={() => onRequest(peer)} mode="hub" skillFilter={skillFilter} />)}</div></section>}
     </div>
   );
 }

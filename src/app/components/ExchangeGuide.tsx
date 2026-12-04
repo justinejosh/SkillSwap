@@ -1,22 +1,29 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { Button } from "@/app/components/ui/button";
 
 const dismissed = new Set<string>();
 type Guide = { id: string; text: string; href: string; action: string };
+function complete(key: string) {
+  dismissed.add(key);
+  try { localStorage.setItem(key, "done"); } catch { /* In-memory dismissal still applies. */ }
+}
 
 export function ExchangeGuide({ userId, candidates }: { userId: string | null; candidates: Guide[] }) {
   const [, refresh] = useState(0);
   const key = (id: string) => "knoxite-exchange-guide:" + userId + ":" + id;
-  if (!userId) return null;
-  const guide = candidates.find(({ id }) => {
+  const guide = userId ? candidates.find(({ id }) => {
     if (dismissed.has(key(id))) return false;
     try { return localStorage.getItem(key(id)) !== "done"; } catch { return true; }
-  });
+  }) : undefined;
+  const visibleKey = guide ? key(guide.id) : undefined;
+  useEffect(() => {
+    if (!visibleKey) return;
+    return () => complete(visibleKey);
+  }, [visibleKey]);
   if (!guide) return null;
   const dismiss = () => {
-    dismissed.add(key(guide.id));
-    try { localStorage.setItem(key(guide.id), "done"); } catch { /* In-memory dismissal still applies. */ }
+    complete(key(guide.id));
     refresh(value => value + 1);
   };
   return <aside aria-label="Exchange next step" className="rounded-xl border border-blue-200 bg-blue-50 p-3 text-sm text-slate-900 dark:border-blue-800 dark:bg-slate-900 dark:text-slate-100">

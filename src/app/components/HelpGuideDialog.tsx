@@ -23,7 +23,7 @@ export function HelpGuideDialog() {
             <p className="font-bold text-slate-900 dark:text-white">Matching</p>
             <p>Compatible peers teach a skill you want and want a skill you teach.</p>
             <p className="mt-1">WRMR match scores combine peer ratings (50%), completion (30%), and academic similarity (20%). A score is a share of the maximum 100-point ranking score, not a probability of swap success. Assessment badges do not affect scores.</p>
-            <p className="mt-1">Unranked peers lack one or more required metrics and can still match and swap. Match Details explains the missing evidence.</p>
+            <p className="mt-1">Unranked peers lack one or more required metrics and can still match and swap. Open a matched student’s portfolio to see their match evidence.</p>
           </div>
           <div>
             <p className="font-bold text-slate-900 dark:text-white">Skill Badges</p>

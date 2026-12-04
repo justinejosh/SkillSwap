@@ -44,6 +44,30 @@ test("both participants independently confirm Sessions 1 and 2 with completed-no
   expect(state.logPosts).toEqual([1, 2, 1, 2].map(sessionNumber => ({ sessionNumber, completedNow: true })));
   expect(state.rows).toHaveLength(0);
 });
+
+test("exchange headers stay in flow at all UAT widths in light and dark", async ({ page }, info) => {
+  const state = await fixture(page);
+  state.status = "CONFIRMED";
+  state.a = state.b = "2030-04-10T02:00:00Z";
+  for (const theme of ["light", "dark"]) {
+    await page.addInitScript(theme => localStorage.setItem("theme_a", theme), theme);
+    for (const path of ["/swap-details/flex", "/swap-agreement/flex"]) {
+      await page.goto(path);
+      const header = page.locator("header.knoxite-student-header");
+      const partner = page.getByText("Your swap partner", { exact: true });
+      await expect(partner).toBeVisible();
+      for (const width of [320, 360, 375, 390, 430, 768, 1280]) {
+        await page.setViewportSize({ width, height: 600 });
+        const headerBox = (await header.boundingBox())!, detailBox = (await partner.boundingBox())!;
+        expect(detailBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        if (width === 390) await page.screenshot({ path: info.outputPath(path.split("/")[1] + "-" + theme + ".png") });
+      }
+      await page.evaluate(() => window.scrollTo(0, 150));
+      await expect.poll(async () => (await header.boundingBox())!.y).toBeLessThan(0);
+    }
+  }
+});
 test("total-only agreement supports both approvals and stays responsive without fixed-hour fields",async({page})=>{
   const state=await fixture(page);await page.goto("/swap-agreement/flex");
   await page.getByRole("button",{name:"Continue",exact:true}).click();

@@ -3,6 +3,8 @@ import { PrismaClient } from "@prisma/client";
 import { actor } from "../middleware/authMiddleware";
 import { HttpError, onlyKeys, text } from "../lib/http";
 import { assertParticipant } from "./swaps";
+import { validateChatContent } from "../services/chatContent";
+import { clientSubmissionId, createOnce } from "../services/clientSubmission";
 export function chatRouter(db: PrismaClient) {
   const router = express.Router();
   async function conversation(
@@ -21,7 +23,7 @@ export function chatRouter(db: PrismaClient) {
     return swap;
   }
   router.post("/send", async (req, res) => {
-    onlyKeys(req.body, ["swapId", "receiverId", "content"]);
+    onlyKeys(req.body, ["swapId", "receiverId", "content", "submissionId"]);
     const swapId = text(req.body.swapId, "Swap");
     const receiverId = text(req.body.receiverId, "Receiver");
     const swap = await conversation(swapId, actor(req), receiverId);
@@ -30,14 +32,15 @@ export function chatRouter(db: PrismaClient) {
         409,
         "This conversation is read-only because the exchange has ended.",
       );
-    const message = await db.message.create({
-      data: {
-        swapId,
-        senderId: actor(req),
-        receiverId,
-        content: text(req.body.content, "Message", 4000),
-      },
-    });
+    const id = clientSubmissionId(req.body.submissionId);
+    const senderId = actor(req);
+    const content = validateChatContent(req.body.content);
+    const message = await createOnce(id,
+      () => db.message.create({ data: { id, swapId, senderId, receiverId, content } }),
+      async id => {
+        const saved = await db.message.findUnique({ where: { id } });
+        return saved?.senderId === senderId && saved.receiverId === receiverId && saved.swapId === swapId && saved.content === content ? saved : null;
+      });
     res.status(201).json(message);
   });
   router.get("/conversation/:partnerId", async (req, res) => {

@@ -218,12 +218,12 @@ export default function DashboardPage() {
   return (
     <div className="knoxite-surface min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
       <div className="sticky top-4 z-30 px-4 sm:px-6">
-        <header className="max-w-7xl mx-auto flex items-center justify-between gap-2 px-3 sm:px-5 py-3 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <header className="knoxite-student-header max-w-7xl mx-auto">
           <div
             onClick={() => navigate("/dashboard")}
             className="flex items-center gap-2.5 cursor-pointer"
           >
-            <div className="size-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-600/25">
+            <div className="knoxite-student-logo">
               K
             </div>
             <div className="flex items-baseline gap-2">

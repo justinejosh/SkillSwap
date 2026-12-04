@@ -38,7 +38,7 @@ test("notification feed uses the authenticated recipient and only emits committe
     } },
   };
   const app = express();
-  app.use((req, _res, next) => { req.userId = "student"; next(); });
+  app.use((req, _res, next) => { req.userId = "student"; req.userRole = "USER"; next(); });
   app.use("/notifications", notificationsRouter(db as unknown as PrismaClient));
   app.use(errorHandler);
   const server = app.listen(0, "127.0.0.1");

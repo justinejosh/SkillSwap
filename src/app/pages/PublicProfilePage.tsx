@@ -1,9 +1,12 @@
+import { ReciprocalExchange } from "@/app/components/ReciprocalExchange";
+import type { PeerMatch } from "@/app/components/MatchCard";
+import { useVerifiedUser } from "@/app/components/AuthGuard";
 import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
 import { Button } from "@/app/components/ui/button";
 import { ArrowLeft, GraduationCap, Star, Repeat, Users } from "lucide-react";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams, useLocation } from "react-router";
 import { api } from "@/app/lib/api";
 import { currentAccountId } from "@/app/lib/theme";
 import {
@@ -250,8 +253,32 @@ export function PortfolioContent({ profile }: { profile: PublicProfile }) {
   );
 }
 
+function ProfileMatchEvidence({ peer }: { peer: Pick<PeerMatch, "id" | "matchScore" | "matchDetails" | "matchingOfferedSkills" | "matchingWantedSkills"> }) {
+  const detail = peer.matchDetails;
+  return (
+    <details data-match-evidence className="@container mb-4 text-xs text-slate-600 dark:text-slate-300">
+          <summary className="w-fit cursor-pointer rounded-lg py-1 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300">Match evidence</summary>
+          <div className="space-y-3 pt-2">
+        {!!peer.matchingOfferedSkills?.length && !!peer.matchingWantedSkills?.length && <ReciprocalExchange learn={peer.matchingOfferedSkills} teach={peer.matchingWantedSkills} />}
+        {detail && <div className="space-y-2 text-xs leading-relaxed">
+          {detail.uniqueRatingPartners === undefined ? <p>Distinct rating partners: Unavailable</p> : <p>Peer feedback from {detail.uniqueRatingPartners} distinct {detail.uniqueRatingPartners === 1 ? "partner" : "partners"}</p>}
+          <p>Peer rating: {detail.averageRating === null ? "No validated ratings" : `${detail.averageRating.toFixed(1)}/5 (${detail.ratingCount} reviews)`}</p>
+          <p>Exchange completion: {detail.completionRate === null ? "Insufficient reliable history" : `${(detail.completionRate * 100).toFixed(1)}%`}</p>
+          <p>Academic similarity: {detail.proximity.value === null ? "Unavailable" : `${Math.round(detail.proximity.value * 100)}%`}. {detail.proximity.reason}</p>
+          {detail.uniqueRatingPartners === 1 && <p>Limited evidence: peer feedback comes from one partner. The score can change as more validated exchanges are recorded.</p>}
+          {peer.matchScore === null && <div className="space-y-1"><p>Reciprocal match; ranking awaits: {detail.missing.join("; ")}.</p><p>You can request a swap while this score is unavailable.</p></div>}
+        </div>}
+        {!detail && <p>Match evidence is currently unavailable.</p>}
+          </div>
+        </details>
+  );
+}
+
 export default function PublicProfilePage() {
   const { userId } = useParams();
+  const { state } = useLocation();
+  const viewer = useVerifiedUser();
+  const evidence = viewer && state?.matchViewer === viewer.id ? state.matchEvidence : null;
   const navigate = useNavigate();
   const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [error, setError] = useState("");
@@ -290,13 +317,13 @@ export default function PublicProfilePage() {
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
       {/* Consistent Floating Glass Header */}
       <div className="sticky top-4 z-30 px-4 sm:px-6">
-        <header className="max-w-4xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <header className="knoxite-student-header max-w-4xl mx-auto">
           <div className="flex items-center gap-2.5">
             <Button
               variant="ghost"
               size="icon"
               onClick={handleBack}
-              className="size-9 rounded-xl text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-700 transition-colors shrink-0"
+              className="knoxite-student-back text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-700 transition-colors shrink-0"
               title="Go Back"
               aria-label="Go Back"
             >
@@ -310,7 +337,7 @@ export default function PublicProfilePage() {
               aria-label="Knoxite dashboard"
               className="flex items-center gap-2.5 rounded-lg"
             >
-              <div className="size-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-600/25">
+              <div className="knoxite-student-logo">
                 K
               </div>
               <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
@@ -328,7 +355,10 @@ export default function PublicProfilePage() {
               {error}
             </p>
           ) : profile ? (
-            <PortfolioContent profile={profile} />
+            <>
+              {evidence?.id === userId && <ProfileMatchEvidence peer={evidence} />}
+              <PortfolioContent profile={profile} />
+            </>
           ) : (
             <LoadingContent
               layout="profile"

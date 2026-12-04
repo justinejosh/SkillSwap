@@ -526,13 +526,13 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     await expect(group).toBeVisible();
     await expect(group.getByText("Unranked", { exact: true })).toBeVisible();
     await group.getByRole("button", { name: "Show", exact: true }).click();
-    await group.getByText("Match Details", { exact: true }).click();
-    await expect(
-      group.getByText(
-        "You can request a swap while this score is unavailable.",
-        { exact: true },
-      ),
-    ).toBeVisible();
+    await expect(group.getByText("Match Details", { exact: true })).toHaveCount(0);
+    await group.getByRole("link", { name: "View Profile to See Skills", exact: true }).click();
+    await page.getByText("Match evidence", { exact: true }).click();
+    await expect(page.locator("[data-match-evidence]")).toContainText("You can request a swap while this score is unavailable.");
+    await page.goBack();
+    if (path === "/knox-hub") await page.getByRole("button", { name: "Compatible Matches", exact: true }).click();
+    await group.getByRole("button", { name: "Show", exact: true }).click();
     await expect(page.getByText("1 match found", { exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Match groups", exact: true })).toHaveCount(0);
     const request = group.getByRole("button", {
@@ -623,7 +623,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     await expect(page.locator("main")).not.toContainText("WRMR");
     const first = scored.getByRole("article").first();
     await first.getByRole("button", { name: "Show", exact: true }).click();
-    await expect(first).toContainText("Peer rating:");
+    await expect(first).not.toContainText("Peer rating:");
     await expect(page.getByText("How matching works", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "How Knoxite Works", exact: true }).click();
     const help = page.getByRole("dialog");
@@ -631,12 +631,17 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     await expect(help).toContainText("maximum 100-point ranking score");
     await expect(help).toContainText("not a probability of swap success");
     await page.keyboard.press("Escape");
-    await expect(first).toContainText("Limited evidence: peer feedback comes from one partner.");
+    await expect(first).not.toContainText("Limited evidence: peer feedback comes from one partner.");
     await expect(first.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
     const unranked = page.getByRole("region", { name: "Matches awaiting enough evidence (1)", exact: true });
     await expect(unranked).not.toContainText("% Match Score");
     await unranked.getByRole("button", { name: "Show", exact: true }).click();
     await expect(unranked.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
+    await page.route("**/api/users/fixture-B/profile", route => route.fulfill({ json: { ...state.matches[0], metrics: { averageRating: null, ratingCount: 0, completedSwaps: null } } }));
+    await first.getByRole("link", { name: "View Profile to See Skills", exact: true }).click();
+    await page.getByText("Match evidence", { exact: true }).click();
+    await expect(page.locator("[data-match-evidence]")).toContainText("Peer rating:");
+    await expect(page.locator("[data-match-evidence]")).toContainText("Limited evidence: peer feedback comes from one partner.");
   });
   test(`match score rounding and missing values remain distinct at ${path}`, async ({ page }) => {
     const state = await fixture(page);

@@ -207,13 +207,13 @@ export default function ProfilePage() {
   return (
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
       <div className="sticky top-3 z-30 px-4 sm:px-6">
-        <header className="max-w-4xl mx-auto flex items-center justify-between px-4 sm:px-5 py-2.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <header className="knoxite-student-header max-w-4xl mx-auto">
           <div className="flex items-center gap-2.5">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => navigate("/dashboard")}
-              className="size-8 rounded-xl text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-700 transition-colors shrink-0"
+              className="knoxite-student-back text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-700 transition-colors shrink-0"
               title="Back to Dashboard"
             >
               <ArrowLeft className="size-4" />
@@ -226,7 +226,7 @@ export default function ProfilePage() {
               aria-label="Knoxite dashboard"
               className="flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300"
             >
-              <div className="size-8 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-base shadow-md shadow-blue-600/25">
+              <div className="knoxite-student-logo">
                 K
               </div>
               <span className="text-lg font-black text-slate-900 dark:text-white tracking-tight">

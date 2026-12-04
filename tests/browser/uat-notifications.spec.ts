@@ -40,3 +40,35 @@ test("student notifications baseline history, show new events once and persist u
   await expect(popup).toHaveCount(0);
   expect(await page.evaluate(() => Number(localStorage.getItem("knoxite-notifications:student:read")))).toBeGreaterThan(0);
 });
+
+test("an accepted request guides only its requester to the pending agreement and honors Later", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("knoxite_token", "fixture-guide-session");
+    localStorage.setItem("knoxite_onboarding_completed", "true");
+  });
+  await page.route("**/*", async route => {
+    const url = new URL(route.request().url());
+    if (url.origin === "http://127.0.0.1:5174") return route.continue();
+    if (url.origin !== "http://127.0.0.1:5009") return route.abort();
+    if (url.pathname === "/api/profile") return route.fulfill({ json: { id: "student", name: "Synthetic Student", role: "USER" } });
+    if (url.pathname === "/api/notifications") return route.fulfill({ json: { events: [{
+      id: "accepted:request", kind: "accepted", title: "Swap request accepted", description: "Review the agreement.", at: "2026-12-04T03:00:00Z",
+      swapId: "exchange", href: "/swap-agreement/exchange",
+    }] } });
+    if (url.pathname === "/api/swaps") return route.fulfill({ json: [{
+      id: "exchange", requesterId: "student", receiverId: "peer", status: "PENDING_AGREEMENT",
+      receiver: { id: "peer", name: "Synthetic Peer" }, requester: { id: "student", name: "Synthetic Student" },
+      offeredSkill: { name: "Python Programming Fundamentals" }, wantedSkill: { name: "Java Programming Fundamentals" },
+    }] });
+    return route.fulfill({ json: [] });
+  });
+  await page.goto("/dashboard");
+  const guide = page.getByRole("complementary", { name: "Exchange next step" });
+  await expect(guide).toContainText("Your swap request was accepted.");
+  await expect(guide.getByRole("link", { name: "View Agreement" })).toHaveAttribute("href", "/swap-agreement/exchange");
+  await guide.getByRole("button", { name: "Later" }).press("Enter");
+  await expect(guide).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Active Swaps" })).toBeVisible();
+  await expect(guide).toHaveCount(0);
+});

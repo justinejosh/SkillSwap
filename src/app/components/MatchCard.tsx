@@ -1,9 +1,9 @@
 import { Link } from "react-router";
 import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { ReciprocalExchange } from "./ReciprocalExchange";
 import { Button } from "@/app/components/ui/button";
 import { AssessmentTier } from "./AssessmentBadge";
+import { useVerifiedUser } from "./AuthGuard";
 export interface PeerMatch {
   id: string;
   name: string;
@@ -78,7 +78,7 @@ function getSkillPills(
   }
 
   // When Compatible Matches is toggled with no skill filter active, surface the mutual skills directly
-  if (mode === "matches") {
+  {
     const pills: {
       prefix: string;
       skillName: string;
@@ -86,8 +86,8 @@ function getSkillPills(
       className: string;
     }[] = [];
 
-    const mutualOffered = peer.matchingOfferedSkills ?? [];
-    const mutualWanted = peer.matchingWantedSkills ?? [];
+    const mutualOffered = (mode === "matches" ? peer.matchingOfferedSkills : peer.offeredSkills) ?? [];
+    const mutualWanted = (mode === "matches" ? peer.matchingWantedSkills : peer.wantedSkills) ?? [];
 
     if (mutualOffered.length > 0) {
       pills.push({
@@ -112,7 +112,6 @@ function getSkillPills(
     return pills;
   }
 
-  return [];
 }
 
 export function MatchCard({
@@ -127,7 +126,7 @@ export function MatchCard({
   skillFilter?: string | null;
 }) {
   const isReciprocal = peerIsReciprocal(peer);
-  const detail = isReciprocal ? peer.matchDetails : null;
+  const viewer = useVerifiedUser();
   const skillPills = getSkillPills(peer, skillFilter, mode);
   const [expanded, setExpanded] = useState(false);
   const listId = useId();
@@ -146,9 +145,9 @@ export function MatchCard({
           <div className="min-w-0">
             <h3 className="break-words text-base font-semibold text-slate-900 dark:text-white">{peer.name}</h3>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              <span className="inline-flex max-w-full rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200">
-                {!isReciprocal ? "Marketplace listing" : peer.matchScore === null ? "Unranked" : `${peer.matchScore.toFixed(1)}% Match Score`}
-              </span>
+              {isReciprocal && <span className="inline-flex max-w-full rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200">
+                {peer.matchScore === null ? "Unranked" : `${peer.matchScore.toFixed(1)}% Match Score`}
+              </span>}
               {skillPills.map(pill => (
                 <span key={`${pill.prefix}-${pill.skillName}`} title={`${pill.prefix}: ${pill.skillName}`} className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold sm:max-w-[220px] ${pill.className}`}>
                   <span className="shrink-0 opacity-80">{pill.prefix}:</span>
@@ -166,24 +165,12 @@ export function MatchCard({
       </div>
       <div id={listId} hidden={!expanded} className="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
         <div className="flex flex-wrap items-center gap-2">
-          <Link to={`/students/${peer.id}`} className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/50">View Profile to See Skills</Link>
-          <Button className="bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500" onClick={onRequest} disabled={!isReciprocal || peer.hasActiveSwap}>{peer.hasActiveSwap ? "Active / Pending Swap" : isReciprocal ? "Request Swap" : "No Mutual Skill Match"}</Button>
+          <Link to={`/students/${peer.id}`} state={isReciprocal && viewer ? {
+            matchViewer: viewer.id,
+            matchEvidence: { id: peer.id, matchScore: peer.matchScore, matchDetails: peer.matchDetails, matchingOfferedSkills: peer.matchingOfferedSkills, matchingWantedSkills: peer.matchingWantedSkills },
+          } : undefined} className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/50">View Profile to See Skills</Link>
+          {isReciprocal && <Button className="bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500" onClick={onRequest} disabled={peer.hasActiveSwap}>{peer.hasActiveSwap ? "Active / Pending Swap" : "Request Swap"}</Button>}
         </div>
-        {isReciprocal && <details className="text-xs text-slate-600 dark:text-slate-300">
-          <summary className="w-fit cursor-pointer rounded-lg py-1 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300">Match Details</summary>
-          <div className="space-y-3 pt-2">
-        {isReciprocal && !!peer.matchingOfferedSkills?.length && !!peer.matchingWantedSkills?.length && <ReciprocalExchange learn={peer.matchingOfferedSkills} teach={peer.matchingWantedSkills} />}
-        {detail && <div className="space-y-2 text-xs leading-relaxed">
-          {detail.uniqueRatingPartners === undefined ? <p>Distinct rating partners: Unavailable</p> : <p>Peer feedback from {detail.uniqueRatingPartners} distinct {detail.uniqueRatingPartners === 1 ? "partner" : "partners"}</p>}
-          <p>Peer rating: {detail.averageRating === null ? "No validated ratings" : `${detail.averageRating.toFixed(1)}/5 (${detail.ratingCount} reviews)`}</p>
-          <p>Exchange completion: {detail.completionRate === null ? "Insufficient reliable history" : `${(detail.completionRate * 100).toFixed(1)}%`}</p>
-          <p>Academic similarity: {detail.proximity.value === null ? "Unavailable" : `${Math.round(detail.proximity.value * 100)}%`}. {detail.proximity.reason}</p>
-          {detail.uniqueRatingPartners === 1 && <p>Limited evidence: peer feedback comes from one partner. The score can change as more validated exchanges are recorded.</p>}
-          {peer.matchScore === null && <div className="space-y-1"><p>Reciprocal match; ranking awaits: {detail.missing.join("; ")}.</p><p>You can request a swap while this score is unavailable.</p></div>}
-        </div>}
-        {!detail && <p>Match evidence is currently unavailable.</p>}
-          </div>
-        </details>}
       </div>
     </article>
   );

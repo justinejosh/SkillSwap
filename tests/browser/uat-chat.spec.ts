@@ -66,8 +66,20 @@ test("Chat composition keeps newlines and rejected drafts at all requested width
   expect(posts).toEqual([draft, draft]);
   await expect(log.getByText(draft)).toBeInViewport();
   await page.setViewportSize({ width: 320, height: 420 });
+  await input.fill("A draft at 320px");
   await expect(send).toBeInViewport();
+  await expect(send).toBeEnabled();
+  await expect.poll(async () => (await log.boundingBox())!.height).toBeGreaterThanOrEqual(30);
   await page.screenshot({ path: info.outputPath("chat-320-short.png") });
+  await expect.poll(async () => send.evaluate(node => {
+    const button = node.getBoundingClientRect(), card = node.closest("[data-slot='card']")!.getBoundingClientRect();
+    const atBottom = document.elementFromPoint(button.x + button.width / 2, button.bottom - 2);
+    return {
+      insideCard: button.bottom <= card.bottom && button.right <= card.right,
+      insideViewport: button.bottom <= innerHeight && button.top >= 0,
+      clickable: atBottom?.closest("button") === node,
+    };
+  })).toEqual({ insideCard: true, insideViewport: true, clickable: true });
 });
 
 test("Chat polling preserves older-message scroll and offers a jump to latest", async ({ page }) => {
@@ -87,4 +99,42 @@ test("Chat polling preserves older-message scroll and offers a jump to latest", 
   await jump.click();
   await expect(log.getByText("Newest synthetic message")).toBeInViewport();
   await expect(jump).toHaveCount(0);
+});
+
+test("Chat safely links HTTP and ordinary domains while rendering hostile markup as text", async ({ page }) => {
+  const { log, messages } = await chat(page);
+  const content = "Read (https://example.org/docs), then example.com/path.\n<script>window.executed=true</script> javascript:alert(1) data:text/html,x https://[broken]";
+  messages.push({ id: "links", content, senderId: "peer", createdAt: new Date().toISOString() });
+  const link = log.getByRole("link", { name: "https://example.org/docs", exact: true });
+  await expect(link).toHaveAttribute("href", "https://example.org/docs");
+  await expect(link).toHaveAttribute("target", "_blank");
+  await expect(link).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(log.getByRole("link", { name: "example.com/path", exact: true })).toHaveAttribute("href", "https://example.com/path");
+  await expect(log.getByRole("link")).toHaveCount(2);
+  expect(await log.textContent()).toContain(content);
+  expect(await page.evaluate(() => (window as Window & { executed?: boolean }).executed)).toBeUndefined();
+  await expect(log.locator("script")).toHaveCount(0);
+});
+
+test.describe("touch conversation", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test("Chat touch scrolling and multiline Enter keep Send available in a short viewport", async ({ page, context }) => {
+    await page.setViewportSize({ width: 390, height: 680 });
+    const { log, input, posts } = await chat(page);
+    await expect(log.getByText("Synthetic message 31", { exact: true })).toBeInViewport();
+    const region = (await log.boundingBox())!;
+    const initial = await log.evaluate(node => node.scrollTop);
+    const touch = await context.newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: region.x + 60, y: region.y + 50 }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: region.x + 60, y: region.y + 145 }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.poll(() => log.evaluate(node => node.scrollTop)).toBeLessThan(initial);
+    await input.tap();
+    await page.setViewportSize({ width: 390, height: 420 });
+    await input.fill("Mobile first line");
+    await input.press("Enter");
+    await expect(input).toHaveValue("Mobile first line\n");
+    expect(posts).toHaveLength(0);
+    await expect(page.getByRole("button", { name: "Send message" })).toBeInViewport();
+  });
 });

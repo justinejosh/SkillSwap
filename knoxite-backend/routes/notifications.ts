@@ -1,12 +1,12 @@
 import express from "express";
 import { PrismaClient } from "@prisma/client";
-import { actor } from "../middleware/authMiddleware";
+import { actor, requireStudent } from "../middleware/authMiddleware";
 
 const feedSize = 100;
 
 export function notificationsRouter(db: PrismaClient) {
   const router = express.Router();
-  router.get("/", async (req, res) => {
+  router.get("/", requireStudent, async (req, res) => {
     const userId = actor(req);
     const participant = { OR: [{ requesterId: userId }, { receiverId: userId }] };
     const [incoming, outgoing, swaps, messages, comments, confirmations] = await Promise.all([

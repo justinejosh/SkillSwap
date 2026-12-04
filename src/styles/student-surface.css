@@ -5,3 +5,14 @@
 .dark .knoxite-surface {
   background-color: #020617;
 }
+.knoxite-student-header {
+  @apply flex min-h-[62px] items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/85 px-3 py-2 shadow-xs backdrop-blur-md sm:px-5 dark:border-slate-800 dark:bg-slate-900/85;
+}
+
+.knoxite-student-logo {
+  @apply flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-lg font-black text-white shadow-md shadow-blue-600/25;
+}
+
+.knoxite-student-back {
+  @apply size-9 shrink-0 rounded-xl;
+}

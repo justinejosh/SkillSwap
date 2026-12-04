@@ -270,7 +270,7 @@ export default function SwapAgreementPage() {
       <div className="knoxite-surface min-h-screen pb-12 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
         {confirmationDialog}
         <div className="relative z-30 pt-4 px-4 sm:px-6">
-          <header className="mx-auto flex max-w-[800px] items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3.5 shadow-xs backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/85 sm:px-5">
+          <header className="knoxite-student-header mx-auto max-w-[800px]">
             <div className="flex min-w-0 items-center gap-2.5">
               <Button
                 variant="ghost"
@@ -414,13 +414,13 @@ export default function SwapAgreementPage() {
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans pb-20 flex flex-col relative overflow-x-hidden transition-colors duration-200">
       {confirmationDialog}
       <div className="relative z-30 pt-4 px-4 sm:px-6">
-        <header className="max-w-xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
+        <header className="knoxite-student-header max-w-xl mx-auto">
           <div className="flex items-center gap-2.5">
             <Button
               variant="ghost"
               size="icon"
               onClick={() => navigate(-1)}
-              className="size-9 rounded-xl text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-700 transition-colors shrink-0"
+              className="knoxite-student-back text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-700 transition-colors shrink-0"
               title="Return"
             >
               <ArrowLeft className="size-5" />
@@ -432,7 +432,7 @@ export default function SwapAgreementPage() {
               onClick={() => navigate("/dashboard")}
               className="flex items-center gap-2.5 cursor-pointer"
             >
-              <div className="size-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-600/25">
+              <div className="knoxite-student-logo">
                 K
               </div>
               <div className="flex items-baseline gap-2">

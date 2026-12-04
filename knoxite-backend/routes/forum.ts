@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import { actor } from "../middleware/authMiddleware";
 import { HttpError, onlyKeys, text } from "../lib/http";
 import { transaction } from "../lib/transaction";
+import { clientSubmissionId, createOnce } from "../services/clientSubmission";
 export function forumRouter(db: PrismaClient) {
   const router = express.Router();
   const author = { select: { id: true, name: true, avatarUrl: true } } as const;
@@ -42,18 +43,18 @@ export function forumRouter(db: PrismaClient) {
     res.json(post);
   });
   router.post("/posts/:id/comments", async (req, res) => {
-    onlyKeys(req.body, ["content"]);
-    res
-      .status(201)
-      .json(
-        await db.comment.create({
-          data: {
-            postId: String(req.params.id),
-            authorId: actor(req),
-            content: text(req.body.content, "Comment", 5000),
-          },
-        }),
-      );
+    onlyKeys(req.body, ["content", "submissionId"]);
+    const id = clientSubmissionId(req.body.submissionId);
+    const postId = String(req.params.id);
+    const authorId = actor(req);
+    const content = text(req.body.content, "Comment", 5000);
+    const comment = await createOnce(id,
+      () => db.comment.create({ data: { id, postId, authorId, content } }),
+      async id => {
+        const saved = await db.comment.findUnique({ where: { id } });
+        return saved?.authorId === authorId && saved.postId === postId && saved.content === content ? saved : null;
+      });
+    res.status(201).json(comment);
   });
   router.delete("/posts/:postId/comments/:commentId", async (req, res) => {
     const userId = actor(req);

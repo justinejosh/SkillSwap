@@ -1,3 +1,4 @@
+import { ChatMessageText } from "@/app/components/ChatMessageText";
 import { ExchangeGuide } from "@/app/components/ExchangeGuide";
 import { useStudentNotices } from "@/app/components/StudentNotifications";
 import { LoadingContent } from "@/app/components/PageSkeleton";
@@ -74,6 +75,7 @@ export default function ChatPage() {
   const [newMessages, setNewMessages] = useState(false);
   const [visibleHeight, setVisibleHeight] = useState<number>();
   const inFlight = useRef(new Set<string>());
+  const attempts = useRef(new Map<string, { id: string; content: string }>());
   const threadId: string = selectedPartner?.swapId || "";
   const messages = threads[threadId];
   const messageInput = drafts[threadId] || "";
@@ -254,7 +256,7 @@ export default function ChatPage() {
       const prepended = previous.firstId && messages[0]?.id !== previous.firstId
         && messages.at(-1)?.id === previous.lastId;
       viewport.scrollTop = previous.top + (prepended ? viewport.scrollHeight - previous.height : 0);
-      if (previous.lastId !== messages.at(-1)?.id) setNewMessages(true);
+      setNewMessages(previous.lastId !== messages.at(-1)?.id);
       positions.current.set(threadId, { ...previous, top: viewport.scrollTop, height: viewport.scrollHeight, firstId: messages[0]?.id });
     }
   }, [threadId, messages]);
@@ -273,16 +275,20 @@ export default function ChatPage() {
     if (!messageInput.trim() || messageInput.length > MESSAGE_LIMIT || !selectedPartner || inFlight.current.has(threadId)) return;
 
     inFlight.current.add(threadId);
+    const priorAttempt = attempts.current.get(threadId);
+    const submissionId = priorAttempt?.content === messageInput ? priorAttempt.id : crypto.randomUUID();
+    attempts.current.set(threadId, { id: submissionId, content: messageInput });
     setSending(prev => [...prev, threadId]);
     setSendErrors(prev => ({ ...prev, [threadId]: "" }));
     try {
       const res = await authenticatedFetch(`${API_BASE_URL}/chat/send`, {
         method: "POST",
         headers: { "Content-Type": "application/json", "bypass-tunnel-reminder": "true" },
-        body: JSON.stringify({ receiverId: selectedPartner.id, content: messageInput, swapId: threadId }),
+        body: JSON.stringify({ receiverId: selectedPartner.id, content: messageInput, swapId: threadId, submissionId }),
       });
       const result = await res.json();
       if (!res.ok) throw new Error(result.error || "Unable to send your message. Try again.");
+      attempts.current.delete(threadId);
       forceLatest.current.add(threadId);
       setThreads(prev => ({ ...prev, [threadId]: [...(prev[threadId] || []).filter(message => message.id !== result.id), result] }));
       setDrafts(prev => prev[threadId] === messageInput ? { ...prev, [threadId]: "" } : prev);
@@ -296,13 +302,13 @@ export default function ChatPage() {
 
   const header = (
     <div className="flex-none pt-4 px-4 sm:px-6 z-30">
-      <header className="max-w-7xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
+      <header className="knoxite-student-header max-w-7xl mx-auto">
         <div className="flex items-center gap-2.5">
           <Button
             variant="ghost"
             size="icon"
             onClick={handleBackClick}
-            className="size-9 rounded-xl text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-700 transition-colors shrink-0"
+            className="knoxite-student-back text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-700 transition-colors shrink-0"
             title="Return"
           >
             <ArrowLeft className="size-5" />
@@ -314,7 +320,7 @@ export default function ChatPage() {
             onClick={() => navigate("/dashboard")}
             className="flex items-center gap-2.5 cursor-pointer"
           >
-            <div className="size-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-600/25">
+            <div className="knoxite-student-logo">
               K
             </div>
             <div className="flex items-baseline gap-2">
@@ -386,7 +392,7 @@ export default function ChatPage() {
       {header}
 
       <div className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 overflow-hidden min-h-0 relative z-10">
-        <div className="grid grid-cols-12 gap-4 h-full min-h-0">
+        <div className="grid grid-cols-12 grid-rows-[minmax(0,1fr)] gap-4 h-full min-h-0">
           <Card
             className={`${
               selectedPartner ? "hidden md:flex" : "flex"
@@ -463,13 +469,13 @@ export default function ChatPage() {
           <Card
             className={`${
               !selectedPartner ? "hidden md:flex" : "flex"
-            } col-span-12 md:col-span-8 bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 flex-col overflow-hidden min-w-0 min-h-0 h-full rounded-3xl shadow-xs`}
+            } col-span-12 md:col-span-8 bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 flex-col gap-0 overflow-hidden min-w-0 min-h-0 h-full rounded-3xl shadow-xs`}
           >
             {selectedPartner ? (
               <>
-                <CardHeader className="border-b border-slate-100 dark:border-slate-800 flex-none px-5 py-3.5 bg-white dark:bg-slate-900">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-3 min-w-0">
+                <CardHeader className="block min-w-0 border-b border-slate-100 dark:border-slate-800 flex-none px-3 py-2.5 [.border-b]:pb-2.5 sm:px-5 bg-white dark:bg-slate-900">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-1 basis-44 items-center gap-2 min-w-0">
                       <Avatar className="size-10 shrink-0 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700">
                         <AvatarImage
                           src={
@@ -482,10 +488,10 @@ export default function ChatPage() {
                         </AvatarFallback>
                       </Avatar>
                       <div className="min-w-0">
-                        <CardTitle className="text-sm md:text-base text-slate-900 dark:text-white font-bold truncate">
+                        <CardTitle className="text-sm md:text-base text-slate-900 dark:text-white font-bold leading-tight [overflow-wrap:anywhere]">
                           {selectedPartner.user}
                         </CardTitle>
-                        <p className="text-[10px] md:text-xs text-blue-600 dark:text-blue-400 font-semibold truncate">
+                        <p className="text-[10px] md:text-xs text-blue-600 dark:text-blue-400 font-semibold [overflow-wrap:anywhere]">
                           {selectedPartner.fullSwapInfo || selectedPartner.swapInfo}
                         </p>
                       </div>
@@ -494,21 +500,22 @@ export default function ChatPage() {
                     <Button
                       variant="outline"
                       size="sm"
+                      title="View Agreement"
                       onClick={() =>
                         navigate(
                           `/swap-agreement/${selectedPartner.swapId}?from=chat&partnerId=${encodeURIComponent(selectedPartner.id)}`,
                         )
                       }
-                      className={`text-[10px] md:text-xs gap-1.5 rounded-xl h-8 px-3.5 shrink-0 font-bold ${secondaryButtonClass}`}
+                      className={`text-[10px] md:text-xs gap-1.5 rounded-xl min-h-9 px-2 min-[390px]:px-3.5 shrink-0 font-bold ${secondaryButtonClass}`}
                     >
                       <FileCheck className="size-3.5" aria-hidden="true" />
-                      View Agreement
+                      <span className="sr-only min-[390px]:not-sr-only">View Agreement</span>
                     </Button>
                   </div>
                 </CardHeader>
 
-                {selectedPartner.active && <div className="shrink-0 px-3 pt-2">
-                  <ExchangeGuide userId={currentUser.id} candidates={[{ id: "chat:" + threadId, text: "Coordinate your sessions here. After each session, confirm your participation in Swap Tracking. Your partner confirms independently.", href: "/swap-details/" + encodeURIComponent(threadId), action: "View Swap Tracking" }]} />
+                {selectedPartner.active && <div className="min-h-0 max-h-[24%] shrink overflow-y-auto px-3 pt-2 [&>aside]:p-2 [&>aside]:text-xs [&>aside]:leading-4">
+                  <ExchangeGuide userId={currentUser.id} candidates={[{ id: "chat:" + threadId, text: "Plan sessions here. After each session, confirm in Swap Tracking. Your partner confirms independently.", href: "/swap-details/" + encodeURIComponent(threadId), action: "View Swap Tracking" }]} />
                 </div>}
                 <CardContent className="flex-1 overflow-hidden p-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
                   <div key={threadId} ref={scrollRef} role="region" aria-label="Conversation messages" tabIndex={0} onScroll={rememberScroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [overflow-anchor:none]">
@@ -528,7 +535,7 @@ export default function ChatPage() {
                               }`}
                             >
                               <p className="text-sm font-normal leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
-                                {m.content}
+                                <ChatMessageText content={m.content} />
                               </p>
                               <span
                                 className={`text-[10px] mt-1 block font-medium ${
@@ -556,6 +563,7 @@ export default function ChatPage() {
                         <textarea
                           ref={composerRef}
                           rows={1}
+                          enterKeyHint="enter"
                           aria-label="Message"
                           aria-describedby={messageInput.length >= MESSAGE_LIMIT - 200 ? "chat-length" : undefined}
                           value={messageInput}
