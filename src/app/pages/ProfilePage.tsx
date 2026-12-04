@@ -290,9 +290,9 @@ export default function ProfilePage() {
                   <div
                     role="group"
                     aria-label="Exchange statistics"
-                    className="grid grid-cols-3 divide-x divide-slate-200/80 dark:divide-slate-700 mt-4 py-3 px-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 w-full max-w-md"
+                    className="grid grid-cols-3 divide-x divide-slate-200/80 dark:divide-slate-700 mt-4 py-3 px-0 sm:px-2 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 w-full max-w-md"
                   >
-                    <div className="min-w-0 text-center px-1 sm:px-2">
+                    <div className="min-w-0 text-center px-0 sm:px-2">
                       <span className="text-[10px] text-slate-500 dark:text-slate-400 uppercase font-bold tracking-widest block mb-0.5">
                         Rating
                       </span>

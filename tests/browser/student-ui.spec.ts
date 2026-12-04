@@ -381,8 +381,25 @@ test("responsive student polish keeps headings readable and full badge guidance 
       if(width===320)await page.screenshot({path:info.outputPath(`dashboard-${theme}.png`)});
       await page.goto("/profile");
       await expect(page.getByRole("main")).not.toHaveCSS("position","fixed");
-      await expect(page.getByRole("group",{name:"Exchange statistics"}).getByText("No reviews yet",{exact:true})).toBeVisible();
-      expect((await page.getByRole("group",{name:"Exchange statistics"}).getByText("No reviews yet",{exact:true}).boundingBox())!.height).toBeLessThan(44);
+      const statistics=page.getByRole("group",{name:"Exchange statistics"});
+      const noReviews=statistics.getByText("No reviews yet",{exact:true});
+      await expect(noReviews).toBeVisible();
+      // A wider fallback reproduces Linux's three-line wrap on Windows too.
+      for(const font of ["","Arial, sans-serif","Verdana, sans-serif"]){
+        await noReviews.evaluate((el,font)=>el.style.fontFamily=font,font);
+        expect((await noReviews.boundingBox())!.height).toBeLessThan(44);
+        const layout=await noReviews.evaluate(el=>{
+          const box=el.getBoundingClientRect(),column=el.parentElement!.parentElement!.getBoundingClientRect();
+          const range=document.createRange();range.selectNodeContents(el);
+          return {fontSize:parseFloat(getComputedStyle(el).fontSize),visible:getComputedStyle(el).visibility,
+            fits:[...range.getClientRects()].every(r=>r.left>=column.left&&r.right<=column.right&&r.top>=box.top&&r.bottom<=box.bottom),
+            unclipped:el.scrollWidth<=el.clientWidth&&el.scrollHeight<=el.clientHeight};
+        });
+        expect(layout.fontSize).toBeGreaterThanOrEqual(12);
+        expect(layout.visible).toBe("visible");expect(layout.fits).toBe(true);expect(layout.unclipped).toBe(true);
+      }
+      await noReviews.evaluate(el=>el.style.fontFamily="");
+      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       if(width===320)await page.screenshot({path:info.outputPath(`profile-${theme}.png`)});
       await page.goto("/my-skills");
       await expect(page.locator(".knoxite-surface").first()).toBeVisible();
