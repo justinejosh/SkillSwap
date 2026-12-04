@@ -10,9 +10,9 @@ import { HttpError } from "../lib/http";
 import { loadConfig } from "../lib/config";
 import { googleTestEnvironment } from "./googleFixture";
 
-async function fixture(extra: NodeJS.ProcessEnv = {}) {
+async function fixture(extra: NodeJS.ProcessEnv = {}, deliver?: (email: string, link: string, purpose?: string) => Promise<void>) {
   const config = loadConfig({ ...googleTestEnvironment(), INSTITUTION_EMAIL_DOMAINS: "student.fatima.edu.ph", ...(extra.NODE_ENV==="production"?{SESSION_TIMEOUTS_ENABLED:"true",REGISTRATION_NOTICE_APPROVED:"true",REGISTRATION_NOTICE_VERSION:"TEST_NOTICE_v1"}:{}), ...extra });
-  const state: Record<string, any[]> = { user: [], externalIdentity: [], googleAuthChallenge: [], authSession: [], registrationConsent: [] };
+  const state: Record<string, any[]> = { user: [], externalIdentity: [], googleAuthChallenge: [], authSession: [], registrationConsent: [], emailVerificationToken: [] };
   function matches(row: any, where: any): boolean {
     return Object.entries(where || {}).every(([key, value]: [string, any]) => {
       if (key === "OR") return value.some((v: any) => matches(row, v));
@@ -58,7 +58,7 @@ async function fixture(extra: NodeJS.ProcessEnv = {}) {
     try { return await fn(db); } catch (e) { for (const key of Object.keys(state)) state[key] = before[key]; throw e; }
   };
   const credentials = new Map<string, any>();
-  const mailer = Object.assign(async () => { throw new Error("No real mail"); }, { isConfigured: () => false });
+  const mailer = Object.assign(deliver ?? (async () => { throw new Error("No real mail"); }), { isConfigured: () => !!deliver });
   const server = createApp(db, config, mailer, undefined, async (token) => {
     if (!credentials.has(token)) throw new HttpError(401, "Invalid synthetic Google credential");
     return credentials.get(token);
@@ -85,6 +85,85 @@ async function fixture(extra: NodeJS.ProcessEnv = {}) {
     async close() { server.close(); await once(server, "close"); },
   };
 }
+
+test("one campus IP completes 100 registrations, email verifications and logins in five minutes", { timeout: 300_000 }, async (t) => {
+  const verification = new Map<string, string>(), recovery = new Map<string, string>();
+  const f = await fixture({}, async (email, link, purpose) => {
+    const token = new URLSearchParams(new URL(link).hash.slice(1)).get("token");
+    assert.ok(token);
+    (purpose === "password-reset" ? recovery : verification).set(email, token);
+  });
+  const students = Array.from({ length: 100 }, (_, i) => `fixture${1000 + i}lag@student.fatima.edu.ph`);
+  const started = performance.now();
+  const cpu = process.cpuUsage();
+  const memoryStart = process.memoryUsage();
+  let peakRss = memoryStart.rss, peakHeap = memoryStart.heapUsed;
+  const sample = setInterval(() => {
+    const memory = process.memoryUsage();
+    peakRss = Math.max(peakRss, memory.rss);
+    peakHeap = Math.max(peakHeap, memory.heapUsed);
+  }, 100);
+  const stages: { stage: string; clients: number; successful: number; rejected: number; elapsedMs: number; requestsPerSecond: number; p50Ms: number; p95Ms: number; maxMs: number }[] = [];
+  async function burst<T extends { status: number }>(stage: string, clients: number, request: (i: number) => Promise<T>, expected: number) {
+    const begin = performance.now();
+    const results = await Promise.all(Array.from({ length: clients }, async (_, i) => {
+      const sent = performance.now();
+      return { response: await request(i), ms: performance.now() - sent };
+    }));
+    const elapsedMs = performance.now() - begin;
+    const times = results.map(result => result.ms).sort((a,b) => a-b);
+    const successful = results.filter(result => result.response.status === expected).length;
+    stages.push({ stage, clients, successful, rejected: clients - successful, elapsedMs: Math.round(elapsedMs),
+      requestsPerSecond: Number((clients * 1000 / elapsedMs).toFixed(2)),
+      p50Ms: Math.round(times[Math.ceil(clients * .5) - 1]), p95Ms: Math.round(times[Math.ceil(clients * .95) - 1]),
+      maxMs: Math.round(times.at(-1)!) });
+    assert.deepEqual(results.filter(result => result.response.status !== expected).map(r => r.response.status), []);
+    return results.map(result => result.response);
+  }
+  try {
+    await burst("register", 100, i => f.call("/auth/register", { email: students[i], name: "Synthetic Student " + i,
+      password: f.password, programId: "BSCS", yearLevelId: "YEAR_1", termsAccepted: true,
+      noticeVersion: f.config.registrationConsent!.version }), 201);
+    assert.equal(f.state.user.length, 100);
+    assert.equal(f.state.registrationConsent.length, 100);
+    assert.equal(verification.size, 100);
+    await burst("resend-verification", 100, i => f.call("/auth/request-verification", { email: students[i] }), 202);
+    await burst("redeem-verification", 100, i => f.call("/auth/verify-email", { token: verification.get(students[i]) }), 200);
+    assert.equal(f.state.user.filter(user => user.emailVerifiedAt).length, 100);
+    for (const clients of [10, 25, 50, 100]) {
+      const rows = await burst("password-login", clients, i => f.call("/auth/login", { email: students[i], password: f.password }), 200);
+      assert.equal(new Set(rows.map(row => row.data.user.id)).size, clients);
+      assert.ok(rows.every(row => typeof row.data.token === "string"));
+    }
+    assert.ok(performance.now() - started < 300_000);
+    // Pre-establish synthetic links to exercise login. The production route still
+    // requires an existing verified link and never links accounts by email alone.
+    for (const [i, email] of students.entries()) {
+      const user = f.state.user.find(user => user.email === email)!;
+      await f.db.externalIdentity.create({ data: { provider: "GOOGLE", subject: "fixture-" + i, userId: user.id } });
+    }
+    await burst("google-challenge", 100, async i => {
+      const proof = await f.start(undefined, { sub: "fixture-" + i, email: students[i] });
+      return { status: proof.failed?.status ?? 200, proof };
+    }, 200).then(async results => {
+      assert.equal(new Set(results.map(row => row.proof.body?.challengeId)).size, 100);
+      const logins = await burst("google-credential", 100, i => f.call("/auth/google/login", results[i].proof.body), 200);
+      assert.equal(new Set(logins.map(row => row.data.user.id)).size, 100);
+      assert.ok(logins.every(row => typeof row.data.token === "string" && !row.data.requiresOnboarding));
+    });
+    await burst("request-password-reset", 100, i => f.call("/auth/request-password-reset", { email: students[i] }), 202);
+    assert.equal(recovery.size, 100);
+    await burst("redeem-password-reset", 100, i => f.call("/auth/reset-password", { token: recovery.get(students[i]), newPassword: f.password + "-reset" }), 200);
+    const afterReset = await f.call("/auth/login", { email: students[0], password: f.password + "-reset" });
+    assert.equal(afterReset.status, 200);
+  } finally {
+    clearInterval(sample);
+    const used = process.cpuUsage(cpu);
+    t.diagnostic(JSON.stringify({ stages, elapsedMs: Math.round(performance.now() - started), baselineRssMiB: +(memoryStart.rss / 1048576).toFixed(1),
+      peakRssMiB: +(peakRss / 1048576).toFixed(1), peakHeapMiB: +(peakHeap / 1048576).toFixed(1), cpuSeconds: +((used.user + used.system) / 1e6).toFixed(2) }));
+    await f.close();
+  }
+});
 
 test("MOCKED production-shaped Google registration accepts eligible identities without pilot preloading and never grants ADMIN", async () => {
   const f = await fixture({ NODE_ENV: "production", PUBLIC_APP_URL: "https://app.example.invalid", CORS_ORIGINS: "https://app.example.invalid" });

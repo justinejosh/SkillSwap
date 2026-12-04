@@ -103,14 +103,14 @@ test("recovery requests are rate limited even for unknown accounts", async () =>
   await once(server, "listening");
   const endpoint = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/auth/request-password-reset`;
   try {
-    for (let i = 0; i < 11; i++) {
+    for (let i = 0; i < 4; i++) {
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: "unknownlag@fixture.example" }),
       });
-      assert.equal(response.status, i < 10 ? 202 : 429);
-      if (i === 10) assert.ok(Number(response.headers.get("Retry-After")) > 0);
+      assert.equal(response.status, i < 3 ? 202 : 429);
+      if (i === 3) assert.ok(Number(response.headers.get("Retry-After")) > 0);
       await response.json();
     }
   } finally {

@@ -194,14 +194,15 @@ function inspectionApp(env, verify) {
   app.get("/", (_req, res) => res.type("html").send(probePage(env.GOOGLE_CLIENT_ID)));
   app.use(express.json({ limit: "24kb" }));
   app.use((req, res, next) => { if (req.get("Origin") !== layout.origin || !req.is("application/json")) return res.sendStatus(403); next(); });
-  const limit = require(path.join(root, "knoxite-backend/dist/routes/auth.js")).throttle();
-  app.post("/challenge", limit, (req, res) => {
+  const { authAttemptLimit, minute } = require(path.join(root, "knoxite-backend/dist/lib/authLimits.js"));
+  const inspectionLimit = () => authAttemptLimit({ network: 10, aggregate: 20, window: 15 * minute });
+  app.post("/challenge", inspectionLimit(), (req, res) => {
     onlyKeys(req.body, ["browserProofHash"]); const browserHash = text(req.body.browserProofHash, "Browser proof", 64); ensure(/^[a-f0-9]{64}$/.test(browserHash), "Invalid browser proof.");
     for (const [key, v] of challenges) if (v.expiresAt <= Date.now()) challenges.delete(key);
     const id = crypto.randomUUID(), nonce = crypto.randomBytes(32).toString("base64url");
     challenges.set(id, { browserHash, nonce, expiresAt: Date.now()+300000, used: false }); res.json({ id, nonce });
   });
-  app.post("/inspect", limit, async (req, res) => {
+  app.post("/inspect", inspectionLimit(), async (req, res) => {
     onlyKeys(req.body, ["id", "browserProof", "credential"]); const saved = challenges.get(text(req.body.id, "Challenge", 100));
     const browserProof = text(req.body.browserProof, "Browser proof", 43);
     ensure(saved && !saved.used && saved.expiresAt > Date.now() && /^[A-Za-z0-9_-]{43}$/.test(browserProof) && saved.browserHash === hash(browserProof), "Inspection challenge expired or was used. Reload to start again.");

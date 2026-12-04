@@ -16,7 +16,7 @@ import {
 } from "../services/googleIdentity";
 import { issueSession, verifiedIdentityLogin } from "../services/authSessions";
 import { validateAcademicSelection } from "../services/academics";
-import { throttle } from "./auth";
+import { authAttemptLimit, authWorkQueue, fieldKey, minute } from "../lib/authLimits";
 
 const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
@@ -41,6 +41,7 @@ export function googleRouter(
   db: PrismaClient,
   config: AppConfig,
   verify: GoogleVerifier,
+  work = authWorkQueue(),
 ) {
   const router = express.Router();
   const auth = authentication(db, config);
@@ -94,7 +95,22 @@ export function googleRouter(
       next();
     },
   );
-  const limit = throttle();
+  const anonymous = (network: number, aggregate: number, key: ReturnType<typeof fieldKey>, attempts = 4) =>
+    authAttemptLimit({ network, aggregate, window: 10 * minute, identity: { limit: attempts, window: 10 * minute, key } });
+  const challengeLimit = anonymous(180, 540, fieldKey("browserProofHash", /^[a-f0-9]{64}$/));
+  const loginLimit = anonymous(200, 600, fieldKey("challengeId", /^[A-Za-z0-9_-]+$/));
+  const onboardingLimit = anonymous(160, 480, fieldKey("onboardingId", /^[A-Za-z0-9_-]+$/), 6);
+  const linkedLimit = () => authAttemptLimit({ network: 160, aggregate: 480, window: 15 * minute,
+    identity: { limit: 10, window: 15 * minute, key: actor } });
+  let cleanedAt = 0;
+  let cleanup: Promise<void> | undefined;
+  async function cleanExpiredChallenges() {
+    if (Date.now() - cleanedAt < minute) return;
+    cleanup ??= db.googleAuthChallenge.deleteMany({ where: { expiresAt: { lt: new Date() } } })
+      .then(() => { cleanedAt = Date.now(); })
+      .finally(() => { cleanup = undefined; });
+    await cleanup;
+  }
 
   async function freshPassword(req: Request) {
     const user = await db.user.findUniqueOrThrow({ where: { id: actor(req) } });
@@ -120,9 +136,7 @@ export function googleRouter(
     if (!/^[a-f0-9]{64}$/.test(browserProofHash)) throw invalid();
     const user = purpose === "LINK" ? await freshPassword(req) : null;
     const nonce = random();
-    await db.googleAuthChallenge.deleteMany({
-      where: { expiresAt: { lt: new Date() } },
-    });
+    await cleanExpiredChallenges();
     const saved = await db.googleAuthChallenge.create({
       data: {
         purpose,
@@ -137,19 +151,19 @@ export function googleRouter(
     });
     return { challengeId: saved.id, nonce };
   }
-  router.post("/google/challenge", limit, async (req, res) => {
+  router.post("/google/challenge", challengeLimit, work(async (req, res) => {
     onlyKeys(req.body, ["browserProofHash"]);
     res.json(await challenge(req, "LOGIN"));
-  });
+  }));
   router.post(
     "/google/link/challenge",
-    limit,
     auth,
     requireStudent,
-    async (req, res) => {
+    linkedLimit(),
+    work(async (req, res) => {
       onlyKeys(req.body, ["browserProofHash", "currentPassword"]);
       res.json(await challenge(req, "LINK"));
-    },
+    }),
   );
 
   function validateChallenge(
@@ -205,7 +219,7 @@ export function googleRouter(
       throw invalid();
     return { saved, identity };
   }
-  router.post("/google/login", limit, async (req, res) => {
+  router.post("/google/login", loginLimit, work(async (req, res) => {
     const { saved, identity } = await credential(req, "LOGIN");
     const result = await transact(async (tx) => {
       await consume(tx, saved.id);
@@ -277,8 +291,8 @@ export function googleRouter(
     });
     if ("suspension" in result) { res.status(403).json({ error: "Your account access is suspended.", details: { code: "ACCOUNT_SUSPENDED", suspension: result.suspension } }); return; }
     res.json(result);
-  });
-  router.post("/google/onboard", limit, async (req, res) => {
+  }));
+  router.post("/google/onboard", onboardingLimit, work(async (req, res) => {
     onlyKeys(req.body, [
       "onboardingId",
       "browserProof",
@@ -358,8 +372,8 @@ export function googleRouter(
       );
     });
     res.status(201).json(result);
-  });
-  router.post("/google/link", limit, auth, requireStudent, async (req, res) => {
+  }));
+  router.post("/google/link", auth, requireStudent, linkedLimit(), work(async (req, res) => {
     const { saved, identity } = await credential(req, "LINK");
     await transact(async (tx) => {
       await tx.$queryRaw`SELECT id FROM User WHERE id = ${actor(req)} FOR UPDATE`;
@@ -413,8 +427,8 @@ export function googleRouter(
       message:
         "Google linked to your existing account. Your profile and exchange history are preserved.",
     });
-  });
-  router.delete("/google/link", limit, auth, requireStudent, async (req, res) => {
+  }));
+  router.delete("/google/link", auth, requireStudent, linkedLimit(), work(async (req, res) => {
     onlyKeys(req.body, ["currentPassword"]);
     const verified = await freshPassword(req);
     await transact(async (tx) => {
@@ -458,6 +472,6 @@ export function googleRouter(
     res.json({
       message: "Google unlinked. Sign in again using email and password.",
     });
-  });
+  }));
   return router;
 }

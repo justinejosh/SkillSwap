@@ -3,7 +3,7 @@ import {
   validateAcademicSelection,
 } from "../services/academics";
 import { PrismaClient } from "@prisma/client";
-import express, { RequestHandler } from "express";
+import express from "express";
 import { registrationPolicy, requireRegistrationConsent, recordRegistrationConsent } from "../services/registrationConsent";
 import bcrypt from "bcrypt";
 import { createHash, createHmac, randomBytes } from "node:crypto";
@@ -14,6 +14,7 @@ import { VerificationMailer } from "../services/email";
 import { verifiedIdentityLogin, assertAccountAllowed } from "../services/authSessions";
 import { reconcileStudentSuspension, reconcileSuspensionById } from "../services/studentSuspensions";
 import { loginThrottle } from "../lib/loginThrottle";
+import { authAttemptLimit, authWorkQueue, emailKey, fieldKey, minute } from "../lib/authLimits";
 import { lastInteraction, sessionDeadlines, SESSION_POLICY, timeoutsEnabled } from "../services/sessionPolicy";
 
 function password(value: unknown): string {
@@ -44,33 +45,20 @@ function opaqueToken(value: unknown): string {
     );
   return value;
 }
-export function throttle(): RequestHandler {
-  // Single-process protection; use the deployment's distributed edge limit for multi-instance hosting.
-  const windows = new Map<string, { count: number; until: number }>();
-  return (req, res, next) => {
-    const now = Date.now();
-    for (const [key, value] of windows)
-      if (value.until <= now) windows.delete(key);
-    // Use the registered route, whose spelling is independent of the request URL.
-    const key = `${req.ip || "unknown"}:${req.route.path}`;
-    const bucket = windows.get(key) || { count: 0, until: now + 15 * 60_000 };
-    bucket.count++;
-    windows.set(key, bucket);
-    if (bucket.count > 10) {
-      res.setHeader("Retry-After", Math.ceil((bucket.until - now) / 1000));
-      throw new HttpError(429, "Too many attempts. Try again later.");
-    }
-    next();
-  };
-}
 export function authRouter(
   db: PrismaClient,
   config: AppConfig,
   mailer: VerificationMailer,
+  work = authWorkQueue(),
 ) {
   const router = express.Router();
   const auth = authentication(db, config);
-  const limit = throttle();
+  const passwordFailures = loginThrottle();
+  const mail = () => authAttemptLimit({ network: 180, aggregate: 540, window: 15 * minute,
+    identity: { limit: 3, window: 30 * minute, key: emailKey } });
+  const linkToken = fieldKey("token", /^[A-Za-z0-9_-]{43}$/);
+  const redemption = (network: number, aggregate: number) => authAttemptLimit({ network, aggregate, window: 10 * minute,
+    identity: { limit: 5, window: 10 * minute, key: linkToken } });
   router.get("/academic-options", async (_req, res) => {
     res.json({ ...await academicOptions(db), registrationPolicy: registrationPolicy(config) });
   });
@@ -122,7 +110,7 @@ export function authRouter(
       throw error;
     }
   }
-  router.post("/register", limit, async (req, res) => {
+  router.post("/register", authAttemptLimit({ network: 160, aggregate: 480, window: 15 * minute, identity: { limit: 3, window: 60 * minute, key: emailKey } }), work(async (req, res) => {
     onlyKeys(req.body, [
       "name",
       "email",
@@ -137,7 +125,6 @@ export function authRouter(
     const email = emailAddress(req.body.email);
     const programId = text(req.body.programId, "College program");
     const yearLevelId = text(req.body.yearLevelId, "Year level");
-    await validateAcademicSelection(db, programId, yearLevelId);
     if (!config.institutionDomains.length)
       throw new HttpError(
         503,
@@ -152,12 +139,14 @@ export function authRouter(
       );
     if (!pilotAccountAllowed(email, config))
       throw new HttpError(403, "This account is not authorized for the local OAuth pilot.");
-    const passwordHash = await bcrypt.hash(password(req.body.password), 12);
+    const registrationPassword = password(req.body.password);
+    await validateAcademicSelection(db, programId, yearLevelId);
     if (await db.user.findUnique({ where: { email }, select: { id: true } }))
       throw new HttpError(
         409,
         "This email is registered. Sign in or request email verification.",
       );
+    const passwordHash = await bcrypt.hash(registrationPassword, 12);
     const user = await db.$transaction(async tx => {
       const saved = await tx.user.create({
       data: { name, email, passwordHash, programId, yearLevelId },
@@ -179,8 +168,8 @@ export function authRouter(
         : "Account created, but verification delivery is unavailable. Request verification again when delivery is restored.",
       verificationSent,
     });
-  });
-  router.post("/request-verification", limit, async (req, res) => {
+  }));
+  router.post("/request-verification", mail(), work(async (req, res) => {
     onlyKeys(req.body, ["email"]);
     const email = emailAddress(req.body.email);
     requireDelivery();
@@ -212,8 +201,8 @@ export function authRouter(
       message:
         "If an eligible account exists and email delivery is available, a verification message will be sent.",
     });
-  });
-  router.post("/request-password-reset", limit, async (req, res) => {
+  }));
+  router.post("/request-password-reset", mail(), work(async (req, res) => {
     onlyKeys(req.body, ["email"]);
     const email = emailAddress(req.body.email);
     requireDelivery();
@@ -251,8 +240,8 @@ export function authRouter(
         message:
           "If an eligible account exists, a password reset link will be sent. The link expires after 15 minutes. If no message arrives, contact the Knoxite administrator.",
       });
-  });
-  router.post("/reset-password", limit, async (req, res) => {
+  }));
+  router.post("/reset-password", redemption(150, 450), work(async (req, res) => {
     onlyKeys(req.body, ["token", "newPassword"]);
     const tokenHash = resetTokenHash(opaqueToken(req.body.token));
     const newPassword = password(req.body.newPassword);
@@ -298,8 +287,8 @@ export function authRouter(
       message:
         "Password reset. Sign in with your new password. Institutional email verification is still required for unverified accounts.",
     });
-  });
-  router.post("/verify-email", limit, async (req, res) => {
+  }));
+  router.post("/verify-email", redemption(240, 720), work(async (req, res) => {
     onlyKeys(req.body, ["token"]);
     const tokenHash = createHash("sha256")
       .update(opaqueToken(req.body.token))
@@ -322,8 +311,9 @@ export function authRouter(
       });
     });
     res.json({ message: "Email verified. You can now sign in." });
-  });
-  router.post("/login", loginThrottle(), async (req, res) => {
+  }));
+  router.post("/login", authAttemptLimit({ network: 300, aggregate: 900, window: 5 * minute }), work(async (req, res) => {
+    passwordFailures(req, res, () => {});
     onlyKeys(req.body, ["email", "password"]);
     const email = emailAddress(req.body.email);
     if (
@@ -353,7 +343,7 @@ export function authRouter(
     });
     if ("suspension" in result) { res.status(403).json({ error: "Your account access is suspended.", details: { code: "ACCOUNT_SUSPENDED", suspension: result.suspension } }); return; }
     res.json(result);
-  });
+  }));
   router.get("/session-status", auth, (req, res) => {
     res.json(req.sessionTiming ?? { enabled: false });
   });
@@ -403,7 +393,7 @@ export function authRouter(
     });
     res.json({ message: "Signed out." });
   });
-  router.post("/password", limit, auth, async (req, res) => {
+  router.post("/password", auth, authAttemptLimit({ network: 160, aggregate: 480, window: 15 * minute, identity: { limit: 10, window: 15 * minute, key: actor } }), work(async (req, res) => {
     onlyKeys(req.body, ["currentPassword", "newPassword"]);
     if (typeof req.body.currentPassword !== "string")
       throw new HttpError(422, "Current password is required.");
@@ -447,6 +437,6 @@ export function authRouter(
       });
     });
     res.json({ message: "Password updated. Sign in again on all devices." });
-  });
+  }));
   return router;
 }

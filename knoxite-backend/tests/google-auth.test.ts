@@ -102,12 +102,12 @@ test("Google challenge aliases and untrusted forwarded clients share the same ra
     const rejected = await challenge(0, "https://unapproved.fixture.example");
     assert.equal(rejected.status, 403);
     await rejected.text();
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 180; i++) {
       const response = await challenge(i);
       assert.equal(response.status, 422);
       await response.text();
     }
-    const limited = await challenge(11);
+    const limited = await challenge(180);
     assert.equal(limited.status, 429);
     assert.ok(Number(limited.headers.get("Retry-After")) > 0);
     assert.match(limited.headers.get("Access-Control-Expose-Headers") || "", /Retry-After/i);

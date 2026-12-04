@@ -3,6 +3,7 @@ import { ReportEvidenceService } from "./services/reportEvidence";
 import { academicOptions, eligibleStudentWhere } from "./services/academics";
 import { sessionsRouter } from "./routes/sessions";
 import express from "express";
+import { authWorkQueue } from "./lib/authLimits";
 import { notificationsRouter } from "./routes/notifications";
 import cors from "cors";
 import { PrismaClient } from "@prisma/client";
@@ -66,6 +67,7 @@ export function createApp(
       ],
     }),
   );
+  app.use("/api/auth", express.json({ limit: "32kb" }));
   app.use(express.json({ limit: "750kb" }));
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok" });
@@ -81,8 +83,9 @@ export function createApp(
     }
     next();
   });
-  app.use("/api/auth", authRouter(db, config, mailer));
-  app.use("/api/auth", googleRouter(db, config, verifyGoogle));
+  const authWork = authWorkQueue();
+  app.use("/api/auth", authRouter(db, config, mailer, authWork));
+  app.use("/api/auth", googleRouter(db, config, verifyGoogle, authWork));
   app.use("/api", authentication(db, config));
   app.get("/api/academic-options", async (_req, res) => {
     res.json(await academicOptions(db));

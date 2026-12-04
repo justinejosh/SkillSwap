@@ -611,7 +611,7 @@ test("isolated Google authentication and account preservation", async (t) => {
             const response = await f.call("/auth/google/challenge", {
               browserProofHash: "a".repeat(64),
             });
-            assert.equal(response.status, i < 10 ? 200 : 429);
+            assert.equal(response.status, i < 4 ? 200 : 429);
           }
         } finally {
           await f.close();
