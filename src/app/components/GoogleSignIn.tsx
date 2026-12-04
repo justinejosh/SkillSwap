@@ -1,5 +1,6 @@
 import { suspensionNotice, type SuspensionNotice } from "@/app/lib/suspensionNotice";
 import { ApiError } from "@/app/lib/api";
+import { googleCooldown, recordGoogleCooldown } from "@/app/lib/googleCooldown";
 import LegalNoticeDialog, { type LegalDocument } from "@/app/components/LegalNoticeDialog";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { useNavigate } from "react-router";
@@ -101,9 +102,26 @@ export default function GoogleSignIn({
   const providerRequest = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [ready, setReady] = useState(false);
+  const [ready, updateReady] = useState(false);
+  const preparing = useRef(false);
+  const readyRef = useRef(false);
+  function setReady(value: boolean) { readyRef.current = value; updateReady(value); }
   const [currentPassword, setCurrentPassword] = useState("");
-  const [retry, setRetry] = useState(0);
+  const [retryUntil, setRetryUntil] = useState(() => googleCooldown(linking));
+  const [clock, setClock] = useState(Date.now);
+  const retrySeconds = Math.max(0, Math.ceil((retryUntil - clock) / 1000));
+  useEffect(() => {
+    if (!retryUntil) return;
+    const tick = () => setClock(Date.now());
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    const expiry = window.setTimeout(() => { tick(); window.clearInterval(timer); }, Math.max(0, retryUntil - Date.now()));
+    return () => { window.clearInterval(timer); window.clearTimeout(expiry); };
+  }, [retryUntil]);
+  function cooldown(error: unknown, visible: boolean) {
+    const until = recordGoogleCooldown(error, linking);
+    if (visible && until > Date.now()) { setClock(Date.now()); setRetryUntil(until); }
+  }
   const [onboarding, setOnboarding] = useState<{
     id: string;
     proof: string;
@@ -169,32 +187,42 @@ export default function GoogleSignIn({
   }
 
   async function prepare(password?: string) {
+    if (preparing.current || pending.current || readyRef.current || onboarding || !clientId) return;
+    const until = googleCooldown(linking);
+    if (until > Date.now()) { setClock(Date.now()); setRetryUntil(until); return; }
+    preparing.current = true;
     const generation = ++current.current;
     setError("");
     setReady(false);
     setBusy(true);
     try {
+      // Do not spend a server challenge when Google's SDK is blocked or fails to load.
+      const sdk = await loadSdk();
+      if (generation !== current.current) return;
       const proof = browserSecret();
+      const browserProofHash = await proofHash(proof);
+      if (generation !== current.current) return;
       const challenge = await api<{ challengeId: string; nonce: string }>(
         linking ? "/auth/google/link/challenge" : "/auth/google/challenge",
         {
           method: "POST",
           body: JSON.stringify({
-            browserProofHash: await proofHash(proof),
+            browserProofHash,
             ...(linking ? { currentPassword: password } : {}),
           }),
         },
       );
       if (generation !== current.current) return;
       setCurrentPassword("");
-      const sdk = await loadSdk();
       if (generation !== current.current || !container.current) return;
+      let credentialSubmitted = false;
       sdk.initialize({
         client_id: clientId,
         nonce: challenge.nonce,
         auto_select: false,
         callback: (result) => {
-          if (generation !== current.current || pending.current) return;
+          if (generation !== current.current || pending.current || credentialSubmitted) return;
+          credentialSubmitted = true;
           pending.current = true;
           setBusy(true);
           setError("");
@@ -231,6 +259,8 @@ export default function GoogleSignIn({
               } else navigate(saveSession(response));
             })
             .catch((e) => {
+              // Retain an authoritative cooldown even if this page has just unmounted.
+              cooldown(e, generation === current.current);
               if (generation === current.current) {
                 const notice = e instanceof ApiError && e.status === 403 ? suspensionNotice(e.details) : null;
                 if (notice && onSuspended) onSuspended(notice); else setError(e.message);
@@ -256,17 +286,13 @@ export default function GoogleSignIn({
       });
       setReady(true);
     } catch (e: any) {
+      cooldown(e, generation === current.current);
       if (generation === current.current) setError(e.message);
     } finally {
+      preparing.current = false;
       if (generation === current.current) setBusy(false);
     }
   }
-  useEffect(() => {
-    if (clientId && !linking) void prepare();
-    return () => {
-      current.current++;
-    };
-  }, [clientId, retry]);
   async function onboard(event: React.FormEvent) {
     event.preventDefault();
     if (!onboarding || busy) return;
@@ -351,15 +377,22 @@ export default function GoogleSignIn({
             />
           </label>
           <p className="text-xs text-slate-600 dark:text-slate-300">{options.registrationPolicy?.available ? `Notice: ${options.registrationPolicy.noticeVersion}${options.registrationPolicy.approved ? "" : " — development draft; not approved for real student registration"}` : "New registration is unavailable until consent storage and a reviewed notice are configured."}</p>
-          <Button type="submit" disabled={busy}>
+          <Button type="submit" disabled={busy || retrySeconds > 0}>
             Confirm password to link Google
           </Button>
         </form>
       )}
       <div
         ref={container}
+        data-google-ready={ready}
         className={ready ? "flex justify-center" : "hidden"}
       />
+      {!linking && !ready && !busy && !onboarding && !error && (
+        <Button type="button" variant="outline" className="w-full h-12 rounded-xl" disabled={retrySeconds > 0} onClick={() => void prepare()}>
+          {signup ? "Continue with Google" : "Sign in with Google"}
+        </Button>
+      )}
+      {retrySeconds > 0 && <p role="status" className="text-sm">Google sign-in is cooling down. Try again in {retrySeconds} seconds.</p>}
       {busy && (
         <p role="status" className="text-sm">
           Checking Google sign-in...
@@ -369,11 +402,11 @@ export default function GoogleSignIn({
         <Button
           type="button"
           variant="outline"
-          disabled={busy}
+          disabled={busy || retrySeconds > 0}
           onClick={() => {
             setOnboarding(null);
             onOnboardingChange?.(false);
-            setRetry((n) => n + 1);
+            if (onboarding) setError(""); else void prepare();
           }}
         >
           Try Google again
@@ -462,8 +495,10 @@ export default function GoogleSignIn({
             disabled={busy}
             onClick={() => {
               setOnboarding(null);
+              setError("");
               onOnboardingChange?.(false);
-              setRetry((n) => n + 1);
+              current.current++;
+              setReady(false);
             }}
           >
             Cancel Google sign-up

@@ -83,16 +83,18 @@ test("disabled Google routes fail before database access or token verification",
   }
 });
 
-test("Google challenge aliases share the same rate limit after origin validation", async () => {
+test("Google challenge aliases and untrusted forwarded clients share the same rate limit after origin validation", async () => {
   const config = googleTestConfig();
-  const server = createApp({} as PrismaClient, config, async () => {}).listen(0, "127.0.0.1");
+  const app = createApp({} as PrismaClient, config, async () => {});
+  assert.equal(app.get("trust proxy"), false);
+  const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/auth`;
   const paths = ["/google/challenge", "/GOOGLE/CHALLENGE", "/google/challenge/"];
   async function challenge(index: number, origin = config.origins[0]) {
     return fetch(base + paths[index % paths.length], {
       method: "POST",
-      headers: { "Content-Type": "application/json", Origin: origin },
+      headers: { "Content-Type": "application/json", Origin: origin, "X-Forwarded-For": `192.0.2.${index + 1}` },
       body: "{}",
     });
   }
@@ -108,6 +110,7 @@ test("Google challenge aliases share the same rate limit after origin validation
     const limited = await challenge(11);
     assert.equal(limited.status, 429);
     assert.ok(Number(limited.headers.get("Retry-After")) > 0);
+    assert.match(limited.headers.get("Access-Control-Expose-Headers") || "", /Retry-After/i);
     await limited.text();
   } finally {
     server.close();

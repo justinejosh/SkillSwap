@@ -149,7 +149,7 @@ for (const theme of ["light", "dark"]) {
 }
 test("Google sign-in and signup show the same verified suspension notice without creating a session",async({page})=>{
   const state=await fixture(page,"anonymous");
-  for(const path of ["/login","/signup"]){await page.goto(path);await page.getByRole("button",{name:"Synthetic Google",exact:true}).click();await expect(page.getByRole("heading",{name:"Your Account Has Been Suspended",exact:true})).toBeVisible();await expect(page.getByText(notice.explanation,{exact:true})).toBeVisible();expect(await page.evaluate(()=>localStorage.getItem("knoxite_token"))).toBeNull();}
+  for(const path of ["/login","/signup"]){await page.goto(path);await page.getByRole("button",{name:path==="/signup"?"Continue with Google":"Sign in with Google",exact:true}).click();await page.getByRole("button",{name:"Synthetic Google",exact:true}).click();await expect(page.getByRole("heading",{name:"Your Account Has Been Suspended",exact:true})).toBeVisible();await expect(page.getByText(notice.explanation,{exact:true})).toBeVisible();expect(await page.evaluate(()=>localStorage.getItem("knoxite_token"))).toBeNull();}
   expect(state.requests.filter((r:string)=>r.includes("/google/onboard"))).toHaveLength(0);
 });
 test("ADMIN history has distinct loading, error, empty, expired, legacy and paginated states",async({page})=>{

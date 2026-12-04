@@ -43,7 +43,7 @@ async function fixture(
       }
       await route.fulfill({
         contentType: "application/javascript",
-        body: `window.google={accounts:{id:{initialize:function(o){window.__googleOptions=o},renderButton:function(el,opts){const b=document.createElement('button');b.type='button';b.textContent=opts.text==='continue_with'?'Continue with Google':'Sign in with Google';b.onclick=function(){window.__googleOptions.callback({credential:'synthetic-google-id-token'})};el.appendChild(b)}}}};`,
+        body: `window.google={accounts:{id:{initialize:function(o){window.__googleOptions=o;window.__googleInitializations=(window.__googleInitializations||0)+1},renderButton:function(el,opts){const b=document.createElement('button');b.type='button';b.textContent=opts.text==='continue_with'?'Continue with Google':'Sign in with Google';b.onclick=function(){window.__googleOptions.callback({credential:'synthetic-google-id-token'})};el.appendChild(b)}}}};`,
       });
       return;
     }
@@ -130,6 +130,13 @@ async function fixture(
   return { calls, sdkRequests: () => sdkRequests };
 }
 
+async function useGoogle(page: Page, signup = false) {
+  const name = signup ? "Continue with Google" : "Sign in with Google";
+  await page.getByRole("button", { name, exact: true }).click();
+  // Explicit intent prepares a nonce-bound Google button; only Google's button submits its credential.
+  await page.locator('[data-google-ready="true"]').getByRole("button", { name, exact: true }).click();
+}
+
 test("default-off Google does not load its SDK and password sign-in remains available", async ({
   page,
 }) => {
@@ -149,9 +156,7 @@ test("approved Google login exchanges an ID credential for a Knoxite session wit
 }) => {
   const f = await fixture(page);
   await page.goto("/login");
-  await page
-    .getByRole("button", { name: "Sign in with Google", exact: true })
-    .click();
+  await useGoogle(page);
   await expect(page).toHaveURL(/\/dashboard$/);
   const storage = await page.evaluate(() => ({ ...localStorage }));
   expect(storage.knoxite_token).toBe("synthetic-knoxite-session");
@@ -165,9 +170,7 @@ test("Google onboarding requires standardized academics and terms before account
 }) => {
   const f = await fixture(page, { onboarding: true });
   await page.goto("/login");
-  await page
-    .getByRole("button", { name: "Sign in with Google", exact: true })
-    .click();
+  await useGoogle(page);
   await expect(
     page.getByRole("heading", { name: "Complete your college profile" }),
   ).toBeVisible();
@@ -193,9 +196,7 @@ test("existing email collisions explain explicit linking and leave password reco
       "Sign in using your existing method, then link Google in Account security.",
   });
   await page.goto("/login");
-  await page
-    .getByRole("button", { name: "Sign in with Google", exact: true })
-    .click();
+  await useGoogle(page);
   await expect(page.getByRole("alert")).toContainText("existing method");
   await expect(
     page.getByRole("button", { name: "Sign in", exact: true }),
@@ -213,9 +214,7 @@ test("Google sign-up uses one academic form and cancellation restores password r
   await page
     .getByLabel("Full Name", { exact: true })
     .fill("Preserved typed name");
-  await page
-    .getByRole("button", { name: "Continue with Google", exact: true })
-    .click();
+  await useGoogle(page, true);
   await expect(
     page.getByRole("heading", { name: "Complete your college profile" }),
   ).toBeVisible();
@@ -282,11 +281,13 @@ test("Google-only account cannot unlink before establishing a password fallback"
 test("blocked Google SDK leaves password authentication available", async ({
   page,
 }) => {
-  await fixture(page, { sdkFails: true });
+  const f = await fixture(page, { sdkFails: true });
   await page.goto("/login");
+  await page.getByRole("button", { name: "Sign in with Google", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Google Sign-In is unavailable",
   );
+  expect(f.calls.filter(c => c.path.endsWith("/challenge"))).toHaveLength(0);
   await expect(
     page.getByRole("button", { name: "Sign in", exact: true }),
   ).toBeEnabled();
@@ -311,7 +312,7 @@ test("disabled Google signup preserves the complete email form and desktop reada
 
 test("signup Google alternative needs no Knoxite password and preserves first-year-only onboarding", async ({ page }) => {
   const f = await fixture(page, { onboarding: true }); await page.goto("/signup");
-  await page.getByRole("button", { name: "Continue with Google", exact: true }).click();
+  await useGoogle(page, true);
   await expect(page.getByRole("heading", { name: "Complete your college profile" })).toBeVisible();
   await expect(page.locator('input[type="password"]')).toHaveCount(0);
   const programs = page.getByLabel("College program", { exact: true });
@@ -333,7 +334,7 @@ test("signup Google alternative needs no Knoxite password and preserves first-ye
 
 test("institutional Google rejection leaves explicit email sign-in and recovery available", async ({ page }) => {
   await fixture(page, { errorStatus: 403, error: "Use an eligible institutional Google Workspace account under the approved Santa Rosa college-student policy." });
-  await page.goto("/login"); await page.getByRole("button", { name: "Sign in with Google", exact: true }).click();
+  await page.goto("/login"); await useGoogle(page);
   await expect(page.getByRole("alert")).toContainText("eligible institutional");
   await expect(page.getByRole("heading", { name: "Sign in", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in", exact: true })).toBeEnabled();
@@ -385,7 +386,7 @@ test.describe("Google college profile signup presentation", () => {
           const baseline = path === "/signup" ? await page.getByLabel("Full Name", { exact: true }).evaluate(el => {
             const s = getComputedStyle(el); return { height: s.height, radius: s.borderRadius, padding: s.padding };
           }) : null;
-          await page.getByRole("button", { name: path === "/signup" ? "Continue with Google" : "Sign in with Google", exact: true }).click();
+          await useGoogle(page, path === "/signup");
           const form = page.getByRole("form", { name: "Complete your college profile" });
           await expect(form).toBeVisible();
           if (dark) {
@@ -558,7 +559,7 @@ test.describe("registration legal final checks", () => {
     });
     try {
       await page.goto("/signup");
-      await page.getByRole("button", { name: "Continue with Google", exact: true }).click();
+      await useGoogle(page, true);
       const form = page.getByRole("form", { name: "Complete your college profile", exact: true });
       await expect(form).toHaveCount(0);
       releaseIdentity();
@@ -633,12 +634,12 @@ for(const entry of ["/signup","/login"])test(`Google restart clears consent and 
   await fixture(page,{onboarding:true});let identity=0;
   await page.route("**/api/auth/google/login",route=>route.fulfill({json:{requiresOnboarding:true,onboardingId:`synthetic-${++identity}`,name:`Synthetic Student ${identity}`,email:`student-${identity}@fixture.test`}}));
   await page.goto(entry);
-  const google=()=>page.getByRole("button",{name:entry==="/signup"?"Continue with Google":"Sign in with Google",exact:true});
-  await google().click();
+  const google=()=>useGoogle(page,entry==="/signup");
+  await google();
   await expect(page.getByRole("heading",{name:"Complete your college profile",exact:true})).toBeVisible();
   await page.getByLabel("College program",{exact:true}).selectOption("program");
   await page.getByLabel("Year level",{exact:true}).selectOption("year");await page.getByRole("checkbox").check();
-  await page.getByRole("button",{name:"Cancel Google sign-up"}).click();await google().click();
+  await page.getByRole("button",{name:"Cancel Google sign-up"}).click();await google();
   await expect(page.getByLabel("Display name",{exact:true})).toHaveValue("Synthetic Student 2");
   await expect(page.getByRole("checkbox")).not.toBeChecked();
   await expect(page.getByLabel("College program",{exact:true})).toHaveValue("");
@@ -684,7 +685,7 @@ test("email and institutional Google signup show exactly identical legal documen
     await page.getByRole("dialog").getByRole("button",{name:"Back to form",exact:true}).click();
     await expect(page.getByRole("checkbox")).not.toBeChecked();
   }
-  await page.getByRole("button",{name:"Continue with Google",exact:true}).click();
+  await useGoogle(page, true);
   await expect(page.getByRole("heading",{name:"Complete your college profile"})).toBeVisible();
   for(const title of ["Terms of Service","Privacy Policy"]){
     await page.getByRole("button",{name:title,exact:true}).click();
@@ -697,7 +698,7 @@ test("email and institutional Google signup show exactly identical legal documen
 test("Google college-options failure retries without discarding the verified onboarding identity",async({page})=>{
   const f=await fixture(page,{onboarding:true});let reads=0;
   await page.route("**/api/auth/academic-options",route=>{reads++;return reads===2?route.fulfill({status:503,json:{error:"Synthetic college options temporarily unavailable"}}):reads===3?route.fulfill({json:{programs:"malformed",yearLevels:[{id:"year"}]}}):route.fallback();});
-  await page.goto("/signup");await page.getByRole("button",{name:"Continue with Google",exact:true}).click();
+  await page.goto("/signup");await useGoogle(page, true);
   await expect(page.getByRole("heading",{name:"Complete your college profile"})).toBeVisible();
   await expect(page.getByRole("button",{name:"Retry college options",exact:true})).toBeVisible();
   await expect(page.getByRole("button",{name:"Create college profile",exact:true})).toBeDisabled();
@@ -709,4 +710,117 @@ test("Google college-options failure retries without discarding the verified onb
   await expect(page.getByRole("checkbox")).not.toBeChecked();
   expect(f.calls.filter(c=>c.path.endsWith("/google/login"))).toHaveLength(1);
   expect(f.calls.filter(c=>c.path.endsWith("/google/onboard"))).toHaveLength(0);
+});
+
+for (const entry of ["/login", "/signup"]) test("Google challenge stays idle through initialization and rerenders at " + entry, async ({ page }) => {
+  const f = await fixture(page);
+  await page.goto(entry);
+  await expect(page.getByRole("button", { name: entry === "/signup" ? "Continue with Google" : "Sign in with Google", exact: true })).toBeEnabled();
+  for (const value of ["a", "ab", "syntheticlag@fixture.example"]) await page.getByLabel("Email Address", { exact: true }).fill(value);
+  await page.reload();
+  await expect(page.getByRole("button", { name: entry === "/signup" ? "Continue with Google" : "Sign in with Google", exact: true })).toBeEnabled();
+  expect(f.calls.filter(c => c.path.includes("/google/"))).toHaveLength(0);
+  expect(f.sdkRequests()).toBe(0);
+});
+
+test("Google challenge preparation and SDK initialization happen once under repeated intent", async ({ page }) => {
+  const f = await fixture(page);
+  let requests = 0, release!: () => void;
+  const hold = new Promise<void>(resolve => release = resolve);
+  await page.route("**/api/auth/google/challenge", async route => { requests++; await hold; await route.fallback(); });
+  try {
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Sign in with Google", exact: true }).evaluate(button => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click(); button.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
+    await expect.poll(() => requests).toBe(1);
+    await page.getByLabel("Email Address", { exact: true }).fill("syntheticlag@fixture.example");
+    expect(requests).toBe(1);
+    release();
+    await expect(page.locator('[data-google-ready="true"]')).toBeVisible();
+    expect(await page.evaluate(() => (window as any).__googleInitializations)).toBe(1);
+    await page.evaluate(() => { const options = (window as any).__googleOptions; options.callback({ credential: "synthetic-google-id-token" }); options.callback({ credential: "synthetic-google-id-token" }); });
+    await expect(page).toHaveURL(/\/dashboard$/);
+    expect(requests).toBe(1);
+    expect(f.sdkRequests()).toBe(1);
+    const challenges = f.calls.filter(c => c.path.endsWith("/challenge")), logins = f.calls.filter(c => c.path.endsWith("/google/login"));
+    expect(challenges).toHaveLength(1); expect(logins).toHaveLength(1);
+    const { createHash } = await import("node:crypto");
+    expect(challenges[0].body.browserProofHash).toBe(createHash("sha256").update(logins[0].body.browserProof).digest("hex"));
+    expect(logins[0].body.challengeId).toBe("synthetic-challenge");
+  } finally { release(); }
+});
+
+for (const format of ["seconds", "date", "malformed"]) test("Google challenge honors " + format + " Retry-After across navigation and reload without automatic retry", async ({ page }) => {
+  const time = new Date("2030-04-10T02:00:00Z"), delay = format === "malformed" ? 60 : 5;
+  await page.clock.install({ time });
+  // Pause at a known instant: document loads must not consume the boundary being asserted.
+  await page.clock.pauseAt(new Date(time.getTime() + 1000));
+  await fixture(page);
+  let requests = 0;
+  await page.route("**/api/auth/google/challenge", route => {
+    requests++;
+    if (requests > 1) return route.fallback();
+    return route.fulfill({ status: 429, headers: { "Access-Control-Expose-Headers": "Retry-After", "Retry-After": format === "seconds" ? "5" : format === "date" ? new Date(time.getTime() + 6000).toUTCString() : "invalid" }, contentType: "text/html", body: "Synthetic gateway rate limit" });
+  });
+  await page.goto("/login");
+  await page.getByRole("button", { name: "Sign in with Google", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Try Google again", exact: true })).toBeDisabled();
+  await expect(page.getByRole("status").filter({ hasText: "cooling down" })).toBeVisible();
+  await page.getByRole("button", { name: "Sign up", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Continue with Google", exact: true })).toBeDisabled();
+  await page.reload();
+  const start = page.getByRole("button", { name: "Continue with Google", exact: true });
+  await expect(start).toBeDisabled();
+  await page.clock.fastForward((delay - 1) * 1000);
+  await expect(start).toBeDisabled();
+  expect(requests).toBe(1);
+  await page.clock.fastForward(1000);
+  await expect(start).toBeEnabled();
+  expect(requests).toBe(1);
+  await start.click();
+  await expect(page.locator('[data-google-ready="true"]')).toBeVisible();
+  expect(requests).toBe(2);
+});
+
+test("Google challenge linking preserves password proof and blocks repeated submissions during cooldown", async ({ page }) => {
+  await page.clock.install();
+  const f = await fixture(page, { security: true });
+  let requests = 0;
+  await page.route("**/api/auth/google/link/challenge", route => {
+    requests++;
+    return requests === 1 ? route.fulfill({ status: 429, headers: { "Access-Control-Expose-Headers": "Retry-After", "Retry-After": "3" }, json: { error: "Too many attempts. Try again later." } }) : route.fallback();
+  });
+  await page.goto("/security");
+  await page.getByLabel("Current Knoxite password", { exact: true }).fill("synthetic-local-password");
+  const confirm = page.getByRole("button", { name: "Confirm password to link Google", exact: true });
+  await confirm.click();
+  await expect(confirm).toBeDisabled();
+  await page.getByLabel("Current Knoxite password", { exact: true }).press("Enter");
+  expect(requests).toBe(1);
+  await page.clock.fastForward(3000);
+  await expect(confirm).toBeEnabled();
+  expect(requests).toBe(1);
+  await confirm.click();
+  await page.locator('[data-google-ready="true"]').getByRole("button", { name: "Sign in with Google", exact: true }).click();
+  await expect(page.getByRole("status")).toContainText("existing account and history are preserved");
+  expect(requests).toBe(2);
+  expect(f.calls.find(c => c.path.endsWith("/link/challenge"))?.body.currentPassword).toBe("synthetic-local-password");
+});
+
+test("Google challenge response after navigation cannot initialize a stale SDK button", async ({ page }) => {
+  const f = await fixture(page);
+  let requests = 0, release!: () => void;
+  const hold = new Promise<void>(resolve => release = resolve);
+  await page.route("**/api/auth/google/challenge", async route => { requests++; await hold; await route.fallback(); });
+  try {
+    await page.goto("/login");
+    await page.getByRole("button", { name: "Sign in with Google", exact: true }).click();
+    await expect.poll(() => requests).toBe(1);
+    await page.getByRole("button", { name: "Sign up", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Continue with Google", exact: true })).toBeEnabled();
+    const finished = page.waitForResponse(response => response.url().endsWith("/auth/google/challenge"));
+    release(); await finished;
+    await expect.poll(() => f.calls.filter(c => c.path.endsWith("/challenge")).length).toBe(1);
+    expect(await page.evaluate(() => (window as any).__googleInitializations || 0)).toBe(0);
+    expect(requests).toBe(1);
+  } finally { release(); }
 });

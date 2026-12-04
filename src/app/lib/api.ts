@@ -5,6 +5,7 @@ export class ApiError extends Error {
     message: string,
     public status: number,
     public details?: { nextEligibleAt?: string },
+    public retryAfter?: string | null,
   ) {
     super(message);
   }
@@ -50,6 +51,7 @@ export async function api<T = any>(
       data.error || "Request failed.",
       response.status,
       data.details,
+      response.headers.get("Retry-After"),
     );
   }
   return data as T;
