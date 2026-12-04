@@ -3,7 +3,7 @@ import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
 import { ReciprocalExchange } from "./ReciprocalExchange";
 import { Button } from "@/app/components/ui/button";
-import { AssessmentBadge, AssessmentTier } from "./AssessmentBadge";
+import { AssessmentTier } from "./AssessmentBadge";
 export interface PeerMatch {
   id: string;
   name: string;
@@ -165,23 +165,25 @@ export function MatchCard({
         </button>
       </div>
       <div id={listId} hidden={!expanded} className="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to={`/students/${peer.id}`} className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/50">View Profile to See Skills</Link>
+          <Button className="bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500" onClick={onRequest} disabled={!isReciprocal || peer.hasActiveSwap}>{peer.hasActiveSwap ? "Active / Pending Swap" : isReciprocal ? "Request Swap" : "No Mutual Skill Match"}</Button>
+        </div>
+        {isReciprocal && <details className="text-xs text-slate-600 dark:text-slate-300">
+          <summary className="w-fit cursor-pointer rounded-lg py-1 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300">Match Details</summary>
+          <div className="space-y-3 pt-2">
         {isReciprocal && !!peer.matchingOfferedSkills?.length && !!peer.matchingWantedSkills?.length && <ReciprocalExchange learn={peer.matchingOfferedSkills} teach={peer.matchingWantedSkills} />}
         {detail && <div className="space-y-2 text-xs leading-relaxed">
-          {detail.uniqueRatingPartners !== undefined && <p>Peer feedback from {detail.uniqueRatingPartners} distinct {detail.uniqueRatingPartners === 1 ? "partner" : "partners"}</p>}
+          {detail.uniqueRatingPartners === undefined ? <p>Distinct rating partners: Unavailable</p> : <p>Peer feedback from {detail.uniqueRatingPartners} distinct {detail.uniqueRatingPartners === 1 ? "partner" : "partners"}</p>}
           <p>Peer rating: {detail.averageRating === null ? "No validated ratings" : `${detail.averageRating.toFixed(1)}/5 (${detail.ratingCount} reviews)`}</p>
           <p>Exchange completion: {detail.completionRate === null ? "Insufficient reliable history" : `${(detail.completionRate * 100).toFixed(1)}%`}</p>
           <p>Academic similarity: {detail.proximity.value === null ? "Unavailable" : `${Math.round(detail.proximity.value * 100)}%`}. {detail.proximity.reason}</p>
           {detail.uniqueRatingPartners === 1 && <p>Limited evidence: peer feedback comes from one partner. The score can change as more validated exchanges are recorded.</p>}
           {peer.matchScore === null && <div className="space-y-1"><p>Reciprocal match; ranking awaits: {detail.missing.join("; ")}.</p><p>You can request a swap while this score is unavailable.</p></div>}
         </div>}
-        <div className="space-y-3">
-          <div><h4 className="mb-2 text-sm font-bold">Teaches</h4><ul aria-label="All teaching skills" className="space-y-2">{peer.offeredSkills.map(skill => <li key={skill.id} className="flex min-w-0 flex-wrap items-center gap-2"><span className="break-words text-sm capitalize [overflow-wrap:anywhere]">{skill.name}</span><AssessmentBadge tier={skill.tier} /></li>)}</ul></div>
-          <div><h4 className="mb-2 text-sm font-bold">Wants to learn</h4><p className="break-words text-sm capitalize [overflow-wrap:anywhere]">{peer.wantedSkills.map(skill => skill.name).join(", ") || "No learning skills listed."}</p></div>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Link to={`/students/${peer.id}`} className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/50">View Profile</Link>
-          <Button className="bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500" onClick={onRequest} disabled={!isReciprocal || peer.hasActiveSwap}>{peer.hasActiveSwap ? "Active / Pending Swap" : isReciprocal ? "Request Swap" : "No Mutual Skill Match"}</Button>
-        </div>
+        {!detail && <p>Match evidence is currently unavailable.</p>}
+          </div>
+        </details>}
       </div>
     </article>
   );

@@ -322,7 +322,7 @@ export default function AssessmentPage() {
                     : attempt.tier === "AMATEUR"
                       ? "Amateur"
                       : "Verified"}
-                  . Previously earned tiers are preserved.
+                  .
                 </p>
                 <Button
                   variant="outline"

@@ -40,7 +40,6 @@ export default function DashboardPage() {
   const navigate = useNavigate();
   const [dashboardError, setDashboardError] = useState("");
   const [swaps, setSwaps] = useState<any[]>([]);
-  const [scheduledSwapIds, setScheduledSwapIds] = useState<Set<string> | null>(null);
   const [matches, setMatches] = useState<any[]>([]);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [currentUserName, setCurrentUserName] = useState<string>("");
@@ -123,29 +122,13 @@ export default function DashboardPage() {
         "bypass-tunnel-reminder": "true",
       };
 
-      const [sRes, mRes, reqRes, calendarRes] = await Promise.all([
+      const [sRes, mRes, reqRes] = await Promise.all([
         authenticatedFetch(`${API_BASE_URL}/swaps`, { headers }),
         authenticatedFetch(`${API_BASE_URL}/matches`, { headers }),
         authenticatedFetch(`${API_BASE_URL}/swap-requests`, { headers }),
-        authenticatedFetch(`${API_BASE_URL}/sessions`, { headers }).catch(() => null),
       ]);
 
       if (sRes.ok) setSwaps(await sRes.json());
-      if (calendarRes?.ok) {
-        const calendar = await calendarRes.json();
-        setScheduledSwapIds(
-          new Set(
-            calendar
-              .filter(
-                (row: any) =>
-                  row.scheduledAt && Number.isFinite(Date.parse(row.scheduledAt)),
-              )
-              .map((row: any) => row.swapId),
-          ),
-        );
-      } else {
-        setScheduledSwapIds(null);
-      }
       if (mRes.ok) {
         setMatches(await mRes.json());
       } else {
@@ -510,11 +493,7 @@ export default function DashboardPage() {
                         key={swap.id}
                         swap={swap}
                         currentUserId={currentUserId}
-                        scheduled={
-                          scheduledSwapIds === null
-                            ? null
-                            : scheduledSwapIds.has(swap.id)
-                        }
+
                       />
                     ))
                   )}
@@ -659,7 +638,7 @@ export default function DashboardPage() {
   );
 }
 
-function ActiveSwapCard({ swap, currentUserId, scheduled }: any) {
+function ActiveSwapCard({ swap, currentUserId }: any) {
   const isReq = swap.requesterId === currentUserId;
   const partner = isReq ? swap.receiver : swap.requester;
   const mySessions = isReq ? swap.requesterSessions : swap.receiverSessions;
@@ -682,11 +661,7 @@ function ActiveSwapCard({ swap, currentUserId, scheduled }: any) {
           ? "Waiting for your confirmation"
           : progressApplies
             ? "Exchange in progress"
-            : scheduled === true
-              ? "Waiting for first session"
-              : scheduled === false
-                ? "Agreement complete — scheduling pending"
-                : "Agreement complete";
+            : "Ready to coordinate in Chat";
 
   const mySkill = isReq
     ? swap.requesterSkill?.name || swap.offeredSkill?.name || "My Skill"

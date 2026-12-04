@@ -50,7 +50,7 @@ for(const theme of ["light","dark"] as const){
       Object.assign(state,{ownReview:null},item);await page.goto("/swap-details/surface-swap");await expect(page.getByRole("heading",{name:item.title,exact:true})).toBeVisible();
       const summary=page.getByRole("region",{name:"Exchange summary",exact:true});await expect(summary.getByRole("group",{name:"Teaching",exact:true})).toContainText("Python Programming Fundamentals");await expect(summary.getByRole("group",{name:"Learning",exact:true})).toContainText("SQL Fundamentals");await expect(summary).toContainText("8 hours per student");
       await expect(page.getByRole("progressbar",{name:"Your Confirmations",exact:true})).toHaveAttribute("aria-valuenow",String(item.mine/4*100));await expect(page.getByRole("progressbar",{name:"Partner Confirmations",exact:true})).toHaveAttribute("aria-valuenow",String(item.theirs/4*100));
-      const closed=["COMPLETED","CANCELLED"].includes(item.status);await expect(page.getByRole("button",{name:"Cancel Exchange",exact:true})).toHaveCount(closed?0:1);await expect(page.getByRole("button",{name:"Schedule Sessions",exact:true})).toHaveCount(item.status==="CONFIRMED"&&Math.max(item.mine,item.theirs)<4?1:0);await expect(page.getByRole("button",{name:"View Sessions",exact:true})).toHaveCount(item.status==="CONFIRMED"&&Math.max(item.mine,item.theirs)>=4?1:0);if(closed)await expect(page.getByText("Confirmations still pending",{exact:true})).toHaveCount(0);
+      const closed=["COMPLETED","CANCELLED"].includes(item.status);await expect(page.getByRole("button",{name:"Cancel Exchange",exact:true})).toHaveCount(closed?0:1);await expect(page.getByRole("button",{name:"Schedule Sessions",exact:true})).toHaveCount(0);await expect(page.getByRole("link",{name:"View saved session history",exact:true})).toHaveCount(0);if(closed)await expect(page.getByText("Confirmations still pending",{exact:true})).toHaveCount(0);
       await expect(page.getByRole("button",{name:/^Confirm Session \d/})).toHaveCount(item.status==="CONFIRMED"&&item.mine<4?1:0);await expect(page.getByRole("button",{name:"Rate Your Swap Partner",exact:true})).toHaveCount(item.status==="CONFIRMED"&&item.mine===4&&item.theirs===4&&!state.ownReview?1:0);
       const width=await page.locator("main").evaluate(el=>el.getBoundingClientRect().width);expect(width).toBeLessThanOrEqual(850);if(info.project.name==="desktop")expect(width).toBeGreaterThanOrEqual(700);else{const summaryBox=(await summary.boundingBox())!,nameBox=(await summary.getByText("Synthetic Partner With A Very Long Name That Must Wrap Inside The Exchange Summary",{exact:true}).boundingBox())!;expect(nameBox.width).toBeGreaterThan(summaryBox.width*.8);}expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     }
@@ -69,8 +69,10 @@ test("Tracking permits actual participation when the same exchange has no calend
   const state=await fixture(page);state.eligible=true;
   await page.goto("/swap-details/surface-swap");
   await expect(page.getByRole("button",{name:"Confirm Session 1",exact:true})).toBeEnabled();
-  await expect(page.getByText("This session can now be confirmed.",{exact:true})).toBeVisible();
-  await page.getByRole("button",{name:"Schedule Sessions",exact:true}).click();
+  await expect(page.getByText("Confirm each session after completing it. Your partner must confirm independently.",{exact:true})).toBeVisible();
+  await expect(page.getByRole("button",{name:"Schedule Sessions",exact:true})).toHaveCount(0);
+  await expect(page.getByRole("link",{name:"View saved session history",exact:true})).toHaveCount(0);
+  await page.goto("/calendar?swapId=surface-swap");
   await expect(page).toHaveURL(/calendar\?swapId=surface-swap/);
   await expect(page.getByText("No sessions scheduled yet.",{exact:true})).toBeVisible();
   await page.reload();
@@ -78,6 +80,27 @@ test("Tracking permits actual participation when the same exchange has no calend
   await page.getByRole("link",{name:"Back to Swap Tracking",exact:true}).click();
   await expect(page.getByRole("button",{name:"Confirm Session 1",exact:true})).toBeEnabled();
   expect(state.rows).toHaveLength(0);expect(state.posts).toHaveLength(0);
+});
+
+test("saved scheduling history has a truthful retry state and remains accessible after exchange completion", async ({ page }) => {
+  const state = await fixture(page); state.status = "COMPLETED";
+  const rows = [{ id: "saved", swapId: "surface-swap", sessionNumber: 1, scheduledAt: "2026-01-01T02:00:00Z", endsAt: "2026-01-01T03:00:00Z", partner: { name: "Synthetic Historical Partner" }, exchangeStatus: "COMPLETED", confirmedByMe: true, confirmedByPartner: true }];
+  const before = JSON.stringify(rows); let failed = true; let writes = 0;
+  await page.route("**/api/sessions", route => {
+    if (route.request().method() !== "GET") { writes++; return route.abort(); }
+    return route.fulfill(failed ? { status: 503, json: { error: "History temporarily unavailable." } } : { json: rows });
+  });
+  await page.goto("/swap-details/surface-swap");
+  await page.getByText("Saved session history unavailable", { exact: true }).click();
+  await expect(page.getByRole("alert")).toHaveText("History temporarily unavailable.");
+  await expect(page.getByRole("link", { name: "View saved session history", exact: true })).toHaveCount(0);
+  failed = false;
+  await page.getByRole("button", { name: "Retry history", exact: true }).click();
+  await page.getByRole("link", { name: "View saved session history", exact: true }).click();
+  await expect(page).toHaveURL(/calendar\?swapId=surface-swap/);
+  await expect(page.locator('time[datetime="2026-01-01T03:00:00Z"]')).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save Session Schedule", exact: true })).toBeDisabled();
+  expect(writes).toBe(0); expect(JSON.stringify(rows)).toBe(before);
 });
 
 test("Tracking refreshes server eligibility and handles a stale confirmation without changing progress",async({page})=>{

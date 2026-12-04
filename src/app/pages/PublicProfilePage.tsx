@@ -1,5 +1,4 @@
-import { AssessmentLegend } from "@/app/components/AssessmentBadge";
-import { MetricPolicyNotice } from "@/app/components/MetricPolicyNotice";
+import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
 import { Button } from "@/app/components/ui/button";
 import { ArrowLeft, GraduationCap, Star, Repeat, Users } from "lucide-react";
 import { LoadingContent } from "@/app/components/PageSkeleton";
@@ -45,14 +44,6 @@ export function PortfolioContent({ profile }: { profile: PublicProfile }) {
 
   return (
     <div className="space-y-7">
-      {!profile.department && profile.proposedDepartment && (
-        <p className="rounded-xl border border-amber-300/80 bg-amber-50/70 px-4 py-3 text-xs sm:text-sm text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-200">
-          Proposed college: {profile.proposedDepartment.name}. Campus
-          confirmation is pending; this draft does not contribute to academic
-          similarity in match scores.
-        </p>
-      )}
-
       {/* Profile Header */}
       <div className="flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-5">
         {profile.avatarUrl ? (
@@ -103,7 +94,15 @@ export function PortfolioContent({ profile }: { profile: PublicProfile }) {
         </div>
       </div>
 
-      {!profile.department && <p className="text-xs text-slate-600 dark:text-slate-300">Department unavailable. Academic similarity requires a validated program-to-department mapping.</p>}
+      {(!profile.department || !profile.program || !profile.yearLevel) && <details className="text-xs text-slate-600 dark:text-slate-300">
+        <summary className="w-fit cursor-pointer rounded-lg py-1 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300">Academic information {profile.proposedDepartment && !profile.department ? "pending" : "unavailable"}</summary>
+        <div className="space-y-1 pt-2">
+          {!profile.department && profile.proposedDepartment && <p>Proposed college: {profile.proposedDepartment.name}. Campus confirmation is pending; this draft does not contribute to academic similarity in match scores.</p>}
+          {!profile.department && <p>Department unavailable. Academic similarity requires a validated program-to-department mapping.</p>}
+          {!profile.program && <p>Program unavailable.</p>}
+          {!profile.yearLevel && <p>Year level unavailable.</p>}
+        </div>
+      </details>}
       {/* Unified Pipe-Divided Stats Card */}
       <div
         className={`grid grid-cols-1 ${
@@ -246,13 +245,7 @@ export function PortfolioContent({ profile }: { profile: PublicProfile }) {
           </ul>
         )}
       </section>
-      <div className="space-y-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-        <MetricPolicyNotice />
-        <details className="text-sm text-slate-600 dark:text-slate-300">
-          <summary className="w-fit cursor-pointer rounded-lg py-1 font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-blue-300">About assessment badges</summary>
-          <div className="pt-2"><AssessmentLegend /></div>
-        </details>
-      </div>
+      <HelpGuideDialog />
     </div>
   );
 }

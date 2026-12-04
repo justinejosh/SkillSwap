@@ -35,7 +35,7 @@ import {
 } from "@/app/components/ui/tabs";
 import { ArrowLeft, Trash2, History } from "lucide-react";
 import { api } from "@/app/lib/api";
-import { AssessmentBadge } from "@/app/components/AssessmentBadge";
+import { AssessmentBadge, AssessmentLegend } from "@/app/components/AssessmentBadge";
 import { AssessmentPrompt } from "@/app/components/AssessmentPrompt";
 import { SkillPresetInput } from "@/app/components/SkillPresetInput";
 
@@ -442,23 +442,7 @@ export default function MySkillsPage() {
                 <summary className="cursor-pointer font-medium text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
                   About skill badges
                 </summary>
-                <ul className="mt-2 space-y-1 pl-1 text-xs text-slate-600 dark:text-slate-400">
-                  <li>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
-                      Not Assessed:
-                    </span>{" "}
-                    Basic knowledge assessment not passed yet.
-                  </li>
-                  <li>
-                    <span className="font-semibold text-slate-800 dark:text-slate-200">
-                      Amateur:
-                    </span>{" "}
-                    Basic multiple-choice assessment passed (demonstrates
-                    foundational familiarity, not formal certification).
-                  </li>
-                  <li><span className="font-semibold text-slate-800 dark:text-slate-200">Historical Verified:</span> a previously earned tier that remains accurate and retained.</li>
-                </ul>
-                <p className="mt-2 text-xs text-slate-600 dark:text-slate-400">Badges apply to individual skills and are not professional certifications. Basic is the only active assessment; passing earns Amateur. Advanced progression is inactive.</p>
+                <div className="mt-2"><AssessmentLegend /></div>
               </details>
 
               <TabsContent value="offered" className="mt-0">

@@ -1,4 +1,4 @@
-import { MetricPolicyNotice } from "@/app/components/MetricPolicyNotice";
+import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
 import { PageSkeleton } from "@/app/components/PageSkeleton";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
@@ -64,7 +64,7 @@ export default function LeaderboardPage() {
       {/* 1. FLOATING GLASS HEADER */}
       <div className="sticky top-4 z-30 px-4 sm:px-6">
         <header className="max-w-5xl mx-auto flex items-center justify-between px-4 sm:px-5 py-3.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-800 shadow-xs">
-          <div className="flex items-center gap-2.5">
+          <div className="flex min-w-0 items-center gap-2.5">
             <Button
               variant="ghost"
               size="icon"
@@ -79,18 +79,19 @@ export default function LeaderboardPage() {
 
             <div
               onClick={() => navigate("/dashboard")}
-              className="flex items-center gap-2.5 cursor-pointer"
+              className="flex min-w-0 items-center gap-2.5 cursor-pointer"
             >
-              <div className="size-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-600/25">
+              <div className="size-9 shrink-0 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-600/25">
                 K
               </div>
-              <div className="flex items-baseline gap-2">
-                <h1 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
+              <div className="flex min-w-0 items-baseline gap-2">
+                <h1 className="truncate text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
                   Leaderboard
                 </h1>
               </div>
             </div>
           </div>
+          <HelpGuideDialog />
         </header>
       </div>
 
@@ -111,8 +112,6 @@ export default function LeaderboardPage() {
             {[...new Set<string>(viewer.reasons ?? [])].join(" ")} You can still browse matches and request swaps in the meantime.
           </p>
         )}
-        <MetricPolicyNotice leaderboard />
-        <p className="text-xs text-slate-600 dark:text-slate-300">Raw swap totals are shown as history.</p>
         <Tabs
           value={activeTab}
           onValueChange={(val: any) => setActiveTab(val)}

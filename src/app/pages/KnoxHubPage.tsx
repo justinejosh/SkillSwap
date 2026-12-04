@@ -1,3 +1,4 @@
+import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
 import { peerIsReciprocal } from "@/app/components/MatchCard";
@@ -250,7 +251,8 @@ export default function KnoxHubPage() {
             </Link>
           </div>
 
-          <div className="flex items-center gap-2.5">
+          <div className="flex shrink-0 items-center gap-2.5">
+            <HelpGuideDialog />
             {successMessage && (
               <Badge className="bg-emerald-600 text-white font-semibold px-3 py-1 rounded-lg">
                 {successMessage}

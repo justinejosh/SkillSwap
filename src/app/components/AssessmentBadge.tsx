@@ -2,10 +2,10 @@ import { CheckCircle2 } from "lucide-react";
 export type AssessmentTier = "NOT_ASSESSED" | "AMATEUR" | "VERIFIED";
 export const badgeDescriptions = {
   NOT_ASSESSED:
-    "Not Assessed: no passing Knoxite basic assessment. This student can still teach and swap.",
-  AMATEUR: "Amateur: passed Knoxite's basic assessment for this skill.",
+    "Not Assessed: Basic knowledge assessment not passed yet.",
+  AMATEUR: "Amateur: Basic knowledge assessment passed, demonstrating foundational familiarity, not formal certification.",
   VERIFIED:
-    "Historical Verified: a previously passed Knoxite Advanced assessment for this skill. The earned tier is retained; new progression is Basic to Amateur. This is not professional certification.",
+    "Historical Verified: previously passed a Knoxite Advanced assessment for this skill. This retained result is not formal certification.",
 };
 export function AssessmentBadge({
   tier = "NOT_ASSESSED",
@@ -37,12 +37,9 @@ export function AssessmentBadge({
 }
 export function AssessmentLegend() {
   return (
-    <p className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-      Not Assessed means no passing Basic result. Amateur means the Basic
-      knowledge assessment was passed and is the highest newly obtainable tier
-      in the defense configuration. Previously earned Verified records are
-      retained. Badges apply to individual skills and are not professional
-      certifications or proof of practical mastery.
-    </p>
+    <dl className="space-y-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+      <div><dt className="inline font-semibold text-slate-800 dark:text-slate-200">Not Assessed:</dt>{" "}<dd className="inline">Basic knowledge assessment not passed yet.</dd></div>
+      <div><dt className="inline font-semibold text-slate-800 dark:text-slate-200">Amateur:</dt>{" "}<dd className="inline">Basic knowledge assessment passed, demonstrating foundational familiarity, not formal certification.</dd></div>
+    </dl>
   );
 }

@@ -1,4 +1,4 @@
-import { schedulableSessionNumbers } from "@/app/lib/sessionScheduling";
+import { SessionHistoryLink } from "@/app/components/SessionHistoryLink";
 import { PageSkeleton } from "@/app/components/PageSkeleton";
 import { ExchangeSummary } from "@/app/components/ExchangeSummary";
 import { api } from "@/app/lib/api";
@@ -350,9 +350,9 @@ export default function SwapAgreementPage() {
                       >
                         View Swap Tracking
                       </Button>
-                      <Button variant="outline" className={secondaryButtonClass} onClick={() => navigate(`/calendar?swapId=${swap.id}`)}>{schedulableSessionNumbers(swap).length ? "Schedule Sessions" : "View Sessions"}</Button>
                     </div>
                   )}
+                  <SessionHistoryLink swapId={swap.id} />
                   <section
                     aria-label="Recorded agreement approvals"
                     className="space-y-3"
@@ -687,8 +687,8 @@ export default function SwapAgreementPage() {
               {swap.duration != null && (
                 <p className="text-sm text-slate-600 dark:text-slate-300">
                   These pending terms previously used fixed hours. Approving
-                  this session plan replaces that requirement with individually
-                  scheduled times and clears earlier approvals.
+                  this session plan replaces that requirement with sessions
+                  coordinated through Chat and clears earlier approvals.
                 </p>
               )}
             </CardContent>
@@ -708,8 +708,8 @@ export default function SwapAgreementPage() {
             <CardContent className="pt-6 space-y-4">
               <div className="text-xs text-slate-700 dark:text-slate-300 space-y-3 bg-slate-50 dark:bg-slate-800/60 p-4 rounded-2xl border border-slate-200/70 dark:border-slate-800 max-h-48 overflow-y-auto leading-relaxed">
                 <p>
-                  <strong>1. Reliability:</strong> I will arrive at scheduled
-                  sessions promptly and fully prepared for my student partner.
+                  <strong>1. Reliability:</strong> I will attend the sessions arranged with my partner
+                  promptly and fully prepared.
                 </p>
                 <p>
                   <strong>2. Reciprocity:</strong> I will provide authentic,

@@ -1,5 +1,4 @@
 import { MatchCard, PeerMatch, peerIsReciprocal } from "./MatchCard";
-import { MetricPolicyNotice } from "./MetricPolicyNotice";
 
 export function MatchResults({
   matches,
@@ -21,7 +20,6 @@ export function MatchResults({
 
   return (
     <div className="space-y-6">
-      <MetricPolicyNotice matching={!isHub} />
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-slate-200 pb-3 dark:border-slate-800">
         <h3 className="font-semibold text-slate-900 dark:text-slate-100">
           {isHub ? "Active student profiles" : "Compatible peers"}
@@ -45,8 +43,7 @@ export function MatchResults({
             {`Matches awaiting enough evidence (${awaitingEvidence.length})`}
           </h3>
           <p className="text-xs text-slate-600 dark:text-slate-300">
-            Students who haven't completed a rated swap yet—still open for
-            requests.
+            Compatible students awaiting sufficient evidence for ranking.
           </p>
           <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
             {awaitingEvidence.map((peer) => (

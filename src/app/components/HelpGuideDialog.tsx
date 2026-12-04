@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CircleHelp } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/app/components/ui/dialog";
+import { AssessmentLegend } from "./AssessmentBadge";
 
 export function HelpGuideDialog() {
   const [open, setOpen] = useState(false);
@@ -11,7 +12,7 @@ export function HelpGuideDialog() {
       <CircleHelp className="size-5" />
     </Button>
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent className="max-w-md rounded-3xl border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+      <DialogContent className="max-h-[85dvh] max-w-md overflow-y-auto rounded-3xl border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
         <DialogHeader>
           <DialogTitle className="text-lg font-black">How Knoxite Works</DialogTitle>
           <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">Quick guide to matching, badges, and rankings.</DialogDescription>
@@ -19,15 +20,18 @@ export function HelpGuideDialog() {
         <div className="space-y-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
           <div>
             <p className="font-bold text-slate-900 dark:text-white">Matching</p>
-            <p>Mutual matches pair you with students who teach what you want and want what you teach. Scores weigh ratings (50%), partner-balanced completion rate (30%), and academic similarity (20%)—unranked students can still match and swap.</p>
+            <p>Compatible peers teach a skill you want and want a skill you teach.</p>
+            <p className="mt-1">WRMR match scores combine peer ratings (50%), completion (30%), and academic similarity (20%). A score is a share of the maximum 100-point ranking score, not a probability of swap success. Assessment badges do not affect scores.</p>
+            <p className="mt-1">Unranked peers lack one or more required metrics and can still match and swap. Match Details explains the missing evidence.</p>
           </div>
           <div>
             <p className="font-bold text-slate-900 dark:text-white">Skill Badges</p>
-            <p><span className="font-semibold text-slate-800 dark:text-slate-200">Not Assessed</span> means you haven't passed the basic check yet. <span className="font-semibold text-slate-800 dark:text-slate-200">Amateur</span> means you passed the basic multiple-choice assessment (foundational familiarity, not formal certification). <span className="font-semibold">Historical Verified</span> records are retained. Basic is the only active assessment, leading to Amateur; Advanced progression is inactive.</p>
+            <AssessmentLegend />
           </div>
           <div>
             <p className="font-bold text-slate-900 dark:text-white">Ratings & Leaderboard</p>
-            <p>Ratings and completion rates are averaged within each partner, then equally across partners. Repeat volume does not increase a partner’s weight, but new outcomes can change their mean. This mitigates leaderboard boosting. Qualifying for the leaderboard requires completed swaps with at least two different students.</p>
+            <p>Ratings and completion rates are averaged for each partner first, then equally across partners. Repeat exchanges do not add weight; new outcomes can change a partner’s average. This reduces boosting but does not prevent all manipulation.</p>
+            <p className="mt-1">Leaderboards require validated completed exchanges with at least two distinct partners and reliable rating and completion evidence. Top Mentors ranks partner-balanced ratings; Most Active ranks distinct partners, then completion. This eligibility does not restrict reciprocal matching or swaps.</p>
           </div>
         </div>
       </DialogContent>

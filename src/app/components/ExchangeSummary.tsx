@@ -66,15 +66,12 @@ export function ExchangeSummary({ swap }: { swap: any }) {
               </dd>
             </div>
           </>
-        ) : (
-          <div className="col-span-2">
-            <dt className="text-slate-600 dark:text-slate-300">Session times</dt>
-            <dd className="font-semibold">
-              Coordinate in Chat. The calendar is available for optional planning.
-            </dd>
-          </div>
-        )}
+        ) : null}
       </dl>
+      <div className="text-sm">
+        <p className="font-semibold">Session coordination</p>
+        <p className="mt-1 text-slate-600 dark:text-slate-300">Arrange your sessions with your partner through Chat.</p>
+      </div>
     </section>
   );
 }

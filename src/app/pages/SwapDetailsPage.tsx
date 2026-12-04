@@ -1,4 +1,4 @@
-import { schedulableSessionNumbers } from "@/app/lib/sessionScheduling";
+import { SessionHistoryLink } from "@/app/components/SessionHistoryLink";
 import { ExchangeSummary } from "@/app/components/ExchangeSummary";
 import { authenticatedFetch, api } from "@/app/lib/api";
 import { useState, useRef } from "react";
@@ -46,20 +46,12 @@ export default function SwapDetailsPage() {
   } = useLiveSwap(swapId);
   const [isUpdating, setIsUpdating] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [reportEarlier, setReportEarlier] = useState(false);
-  const [completedAt, setCompletedAt] = useState("");
   const [cancelOpen, setCancelOpen] = useState(false);
   const cancelTriggerRef = useRef<HTMLButtonElement>(null);
   const currentUser = swap?.me;
 
   const logSession = async () => {
     if (isUpdating || !swap || !currentUser || swap.confirmationEligibility?.eligible !== true) return;
-    if (reportEarlier && (!completedAt || !Number.isFinite(Date.parse(completedAt)))) {
-      setError("Enter the actual session completion date and time."); return;
-    }
-    if (reportEarlier && Date.parse(completedAt) > Date.now()) {
-      setError("Enter a valid actual completion time, not a future time."); return;
-    }
     setIsUpdating(true);
     setError("");
     try {
@@ -74,7 +66,7 @@ export default function SwapDetailsPage() {
             "Content-Type": "application/json",
           },
           body: JSON.stringify({
-            ...(reportEarlier ? { completedAt: new Date(completedAt).toISOString() } : { completedNow: true }),
+            completedNow: true,
             sessionNumber:
               (swap.requesterId === currentUser.id
                 ? swap.requesterSessions
@@ -172,7 +164,7 @@ export default function SwapDetailsPage() {
               ? "You can now rate your partner. The exchange completes after both reviews are recorded."
               : iAmDone
                 ? "You have confirmed all required sessions. Your partner still needs to confirm theirs."
-                : "Confirm each session after participating. Your partner records their own confirmations separately.";
+                : "Confirm each session after completing it. Your partner must confirm independently.";
 
   return (
     <div className="knoxite-surface min-h-screen pb-12 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
@@ -245,6 +237,7 @@ export default function SwapDetailsPage() {
                   ? "Review Agreement"
                   : "View Agreement"}
               </Button>
+              <SessionHistoryLink swapId={swap.id} />
             </div>
           </CardContent>
         </Card>
@@ -252,10 +245,6 @@ export default function SwapDetailsPage() {
         <Card className="rounded-3xl border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <CardHeader className="pb-4">
             <h2 className="text-lg font-bold">Session confirmations</h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300">
-              Each student records their own confirmations. These counts are
-              separate from student ratings.
-            </p>
           </CardHeader>
           <CardContent className="space-y-5">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -331,8 +320,6 @@ export default function SwapDetailsPage() {
                     disabled={isUpdating || !!syncError || swap.confirmationEligibility?.eligible !== true}
                     onClick={() => {
                       setError("");
-                      setReportEarlier(false);
-                      setCompletedAt("");
                       setConfirmOpen(true);
                     }}
                   >
@@ -341,7 +328,6 @@ export default function SwapDetailsPage() {
                       : `Confirm Session ${mySessions + 1}`}
                   </Button>
                 )}
-              {swap.status === "CONFIRMED" && swap.integrityVerified && <Button variant="outline" className={secondaryButtonClass} onClick={() => navigate(`/calendar?swapId=${swap.id}`)}>{schedulableSessionNumbers(swap).length ? "Schedule Sessions" : "View Sessions"}</Button>}
               {readyToReview && (
                 <Button
                   className={primaryButtonClass}
@@ -373,13 +359,13 @@ export default function SwapDetailsPage() {
               </Button>
             </div>
 
-            {swap.status === "CONFIRMED" && !iAmDone && <p className="text-sm text-slate-600 dark:text-slate-300">{swap.confirmationEligibility?.reason || "Refresh status to check confirmation eligibility."}</p>}
+            {swap.status === "CONFIRMED" && !iAmDone && swap.confirmationEligibility?.eligible !== true && <p className="text-sm text-slate-600 dark:text-slate-300">{swap.confirmationEligibility?.reason || "Refresh status to check confirmation eligibility."}</p>}
             {swap.sessionConfirmations?.length > 0 && (
               <section
                 aria-label="Session confirmation history"
                 className="space-y-2 border-t border-slate-200 pt-4 dark:border-slate-700"
               >
-                <h3 className="font-semibold">Recorded participation</h3>
+                <h3 className="font-semibold">Recorded confirmations</h3>
                 {swap.sessionConfirmations.map((entry: any, index: number) => (
                   <p
                     key={`${entry.participantId}-${entry.sessionNumber}-${index}`}
@@ -392,7 +378,7 @@ export default function SwapDetailsPage() {
                     ·{" "}
                     {entry.actualCompletedAt &&
                     Number.isFinite(Date.parse(entry.actualCompletedAt))
-                      ? `Completed ${new Date(entry.actualCompletedAt).toLocaleString()}`
+                      ? `Declared complete ${new Date(entry.actualCompletedAt).toLocaleString()}`
                       : "Historical confirmation; actual completion time was not recorded"}
                   </p>
                 ))}
@@ -497,18 +483,14 @@ export default function SwapDetailsPage() {
               Confirm Session {mySessions + 1}
             </DialogTitle>
             <DialogDescription className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Confirm that you completed Session {mySessions + 1} with{" "}
+              Confirm that you have completed Session {mySessions + 1} with{" "}
               <span className="font-semibold text-slate-900 dark:text-white">
                 {swap.partner?.name || "your partner"}
               </span>
-              . By default you declare this session completed now. The server records the time of your declaration; this does not independently prove participation. Your partner confirms separately.
+              . Your partner must confirm separately.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="space-y-3 text-sm">
-            <label className="flex items-center gap-2"><input type="checkbox" checked={reportEarlier} onChange={e => setReportEarlier(e.target.checked)} />Report an earlier completion time</label>
-            {reportEarlier && <div className="grid gap-1"><label htmlFor="actual-completed-at">Actual completion time</label><input id="actual-completed-at" aria-describedby="actual-completed-at-help" type="datetime-local" value={completedAt} onChange={e => setCompletedAt(e.target.value)} className="w-full rounded-lg border border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-900" /><p id="actual-completed-at-help" className="text-xs text-slate-600 dark:text-slate-300">Use your local time. Your reported completion time is separate from the server submission time.</p></div>}
-          </div>
           {error && (
             <p
               role="alert"
@@ -531,7 +513,7 @@ export default function SwapDetailsPage() {
             <Button
               type="button"
               className={`flex-1 h-11 rounded-xl ${primaryButtonClass} text-xs font-bold shadow-sm shadow-blue-600/20`}
-              disabled={isUpdating || !!syncError || swap.confirmationEligibility?.eligible !== true || (reportEarlier && !completedAt)}
+              disabled={isUpdating || !!syncError || swap.confirmationEligibility?.eligible !== true}
               onClick={() => void logSession()}
             >
               {isUpdating ? "Saving..." : "Confirm Session"}

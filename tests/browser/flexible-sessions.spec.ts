@@ -115,22 +115,42 @@ test("historical closed agreements keep saved fixed terms and have no editing co
   await page.reload();await expect(page.getByText("8 hours per student",{exact:true})).toBeVisible();expect(state.posts).toHaveLength(0);
 });
 
-test("unscheduled actual participation requires a real non-future time and leaves scheduling untouched",async({page})=>{
+test("unscheduled participation uses completed-now intent and leaves scheduling untouched",async({page})=>{
   const state=await fixture(page);state.status="CONFIRMED";state.a=state.b="2030-04-10T02:00:00Z";
   await page.goto("/swap-details/flex");
   await page.getByRole("button",{name:"Confirm Session 1",exact:true}).click();
   const dialog=page.getByRole("dialog");
-  await dialog.getByLabel("Report an earlier completion time").check();
-  await expect(dialog.getByRole("button",{name:"Confirm Session",exact:true})).toBeDisabled();
-  await dialog.getByLabel("Actual completion time",{exact:true}).fill("2030-04-11T10:15");
-  await dialog.getByRole("button",{name:"Confirm Session",exact:true}).click();
-  await expect(dialog.getByRole("alert")).toContainText("not a future time");expect(state.logPosts).toHaveLength(0);
-  await dialog.getByLabel("Actual completion time",{exact:true}).fill("2030-04-10T10:15");
+  await expect(dialog.getByLabel("Report an earlier completion time")).toHaveCount(0);
+  await expect(dialog.getByLabel("Actual completion time",{exact:true})).toHaveCount(0);
+  await expect(dialog.locator('input[type="datetime-local"]')).toHaveCount(0);
   for(const width of [320,375,390,430,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await expect(dialog.getByRole("button",{name:"Confirm Session",exact:true})).toBeVisible();}
   await dialog.getByRole("button",{name:"Confirm Session",exact:true}).click();
   await expect.poll(()=>state.logPosts.length).toBe(1);
-  expect(state.logPosts[0]).toEqual({sessionNumber:1,completedAt:"2030-04-10T02:15:00.000Z"});expect(state.rows).toHaveLength(0);expect(state.theirs).toBe(0);expect(state.status).toBe("CONFIRMED");
+  expect(state.logPosts[0]).toEqual({sessionNumber:1,completedNow:true});expect(state.rows).toHaveLength(0);expect(state.theirs).toBe(0);expect(state.status).toBe("CONFIRMED");
   await page.reload();await expect(page.getByRole("button",{name:"Confirm Session 2",exact:true})).toBeEnabled();
+});
+
+test("server rejection of unauthorized, duplicate, stale or invalid confirmation never advances either participant", async ({ page }) => {
+  const state = await fixture(page); state.status = "CONFIRMED"; state.a = state.b = "2030-04-10T02:00:00Z";
+  let rejection = { status: 403, error: "You are not a participant in this exchange." };
+  const payloads: unknown[] = [];
+  await page.route("**/api/swaps/flex/log-session", route => {
+    payloads.push(route.request().postDataJSON());
+    return route.fulfill({ status: rejection.status, json: { error: rejection.error } });
+  });
+  for (const result of [rejection, { status: 409, error: "This session is already confirmed." }, { status: 409, error: "Agreement changed. Refresh before confirming participation." }, { status: 422, error: "Session confirmation is invalid." }]) {
+    rejection = result;
+    await page.goto("/swap-details/flex");
+    await page.getByRole("button", { name: "Confirm Session 1", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Confirm Session", exact: true }).click();
+    await expect(dialog.getByRole("alert")).toHaveText(result.error);
+    await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(page.getByRole("progressbar", { name: "Your Confirmations", exact: true })).toHaveAttribute("aria-valuenow", "0");
+    await expect(page.getByRole("progressbar", { name: "Partner Confirmations", exact: true })).toHaveAttribute("aria-valuenow", "0");
+    expect(state.mine).toBe(0); expect(state.theirs).toBe(0); expect(state.rows).toHaveLength(0);
+  }
+  expect(payloads).toEqual(Array.from({ length: 4 }, () => ({ sessionNumber: 1, completedNow: true })));
 });
 
 test("completion dialog has branded actions and a usable close target in both themes",async({page},info)=>{
@@ -138,8 +158,8 @@ test("completion dialog has branded actions and a usable close target in both th
   await page.setViewportSize({width:320,height:740});await page.goto("/swap-details/flex");
   await page.getByRole("button",{name:"Confirm Session 1",exact:true}).click();
   const dialog=page.getByRole("dialog");
-  await dialog.getByLabel("Report an earlier completion time").check();
-  await dialog.getByLabel("Actual completion time",{exact:true}).fill("2030-04-10T10:15");
+  await expect(dialog.getByLabel("Report an earlier completion time")).toHaveCount(0);
+  await expect(dialog.getByLabel("Actual completion time",{exact:true})).toHaveCount(0);
   await expect.poll(()=>dialog.evaluate(el=>getComputedStyle(el).opacity)).toBe("1");
   await page.screenshot({path:info.outputPath("completion-dialog-review.png")});
   const close=dialog.getByRole("button",{name:"Close",exact:true});
@@ -192,7 +212,10 @@ test("partial participation locks only those sessions including unscheduled part
   const state=await fixture(page);state.status="CONFIRMED";state.sessions=3;state.a=state.b="2030-04-10T02:00:00Z";
   for(const participant of ["mine","theirs"]){
     state.mine=state.theirs=0;state[participant]=2;
-    await page.goto("/swap-details/flex");await page.getByRole("button",{name:"Schedule Sessions",exact:true}).click();
+    await page.goto("/swap-details/flex");await expect(page.getByRole("button",{name:"Schedule Sessions",exact:true})).toHaveCount(0);
+    // Retained scheduling compatibility is tested through its historical URL,
+    // not as a required step of the ordinary exchange journey.
+    await page.goto("/calendar?swapId=flex");
     await expect(page.getByRole("combobox",{name:"Session number",exact:true})).toHaveValue("3");
     for(const n of [1,2])await expect(page.getByRole("option",{name:`Session ${n} — acknowledged, locked`,exact:true})).toBeDisabled();
     await expect(page.getByText("Participation recorded without a schedule:",{exact:false})).toContainText("Session 1, Session 2");
@@ -205,7 +228,7 @@ test("partial participation locks only those sessions including unscheduled part
   await expect(page.locator('time[datetime="2030-04-10T04:30:00Z"]')).toBeVisible();
 });
 
-test("all participation changes actions to View Sessions and preserves independent confirmations and historical schedules",async({page})=>{
+test("saved session history remains accessible with independent confirmations and locked schedules",async({page})=>{
   const state=await fixture(page);state.status="CONFIRMED";state.sessions=3;state.a=state.b="2030-04-10T02:00:00Z";
   state.rows=[{id:"saved",swapId:"flex",sessionNumber:1,scheduledAt:"2030-04-10T02:00:00Z",endsAt:"2030-04-10T02:20:00Z",meetingLink:"https://example.invalid/original",partner:{name:"Synthetic Partner"},exchangeStatus:"CONFIRMED",confirmedByMe:false,confirmedByPartner:true}];
   const before=JSON.stringify(state.rows);
@@ -213,14 +236,14 @@ test("all participation changes actions to View Sessions and preserves independe
     Object.assign(state,{mine,theirs});await page.goto("/swap-details/flex");
     await expect(page.getByRole("button",{name:"Schedule Sessions",exact:true})).toHaveCount(0);
     if(mine===0)await expect(page.getByRole("button",{name:"Confirm Session 1",exact:true})).toBeEnabled();
-    await page.getByRole("button",{name:"View Sessions",exact:true}).click();
+    await page.getByRole("link",{name:"View saved session history",exact:true}).click();
     await expect(page.getByText("All agreed sessions have recorded participation.",{exact:false})).toBeVisible();
     await expect(page.getByRole("button",{name:"Save Session Schedule",exact:true})).toBeDisabled();
     await expect(page.getByLabel("Date and time (your local time)",{exact:true})).toBeDisabled();
     await expect(page.getByLabel("HTTPS meeting link (optional)",{exact:true})).toBeDisabled();
     await expect(page.locator('time[datetime="2030-04-10T02:20:00Z"]')).toBeVisible();
     await page.reload();await expect(page.getByRole("button",{name:"Save Session Schedule",exact:true})).toBeDisabled();
-    await page.goto("/swap-agreement/flex");await expect(page.getByRole("button",{name:"View Sessions",exact:true})).toBeVisible();
+    await page.goto("/swap-agreement/flex");await expect(page.getByRole("link",{name:"View saved session history",exact:true})).toBeVisible();
     await expect(page.getByRole("button",{name:"Schedule Later",exact:true})).toHaveCount(0);
     expect(state.status).toBe("CONFIRMED");expect(state.schedulePosts).toHaveLength(0);expect(state.logPosts).toHaveLength(0);expect(JSON.stringify(state.rows)).toBe(before);
   }
@@ -242,7 +265,7 @@ test("stale calendar rechecks participation before saving and refresh selects th
  test("completed-now confirmation ignores the client clock and keeps independent progress",async({page})=>{
   const state=await fixture(page);state.status="CONFIRMED";state.a=state.b="2030-04-10T02:00:00Z";
   await page.goto("/swap-details/flex");await page.getByRole("button",{name:"Confirm Session 1",exact:true}).click();const dialog=page.getByRole("dialog");
-  await expect(dialog).toContainText("completed now");await expect(dialog.getByLabel("Actual completion time",{exact:true})).toHaveCount(0);
+  await expect(dialog).toContainText("Your partner must confirm separately.");await expect(dialog.getByLabel("Actual completion time",{exact:true})).toHaveCount(0);
   await page.clock.setSystemTime(new Date("2040-01-01T00:00:00Z"));await dialog.getByRole("button",{name:"Confirm Session",exact:true}).click();
   await expect.poll(()=>state.logPosts.length).toBe(1);expect(state.logPosts[0]).toEqual({sessionNumber:1,completedNow:true});expect(state.theirs).toBe(0);expect(state.rows).toHaveLength(0);expect(state.status).toBe("CONFIRMED");
 });
