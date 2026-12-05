@@ -1,30 +1,33 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { CircleHelp } from "lucide-react";
+import { useLocation, useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/app/components/ui/dialog";
 import { AssessmentLegend } from "./AssessmentBadge";
-import { SkillSwapPractice } from "./SkillSwapPractice";
 import { KnoxiteLogo } from "./KnoxiteLogo";
+import { useVerifiedUser } from "./AuthGuard";
+
+let practiceReturn: { key: string; studentId: string } | undefined;
 
 export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } = {}) {
   const [open, setOpen] = useState(false);
-  const [practicing, setPracticing] = useState(false);
+  const navigate = useNavigate();
+  const location = useLocation();
+  const studentId = useVerifiedUser()?.id;
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const practiceButton = useRef<HTMLButtonElement>(null);
-  const returningToHelp = useRef(false);
+  const launchPractice = useRef(false);
   const replay = useRef(false);
 
   useLayoutEffect(() => {
-    if (!practicing && returningToHelp.current) {
-      returningToHelp.current = false;
-      practiceButton.current?.focus();
+    if (practiceReturn?.key === location.key && practiceReturn.studentId === studentId) {
+      practiceReturn = undefined;
+      triggerRef.current?.focus();
     }
-  }, [practicing]);
+  }, [location.key, studentId]);
 
   return (
     <Dialog open={open} onOpenChange={next => {
       if (next && document.querySelector(".driver-overlay")) return;
-      if (next) setPracticing(false);
       setOpen(next);
     }}>
       <DialogTrigger asChild>
@@ -42,6 +45,15 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
         event.stopPropagation();
         setOpen(false);
       }} onCloseAutoFocus={event => {
+        if (launchPractice.current) {
+          launchPractice.current = false;
+          if (studentId && triggerRef.current?.isConnected) {
+            event.preventDefault();
+            practiceReturn = { key: location.key, studentId };
+            navigate("/practice/skill-swap", { state: { studentId } });
+            return;
+          }
+        }
         if (replay.current) {
           replay.current = false;
           if (triggerRef.current?.isConnected) {
@@ -56,11 +68,7 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
         if (!replacement?.getClientRects().length) return;
         event.preventDefault();
         replacement.focus();
-      }} className={`max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-3xl border-slate-200 bg-white p-4 text-slate-900 sm:p-6 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 ${practicing ? "max-w-lg sm:max-w-lg" : "max-w-md sm:max-w-md"}`}>
-        {open && practicing ? <SkillSwapPractice onExit={() => {
-          returningToHelp.current = true;
-          setPracticing(false);
-        }} /> : !practicing && <>
+      }} className="max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border-slate-200 bg-white p-4 text-slate-900 sm:max-w-md sm:p-6 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
         <DialogHeader>
           <DialogTitle className="flex items-center justify-center gap-2 text-lg font-black sm:justify-start"><KnoxiteLogo className="size-7" />How Knoxite Works</DialogTitle>
           <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">Quick guide to matching, badges, and rankings.</DialogDescription>
@@ -70,8 +78,8 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
             replay.current = true;
             setOpen(false);
           }}>Replay onboarding tour</Button>}
-          <Button ref={practiceButton} type="button" className="rounded-lg bg-blue-600 text-white hover:bg-blue-700"
-            onClick={() => setPracticing(true)}>Practice a skill swap</Button>
+          {studentId && <Button type="button" className="rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+            onClick={() => { launchPractice.current = true; setOpen(false); }}>Practice a skill swap</Button>}
         </div>
         <div className="space-y-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
           <div>
@@ -103,7 +111,6 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
             </ol>
           </details>
         </div>
-        </>}
       </DialogContent>
     </Dialog>
   );

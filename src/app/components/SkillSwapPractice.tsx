@@ -1,8 +1,11 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { CheckCircle2, Star } from "lucide-react";
+import { driver, type Driver } from "driver.js";
+import { Navigate, useLocation, useNavigate } from "react-router";
 import { Button } from "./ui/button";
-import { DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
+import { Progress } from "./ui/progress";
 import { KnoxiteLogo } from "./KnoxiteLogo";
+import { useVerifiedUser } from "./AuthGuard";
 
 const stages = [
   "Find a compatible student", "Send a swap request", "Request acceptance",
@@ -22,8 +25,7 @@ const guidance = [
   "Submit your rating. The exchange completes after both evaluations.",
 ];
 const primary = "rounded-lg bg-blue-600 text-white hover:bg-blue-700";
-const spotlight = (children: ReactNode) => <div data-practice-target tabIndex={-1}
-  className="knoxite-practice-target relative space-y-2 rounded-xl bg-white p-3 dark:bg-slate-900">{children}</div>;
+const panel = (children: ReactNode) => <div className="space-y-3">{children}</div>;
 const exchangeSkills = <dl className="grid gap-2 text-sm min-[380px]:grid-cols-2">
   <div><dt className="font-semibold text-blue-700 dark:text-blue-300">You teach</dt><dd>Presentation Design</dd></div>
   <div><dt className="font-semibold text-emerald-700 dark:text-emerald-300">You learn</dt><dd>Spreadsheet Basics</dd></div>
@@ -35,29 +37,67 @@ const initial = {
   confirmed: 0, myConfirmation: false, rating: "", reviewed: false, partnerReviewed: false,
 };
 
-export function SkillSwapPractice({ onExit }: { onExit: () => void }) {
+export function SkillSwapPractice() {
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  const student = useVerifiedUser();
+  const exiting = useRef(false);
+  const onExit = useCallback(() => {
+    if (exiting.current) return;
+    exiting.current = true;
+    navigate(-1);
+  }, [navigate]);
+  if (!student || state?.studentId !== student.id) return <Navigate to="/dashboard" replace />;
+  return <PracticeWorkspace onExit={onExit} />;
+}
+
+function PracticeWorkspace({ onExit }: { onExit: () => void }) {
   const [state, setState] = useState(initial);
-  const heading = useRef<HTMLHeadingElement>(null);
+  const workspace = useRef<HTMLElement>(null);
+  const tour = useRef<Driver>();
   const { step, sessions, confirmed, partnerReviewed } = state;
   const complete = step === stages.length - 1 && partnerReviewed;
-  useLayoutEffect(() => { heading.current?.focus(); }, [step, complete]);
+  useLayoutEffect(() => {
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const instance = driver({
+      animate: !motion.matches, duration: 200, smoothScroll: !motion.matches,
+      allowScroll: true, overlayOpacity: 0.4, overlayClickBehavior: "none",
+      stagePadding: 6, stageRadius: 10, popoverClass: "knoxite-tour-popover knoxite-practice-guide",
+      allowKeyboardControl: false, closeBtnLabel: "Skip practice",
+    });
+    tour.current = instance;
+    const syncMotion = () => {
+      instance.setConfig({ ...instance.getConfig(), animate: !motion.matches, smoothScroll: !motion.matches });
+      const activeStep = instance.getActiveStep();
+      if (motion.matches && activeStep) instance.highlight(activeStep);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.defaultPrevented) { event.preventDefault(); onExit(); }
+    };
+    motion.addEventListener("change", syncMotion);
+    window.addEventListener("keydown", escape);
+    return () => {
+      tour.current = undefined;
+      motion.removeEventListener("change", syncMotion);
+      window.removeEventListener("keydown", escape);
+      instance.destroy();
+    };
+  }, [onExit]);
 
   function update(change: Partial<typeof initial>) {
     setState(current => ({ ...current, ...change }));
   }
 
   const action = (label: string, change: Partial<typeof initial>) =>
-    <Button type="button" size="sm" className={`${primary} h-auto min-h-9 whitespace-normal`} onClick={event => {
-      event.currentTarget.closest<HTMLElement>("[data-practice-target]")?.focus({ preventScroll: true });
-      update(change);
-    }}>{label}</Button>;
+    <Button data-practice-target type="button" className={`${primary} h-auto min-h-9 whitespace-normal`}
+      onClick={() => update(change)}>{label}</Button>;
 
   let activity: ReactNode = null;
   let canAdvance = false;
   switch (step) {
     case 0:
       canAdvance = state.matched;
-      activity = spotlight(<>
+      activity = panel(<>
         <div className="flex items-center gap-2">
           <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-blue-100 font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">M</span>
           <div><p className="font-bold">Mika Santos</p><p className="text-xs text-muted-foreground">Reciprocal match</p></div>
@@ -70,12 +110,12 @@ export function SkillSwapPractice({ onExit }: { onExit: () => void }) {
       canAdvance = state.requested;
       activity = <>
         {exchangeSkills}
-        {spotlight(state.requested ? <p role="status">Practice request sent. Waiting for Mika to respond.</p> : action("Send practice request", { requested: true }))}
+        {state.requested ? <p role="status">Practice request sent. Waiting for Mika to respond.</p> : action("Send practice request", { requested: true })}
       </>;
       break;
     case 2:
       canAdvance = state.accepted;
-      activity = spotlight(<>
+      activity = panel(<>
         <p className="font-semibold">Request to Mika Santos</p>
         {state.accepted ? <p role="status">Mika accepted. You can now plan the exchange.</p> : action("Simulate Mika accepting", { accepted: true })}
       </>);
@@ -84,25 +124,30 @@ export function SkillSwapPractice({ onExit }: { onExit: () => void }) {
       canAdvance = state.partnerApproved;
       activity = <>
         {exchangeSkills}
-        {spotlight(<>
-        <label className="flex flex-wrap items-center gap-2">
-          Total sessions
-          <select className="rounded-md border bg-background px-2 py-1" value={sessions}
-            disabled={state.approved} onChange={event => update({ sessions: Number(event.target.value) })}>
-            {[1, 2, 3].map(count => <option key={count}>{count}</option>)}
-          </select>
-        </label>
-        <p className="text-xs text-muted-foreground">You: {state.approved ? "Approved" : "Pending"} · Mika: {state.partnerApproved ? "Approved" : "Pending"}</p>
-        {state.approved ? <p role="status">{state.partnerApproved ? "Both students approved. The exchange is active." : "Your approval is saved. Waiting for Mika to approve."}</p> : action("Approve practice agreement", { approved: true })}
-        {state.approved && !state.partnerApproved && action("Simulate Mika approving", { partnerApproved: true })}
-        </>)}
+        <p className="text-sm text-muted-foreground">{sessions} {sessions === 1 ? "session" : "sessions"} · You: {state.approved ? "Approved" : "Pending"} · Mika: {state.partnerApproved ? "Approved" : "Pending"}</p>
+        {state.approved ? <>
+          <p role="status">{state.partnerApproved ? "Both students approved. The exchange is active." : "Your approval is saved. Waiting for Mika to approve."}</p>
+          {!state.partnerApproved && action("Simulate Mika approving", { partnerApproved: true })}
+        </> : <div data-practice-target className="space-y-3 rounded-xl">
+          <fieldset>
+            <legend className="mb-2 font-semibold">Total sessions</legend>
+            <div className="flex gap-2">
+              {[1, 2, 3].map(count => <label key={count} className="cursor-pointer">
+                <input type="radio" name="practice-sessions" aria-label={`${count} ${count === 1 ? "session" : "sessions"}`}
+                  className="peer sr-only" checked={count === sessions} onChange={() => update({ sessions: count })} />
+                <span className="block rounded-lg border px-3 py-1.5 peer-checked:border-blue-600 peer-checked:text-blue-700 peer-focus-visible:ring-2 peer-focus-visible:ring-blue-600 dark:peer-checked:text-blue-300">{count}</span>
+              </label>)}
+            </div>
+          </fieldset>
+          {action("Approve practice agreement", { approved: true })}
+        </div>}
       </>;
       break;
     case 4:
       canAdvance = state.messaged;
       activity = <>
         <p className="font-semibold">Mika Santos</p>
-        {spotlight(<>
+        {panel(<>
           <p className="ml-auto w-fit max-w-[90%] rounded-2xl bg-blue-600 px-3 py-2 text-white">Can we meet Tuesday after class to exchange skills?</p>
           {state.messaged
             ? <p role="status" className="w-fit max-w-[90%] rounded-2xl bg-slate-100 px-3 py-2 dark:bg-slate-800"><strong>Mika:</strong> Tuesday works. I’ll bring a sample spreadsheet.</p>
@@ -112,16 +157,16 @@ export function SkillSwapPractice({ onExit }: { onExit: () => void }) {
       break;
     case 5:
       canAdvance = state.practiced;
-      activity = spotlight(<>
+      activity = panel(<>
         {exchangeSkills}
         {state.practiced ? <p role="status">You’ve practiced both roles. Record your sessions in Swap Tracking next.</p> : action("Practice teaching and learning", { practiced: true })}
       </>);
       break;
     case 6:
       canAdvance = confirmed === sessions;
-      activity = spotlight(<>
+      activity = panel(<>
         <p role="status">{confirmed} of {sessions} sessions confirmed by both students.{state.myConfirmation && " Your confirmation is saved. Waiting for Mika."}</p>
-        <progress aria-label="Sessions confirmed by both students" className="w-full accent-blue-600" value={confirmed} max={sessions} />
+        <Progress aria-label="Sessions confirmed by both students" value={100 * confirmed / sessions} className="h-2 [&>div]:bg-blue-600" />
         {confirmed < sessions && <p className="text-xs text-muted-foreground">Session {confirmed + 1} · You: {state.myConfirmation ? "Confirmed" : "Pending"} · Mika: Pending</p>}
         {confirmed < sessions && (state.myConfirmation
           ? action(`Simulate Mika confirming session ${confirmed + 1}`, { confirmed: confirmed + 1, myConfirmation: false })
@@ -132,11 +177,11 @@ export function SkillSwapPractice({ onExit }: { onExit: () => void }) {
       activity = complete ? <div className="flex items-start gap-2 p-3">
         <CheckCircle2 aria-hidden="true" className="size-5 shrink-0 text-blue-600 dark:text-blue-300" />
         <p role="status">Both peer evaluations are recorded. You’ve successfully practiced a skill exchange.</p>
-      </div> : spotlight(<>
+      </div> : panel(<>
         {state.reviewed ? <>
           <p role="status">Your rating of {state.rating} out of 5 is saved in this practice. Waiting for Mika’s evaluation.</p>
           {action("Simulate Mika submitting an evaluation", { partnerReviewed: true })}
-        </> : <>
+        </> : <div data-practice-target className="space-y-3 rounded-xl">
           <fieldset>
             <legend className="font-semibold">Practice rating</legend>
             <div className="flex flex-wrap gap-1">
@@ -149,34 +194,67 @@ export function SkillSwapPractice({ onExit }: { onExit: () => void }) {
           </fieldset>
           {state.rating ? action("Submit practice rating", { reviewed: true }) :
             <Button type="button" size="sm" className={primary} disabled>Submit practice rating</Button>}
-        </>}
+        </div>}
       </>);
       break;
   }
 
-  return <>
-    <DialogHeader className="pr-7">
-      <p className="flex items-center justify-center gap-2 text-xs font-bold text-blue-700 sm:justify-start dark:text-blue-300"><KnoxiteLogo className="size-6" />Practice Mode</p>
-      <DialogTitle asChild className="text-lg font-black">
-        <h2 ref={heading} tabIndex={-1}>{complete ? "Practice exchange complete" : stages[step]}</h2>
-      </DialogTitle>
-      <DialogDescription>Step {step + 1} of {stages.length} · Fictional exchange. Nothing is sent or saved.</DialogDescription>
-    </DialogHeader>
-    <div aria-hidden="true" className="grid grid-cols-8 gap-1">
-      {stages.map((stage, index) => <span key={stage} className={`h-1 rounded-full ${index <= step ? "bg-blue-600 dark:bg-blue-400" : "bg-slate-200 dark:bg-slate-700"}`} />)}
+  useLayoutEffect(() => {
+    const root = workspace.current;
+    const target = root?.querySelector<HTMLElement>("[data-practice-target]") ??
+      root?.querySelector<HTMLElement>("[data-practice-result] [role='status']");
+    if (!target || !tour.current) return;
+    tour.current.highlight({
+      element: target,
+      popover: {
+        title: complete ? "Practice exchange complete" : screens[step],
+        description: complete ? "Your simulated exchange is complete." : guidance[step],
+        side: "bottom", align: "start", showProgress: true, progressText: `Step ${step + 1} of ${stages.length}`,
+        showButtons: step === stages.length - 1 && !complete ? ["previous", "close"] : ["previous", "next", "close"],
+        disableButtons: [...(step === 0 ? ["previous" as const] : []), ...(!canAdvance && !complete ? ["next" as const] : [])],
+        nextBtnText: complete ? "Finish" : "Next",
+        onNextClick: () => {
+          if (complete) onExit();
+          else if (canAdvance) setState(current => current.step === step ? { ...current, step: step + 1 } : current);
+        },
+        onPrevClick: () => setState(current => current.step === step && step > 0 ? { ...current, step: step - 1 } : current),
+        onCloseClick: onExit,
+        onPopoverRender: ({ closeButton, footerButtons, previousButton, nextButton }) => {
+          closeButton.textContent = "Skip";
+          closeButton.setAttribute("aria-label", "Skip practice");
+          previousButton.textContent = "Previous";
+          nextButton.textContent = complete ? "Finish" : "Next";
+          const restart = document.createElement("button");
+          restart.type = "button";
+          restart.className = "driver-popover-footer-btn";
+          restart.textContent = "Restart";
+          restart.onclick = () => setState({ ...initial });
+          footerButtons.prepend(restart);
+        },
+      },
+    });
+  }, [step, canAdvance, complete, state.approved, state.reviewed, state.myConfirmation, confirmed, onExit]);
+
+  return <main ref={workspace} aria-label="Skill swap practice" className="min-h-dvh knoxite-surface px-4 py-4 text-slate-900 dark:text-slate-100 sm:px-6">
+    <div className="mx-auto max-w-6xl space-y-5">
+      <header className="knoxite-student-header">
+        <div className="flex items-center gap-2"><KnoxiteLogo /><span className="text-lg font-black">Knoxite</span></div>
+        <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">Practice Mode</span>
+      </header>
+      <div className="grid items-start gap-4 md:grid-cols-[13rem_minmax(0,1fr)]">
+        <ol aria-label="Practice stages" className="hidden space-y-1 rounded-2xl border bg-card p-3 text-sm md:block">
+          {screens.map((screen, index) => <li key={screen} aria-current={index === step ? "step" : undefined}
+            className={`rounded-lg px-3 py-2 ${index === step ? "bg-blue-100 font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300" : "text-muted-foreground"}`}>{screen}</li>)}
+        </ol>
+        <section aria-label={screens[step]} className="min-w-0 space-y-4 rounded-2xl border bg-card p-4 shadow-xs sm:p-6">
+          <div>
+            <p className="text-sm font-semibold text-muted-foreground">{screens[step]} · Step {step + 1} of {stages.length}</p>
+            <h1 className="text-xl font-black">{complete ? "Practice exchange complete" : stages[step]}</h1>
+            <p className="text-sm text-muted-foreground">Fictional exchange. Nothing is sent or saved.</p>
+          </div>
+          <div data-practice-result className="max-w-lg space-y-3 rounded-2xl border bg-background p-4 text-sm">{activity}</div>
+        </section>
+      </div>
     </div>
-    <div className="grid content-start gap-3 sm:min-h-67">
-      <section aria-label={screens[step]} className="isolate min-w-0 space-y-2 overflow-hidden rounded-2xl bg-slate-50 p-3 text-sm dark:bg-slate-800">
-        <h3 className="font-bold">{screens[step]}</h3>
-        {activity}
-      </section>
-      {!complete && <p key={step} className="knoxite-practice-popover text-sm">{guidance[step]}</p>}
-    </div>
-    <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3 dark:border-slate-800">
-      <Button type="button" size="sm" variant="outline" disabled={step === 0} onClick={() => update({ step: step - 1 })}>Previous</Button>
-      {step < stages.length - 1 && <Button type="button" size="sm" className={primary} disabled={!canAdvance} onClick={() => update({ step: step + 1 })}>Next</Button>}
-      <Button type="button" size="sm" variant="ghost" onClick={() => { setState(initial); heading.current?.focus(); }}>Restart</Button>
-      <Button type="button" size="sm" variant={complete ? "default" : "ghost"} className={complete ? primary : undefined} onClick={onExit}>{complete ? "Finish" : "Skip practice"}</Button>
-    </div>
-  </>;
+  </main>;
 }

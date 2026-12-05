@@ -9,6 +9,7 @@ import IntegrityAdminPage from "@/app/pages/IntegrityAdminPage";
 import { Outlet, createBrowserRouter } from "react-router";
 import { StudentNotifications } from "./components/StudentNotifications";
 import { publicPaths, ThemeSync } from "./lib/theme";
+import { SkillSwapPractice } from "./components/SkillSwapPractice";
 
 import PreviewPage from "@/app/pages/PreviewPage";
 import LoginPage from "@/app/pages/LoginPage";
@@ -53,6 +54,7 @@ const routes = [
   { path: "/verify-email", Component: VerifyEmailPage },
   { path: "/recover-account", Component: AccountRecoveryPage },
   { path: "/reset-password", Component: ResetPasswordPage },
+  { path: "/practice/skill-swap", element: <StudentRoute><SkillSwapPractice /></StudentRoute> },
   {
     path: "/students/:userId",
     element: (
