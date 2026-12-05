@@ -18,7 +18,7 @@ function renderedTarget(selector:string){
   return rect.width>0&&rect.height>0&&style.visibility!=="hidden"&&style.display!=="none"?target:null;
 }
 
-export function useOnboardingTour(studentId: string | undefined){
+export function useOnboardingTour(studentId: string | undefined, onInitialFinish?: () => void){
   const active=useRef<Driver|null>(null);
   const completed=useRef(new Set<string>());
   const key=studentId ? TOUR_KEY + encodeURIComponent(studentId) : null;
@@ -80,7 +80,12 @@ export function useOnboardingTour(studentId: string | undefined){
       // A viewport change during Driver's first animation can precede its
       // settled target state. Re-measure once through Driver's own RAF queue.
       onHighlighted:()=>{tour.refresh();transitioning=false;syncControls();},
-      onNextClick:()=>{if(!transitioning)tour.moveNext();},
+      onNextClick: () => {
+        if (transitioning) return;
+        if (!tour.isLastStep()) { tour.moveNext(); return; }
+        tour.destroy();
+        if (!force) onInitialFinish?.();
+      },
       onPrevClick:()=>{if(!transitioning)tour.movePrevious();},
       onPopoverRender:popover=>{popover.closeButton.textContent="Skip";syncControls();},
       onDestroyStarted: () => {
@@ -97,7 +102,7 @@ export function useOnboardingTour(studentId: string | undefined){
     motion.addEventListener("change",syncMotion);
     active.current=tour;
     tour.drive();
-  },[key]);
+  },[key, onInitialFinish]);
   useEffect(()=>()=>{
     // Route changes, browser Back and session expiry must not leave an overlay behind.
     active.current?.destroy();active.current=null;

@@ -9,9 +9,20 @@ import { useVerifiedUser } from "./AuthGuard";
 
 let practiceReturn: { key: string; studentId: string } | undefined;
 
+export function useLaunchPractice() {
+  const navigate = useNavigate();
+  const { key } = useLocation();
+  const studentId = useVerifiedUser()?.id;
+  return () => {
+    if (!studentId) return;
+    practiceReturn = { key, studentId };
+    navigate("/practice/skill-swap", { state: { studentId } });
+  };
+}
+
 export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } = {}) {
   const [open, setOpen] = useState(false);
-  const navigate = useNavigate();
+  const enterPractice = useLaunchPractice();
   const location = useLocation();
   const studentId = useVerifiedUser()?.id;
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -49,8 +60,7 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
           launchPractice.current = false;
           if (studentId && triggerRef.current?.isConnected) {
             event.preventDefault();
-            practiceReturn = { key: location.key, studentId };
-            navigate("/practice/skill-swap", { state: { studentId } });
+            enterPractice();
             return;
           }
         }

@@ -6,10 +6,10 @@ import { LoadingContent } from "@/app/components/PageSkeleton";
 import { useAccountTheme } from "@/app/lib/theme";
 import { authenticatedFetch } from "@/app/lib/api";
 import { MatchResults } from "@/app/components/MatchResults";
-import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
+import { HelpGuideDialog, useLaunchPractice } from "@/app/components/HelpGuideDialog";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
 import { logoutSession } from "@/app/lib/api";
-import { useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import { Badge } from "@/app/components/ui/badge";
@@ -55,7 +55,25 @@ export default function DashboardPage() {
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const profileTriggerRef = useRef<HTMLButtonElement>(null);
   const verified = useVerifiedUser();
-  const { startTour } = useOnboardingTour(verified?.role === "USER" ? verified.id : undefined);
+  const studentId = verified?.role === "USER" ? verified.id : undefined;
+  const invitationKey = studentId ? `knoxite:practice-invitation:v1:${encodeURIComponent(studentId)}` : null;
+  const [practiceInvitation, setPracticeInvitation] = useState(false);
+  const invitationHelpTrigger = useRef<HTMLButtonElement | null>(null);
+  const invitationAccepted = useRef(false);
+  const enterPractice = useLaunchPractice();
+  const offerPractice = useCallback(() => {
+    if (!invitationKey || document.querySelector(".driver-overlay, [role='dialog'][data-state='open']")) return;
+    try { if (localStorage.getItem(invitationKey)) return; } catch { /* Onboarding still prevents repeat invitations on this visit. */ }
+    invitationHelpTrigger.current = document.querySelector("button[data-knoxite-help-trigger]");
+    setPracticeInvitation(true);
+  }, [invitationKey]);
+  const { startTour } = useOnboardingTour(studentId, offerPractice);
+
+  function closePracticeInvitation(accepted = false) {
+    invitationAccepted.current = accepted;
+    try { if (invitationKey) localStorage.setItem(invitationKey, accepted ? "accepted" : "dismissed"); } catch { /* The choice still closes the invitation. */ }
+    setPracticeInvitation(false);
+  }
 
   const [isDarkMode, toggleDarkMode] = useAccountTheme();
 
@@ -522,6 +540,32 @@ export default function DashboardPage() {
           )}
         </main>
       </div>
+
+      <Dialog open={practiceInvitation} onOpenChange={open => { if (!open) closePracticeInvitation(); }}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-3xl border-slate-200 bg-white pr-10 dark:border-slate-800 dark:bg-slate-900"
+          onCloseAutoFocus={event => {
+            event.preventDefault();
+            const accepted = invitationAccepted.current;
+            invitationAccepted.current = false;
+            if (!invitationHelpTrigger.current?.isConnected) return;
+            if (accepted) enterPractice();
+            else invitationHelpTrigger.current.focus();
+          }}>
+          <DialogHeader>
+            <DialogTitle>Ready for your first skill swap?</DialogTitle>
+            <DialogDescription>Now that you know your way around Knoxite, learn how to complete a skill exchange from finding a partner to submitting a peer evaluation.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1 text-sm text-muted-foreground">
+            <p>Fictional exchange. No real data is created.</p>
+            <p>You can always access practice through Help.</p>
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={() => closePracticeInvitation()}>Maybe later</Button>
+            <Button type="button" className="rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+              onClick={() => closePracticeInvitation(true)}>Practice a skill swap</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog
         open={!!selectedMatch}

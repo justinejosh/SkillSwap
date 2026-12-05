@@ -3,6 +3,7 @@ import { CheckCircle2, Star } from "lucide-react";
 import { driver, type Driver } from "driver.js";
 import { Navigate, useLocation, useNavigate } from "react-router";
 import { Button } from "./ui/button";
+import { Badge } from "./ui/badge";
 import { Progress } from "./ui/progress";
 import { KnoxiteLogo } from "./KnoxiteLogo";
 import { useVerifiedUser } from "./AuthGuard";
@@ -24,7 +25,7 @@ const guidance = [
   "Confirm completed sessions in order. Your partner confirms separately.",
   "Submit your rating. The exchange completes after both evaluations.",
 ];
-const primary = "rounded-lg bg-blue-600 text-white hover:bg-blue-700";
+const primary = "bg-blue-600 text-white hover:bg-blue-700 dark:hover:bg-blue-500";
 const panel = (children: ReactNode) => <div className="space-y-3">{children}</div>;
 const exchangeSkills = <dl className="grid gap-2 text-sm min-[380px]:grid-cols-2">
   <div><dt className="font-semibold text-blue-700 dark:text-blue-300">You teach</dt><dd>Presentation Design</dd></div>
@@ -99,10 +100,13 @@ function PracticeWorkspace({ onExit }: { onExit: () => void }) {
       canAdvance = state.matched;
       activity = panel(<>
         <div className="flex items-center gap-2">
-          <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-xl bg-blue-100 font-bold text-blue-700 dark:bg-blue-950 dark:text-blue-300">M</span>
-          <div><p className="font-bold">Mika Santos</p><p className="text-xs text-muted-foreground">Reciprocal match</p></div>
+          <span aria-hidden="true" className="grid size-11 shrink-0 place-items-center rounded-xl bg-blue-100 font-semibold text-blue-900 dark:bg-blue-950 dark:text-blue-200">M</span>
+          <div><h2 className="text-base font-semibold">Mika Santos</h2><p className="text-xs text-muted-foreground">Reciprocal match</p></div>
         </div>
-        {exchangeSkills}
+        <div className="flex flex-wrap gap-1.5">
+          <Badge variant="outline" className="bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-800">Teaches: Spreadsheet Basics</Badge>
+          <Badge variant="outline" className="bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950 dark:text-emerald-300 dark:border-emerald-800">Wants: Presentation Design</Badge>
+        </div>
         {state.matched ? <p role="status">Compatible match. You each teach what the other wants to learn.</p> : action("Choose Mika as practice partner", { matched: true })}
       </>);
       break;
@@ -148,9 +152,9 @@ function PracticeWorkspace({ onExit }: { onExit: () => void }) {
       activity = <>
         <p className="font-semibold">Mika Santos</p>
         {panel(<>
-          <p className="ml-auto w-fit max-w-[90%] rounded-2xl bg-blue-600 px-3 py-2 text-white">Can we meet Tuesday after class to exchange skills?</p>
+          <p className="ml-auto w-fit max-w-[90%] rounded-2xl rounded-br-sm bg-blue-600 px-3 py-2 text-white">Can we meet Tuesday after class to exchange skills?</p>
           {state.messaged
-            ? <p role="status" className="w-fit max-w-[90%] rounded-2xl bg-slate-100 px-3 py-2 dark:bg-slate-800"><strong>Mika:</strong> Tuesday works. I’ll bring a sample spreadsheet.</p>
+            ? <p role="status" className="w-fit max-w-[90%] rounded-2xl rounded-bl-sm bg-slate-200/90 px-3 py-2 dark:bg-slate-800"><strong>Mika:</strong> Tuesday works. I’ll bring a sample spreadsheet.</p>
             : action("Send sample message", { messaged: true })}
         </>)}
       </>;
@@ -235,26 +239,28 @@ function PracticeWorkspace({ onExit }: { onExit: () => void }) {
     });
   }, [step, canAdvance, complete, state.approved, state.reviewed, state.myConfirmation, confirmed, onExit]);
 
-  return <main ref={workspace} aria-label="Skill swap practice" className="min-h-dvh knoxite-surface px-4 py-4 text-slate-900 dark:text-slate-100 sm:px-6">
-    <div className="mx-auto max-w-6xl space-y-5">
-      <header className="knoxite-student-header">
-        <div className="flex items-center gap-2"><KnoxiteLogo /><span className="text-lg font-black">Knoxite</span></div>
-        <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300">Practice Mode</span>
+  return <main ref={workspace} aria-label="Skill swap practice" className="min-h-dvh knoxite-surface pt-4 font-sans text-slate-900 dark:text-slate-100">
+    <div className="px-4 sm:px-6">
+      <header className="knoxite-student-header mx-auto max-w-7xl">
+        <div className="flex items-center gap-2.5"><KnoxiteLogo /><span className="text-xl font-black tracking-tight dark:text-white">Knoxite</span></div>
+        <Badge className="bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">Practice Mode</Badge>
       </header>
-      <div className="grid items-start gap-4 md:grid-cols-[13rem_minmax(0,1fr)]">
-        <ol aria-label="Practice stages" className="hidden space-y-1 rounded-2xl border bg-card p-3 text-sm md:block">
-          {screens.map((screen, index) => <li key={screen} aria-current={index === step ? "step" : undefined}
-            className={`rounded-lg px-3 py-2 ${index === step ? "bg-blue-100 font-semibold text-blue-700 dark:bg-blue-950 dark:text-blue-300" : "text-muted-foreground"}`}>{screen}</li>)}
-        </ol>
-        <section aria-label={screens[step]} className="min-w-0 space-y-4 rounded-2xl border bg-card p-4 shadow-xs sm:p-6">
-          <div>
-            <p className="text-sm font-semibold text-muted-foreground">{screens[step]} · Step {step + 1} of {stages.length}</p>
-            <h1 className="text-xl font-black">{complete ? "Practice exchange complete" : stages[step]}</h1>
+    </div>
+    <div className="mx-auto grid max-w-7xl items-start gap-8 px-4 pb-16 pt-8 sm:px-6 md:grid-cols-12">
+        <aside aria-hidden="true" className="hidden rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900 md:col-span-3 md:block">
+          <ul className="flex flex-col gap-1.5">
+            {["KnoxHub", "My Skills", "Community Forum", "Leaderboard"].map(item => <li key={item}
+              className={`rounded-xl px-3.5 py-2.5 text-sm font-bold ${step === 0 && item === "KnoxHub" ? "bg-blue-50 text-blue-700 dark:bg-slate-800/70 dark:text-blue-300" : "text-slate-700 dark:text-slate-300"}`}>{item}</li>)}
+          </ul>
+        </aside>
+        <section aria-label={screens[step]} className="min-w-0 space-y-5 md:col-span-9">
+          <div className="space-y-1">
+            <p className="text-xs font-semibold text-muted-foreground">{screens[step]} · Step {step + 1} of {stages.length}</p>
+            <h1 className="text-xl font-black tracking-tight dark:text-white sm:text-2xl">{complete ? "Practice exchange complete" : stages[step]}</h1>
             <p className="text-sm text-muted-foreground">Fictional exchange. Nothing is sent or saved.</p>
           </div>
-          <div data-practice-result className="max-w-lg space-y-3 rounded-2xl border bg-background p-4 text-sm">{activity}</div>
+          <div data-practice-result className={`space-y-3 border border-slate-200 bg-white p-4 text-sm shadow-sm dark:border-slate-800 dark:bg-slate-900 ${step === 0 ? "max-w-md rounded-2xl" : "rounded-3xl sm:p-5"}`}>{activity}</div>
         </section>
-      </div>
     </div>
   </main>;
 }

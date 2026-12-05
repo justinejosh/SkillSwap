@@ -23,6 +23,12 @@ async function expectTarget(page:Page,id:string){
   await expect(target).toHaveJSProperty("tagName","BUTTON");await expect(page.locator("#driver-dummy-element")).toHaveCount(0);
   await expect.poll(()=>target.evaluate(el=>{const r=el.getBoundingClientRect();return document.elementFromPoint(r.left+r.width/2,r.top+r.height/2)?.closest("button")?.id;})).toBe(id);
 }
+const practiceInvitation = (page: Page) => page.getByRole("dialog", { name: "Ready for your first skill swap?" });
+async function finishOnboarding(page: Page) {
+  for (let step = 0; step < 6; step++) await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expectTarget(page, "tour-nav-profile");
+  await page.getByRole("button", { name: "Finish", exact: true }).click();
+}
 test("loading dashboard never starts a dummy spotlight and starts only when the real target exists",async({page})=>{
   const f=await fixture(page,{hold:true});try{
     await page.goto("/dashboard");await expect(page.getByRole("status",{name:"Loading dashboard...",exact:true})).toBeVisible();
@@ -31,7 +37,7 @@ test("loading dashboard never starts a dummy spotlight and starts only when the 
     f.release();await expectTarget(page,"tour-knoxhub");await expect(page.getByRole("button",{name:"Next",exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"Skip tutorial"})).toBeVisible();
   }finally{f.release();}
 });
-test("all seven steps spotlight interactive buttons and Next, Previous and Finish complete the tour",async({page})=>{
+test("first onboarding completion offers practice once and restores focus on dismissal",async({page},info)=>{
   await fixture(page);await page.goto("/dashboard");
   const ids=["tour-knoxhub","tour-my-skills","tour-community-forum","tour-leaderboard","tour-nav-messages","tour-nav-notifications","tour-nav-profile"];
   for(let i=0;i<ids.length;i++){
@@ -40,12 +46,40 @@ test("all seven steps spotlight interactive buttons and Next, Previous and Finis
     await page.getByRole("button",{name:i===ids.length-1?"Finish":"Next",exact:true}).click();
   }
   await expect(page.locator(".driver-overlay")).toHaveCount(0);expect(await page.evaluate(()=>localStorage.getItem("knoxite:onboarding:v1:tour-student"))).toBe("true");
+  const invitation = practiceInvitation(page);
+  await expect(invitation).toBeVisible();
+  await expect(invitation).toContainText("Fictional exchange. No real data is created.");
+  await invitation.getByRole("button", { name: info.project.name === "mobile" ? "Close" : "Maybe later", exact: true }).click();
+  await expect(invitation).toBeHidden();
+  await expect(page.getByRole("button", { name: "How Knoxite Works" })).toBeFocused();
+  expect(await page.evaluate(() => localStorage.getItem("knoxite:practice-invitation:v1:tour-student"))).toBe("dismissed");
   await page.reload();await expect(page.locator("#tour-knoxhub")).toBeVisible();await expect(page.locator(".driver-overlay")).toHaveCount(0);
+  await expect(invitation).toHaveCount(0);
+});
+test("first onboarding invitation starts practice after closing and remembers acceptance", async ({ page }) => {
+  await fixture(page, { theme: "dark" });
+  await page.goto("/dashboard");
+  await expectTarget(page, "tour-knoxhub");
+  await finishOnboarding(page);
+  const invitation = practiceInvitation(page);
+  await expect(invitation).toBeVisible();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await expect(page.locator(".driver-overlay")).toHaveCount(0);
+  await invitation.getByRole("button", { name: "Practice a skill swap" }).click();
+  await expect(page).toHaveURL(/\/practice\/skill-swap$/);
+  await expect(invitation).toHaveCount(0);
+  await expect(page.locator(".driver-overlay")).toHaveCount(1);
+  await expect(page.getByRole("main", { name: "Skill swap practice" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "How Knoxite Works" })).toBeFocused();
+  expect(await page.evaluate(() => localStorage.getItem("knoxite:practice-invitation:v1:tour-student"))).toBe("accepted");
+  await expect(invitation).toHaveCount(0);
 });
 for(const exit of ["Skip","Escape"] as const)test(`${exit} is accessible and prevents a repeated first-login trap after refresh`,async({page})=>{
   await fixture(page);await page.goto("/dashboard");await expectTarget(page,"tour-knoxhub");
   if(exit==="Skip"){const skip=page.getByRole("button",{name:"Skip tutorial"});await skip.focus();await expect(skip).toBeFocused();await page.keyboard.press("Enter");}else await page.keyboard.press("Escape");
   await expect(page.locator(".driver-overlay")).toHaveCount(0);await expect(page.locator("body")).not.toHaveClass(/driver-active/);
+  await expect(practiceInvitation(page)).toHaveCount(0);
   await page.reload();await expect(page.locator("#tour-knoxhub")).toBeVisible();await expect(page.locator(".driver-overlay")).toHaveCount(0);
 });
 test("highlighted navigation remains functional and route changes, browser Back and refresh remove the overlay",async({page})=>{
@@ -102,8 +136,9 @@ test("onboarding follows the verified student in a shared browser and can be rep
   await page.getByRole("button", { name: "Replay onboarding tour" }).click();
   await expectTarget(page, "tour-knoxhub");
   await page.screenshot({ path: info.outputPath("account-onboarding-replay.png") });
-  await page.keyboard.press("Escape");
+  await finishOnboarding(page);
   await expect(page.locator(".driver-overlay")).toHaveCount(0);
+  await expect(practiceInvitation(page)).toHaveCount(0);
   expect(await page.evaluate(() => ["tour-student", "tour-second"].map(id => localStorage.getItem("knoxite:onboarding:v1:" + id)))).toEqual(["true", "true"]);
 });
 
