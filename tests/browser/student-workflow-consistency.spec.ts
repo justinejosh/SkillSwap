@@ -86,7 +86,8 @@ test("email verification handles missing links, retry, success and return naviga
   });
   await page.goto("/verify-email");
   await expect(page.getByRole("button", { name: "Verify Email" })).toBeDisabled();
-  await expect(page.getByText(/Open the verification link/)).toBeVisible();
+  await expect(page.getByRole("status")).toHaveText("Open the link from your institutional inbox. If it is missing or expired, sign in with your password to request another.");
+  expect(submissions).toBe(0);
   await page.goto("/verify-email#token=synthetic-verification-only");
   await page.getByRole("button", { name: "Verify Email" }).click();
   await expect(page.getByRole("alert")).toContainText("expired verification");
