@@ -296,6 +296,23 @@ test("closing Help restores focus to a replacement Help button", async ({ page }
   await expect(help).toBeFocused();
 });
 
+test("Help explains the reciprocal swap lifecycle and bilateral confirmations", async ({ page }) => {
+  await fixture(page);
+  await page.goto("/dashboard");
+  const help = page.getByRole("button", { name: "How Knoxite Works", exact: true });
+  await help.click();
+  const dialog = page.getByRole("dialog", { name: "How Knoxite Works", exact: true });
+  await dialog.getByText("How to complete a skill swap", { exact: true }).click();
+  const steps = dialog.getByRole("list", { name: "Skill swap steps" });
+  await expect(steps.getByRole("listitem")).toHaveCount(8);
+  await expect(steps).toContainText("independently approve the same agreement version");
+  await expect(steps).toContainText("each partner independently confirms each finished session");
+  await expect(steps.getByRole("listitem").last()).toContainText("both peer evaluations");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(help).toBeFocused();
+});
+
 for(const path of ["/dashboard","/knox-hub"]){
   for(const theme of ["light","dark"] as const){
     test(`reciprocal exchange panels at ${path} in ${theme} keep both students' perspectives`,async({page},info)=>{

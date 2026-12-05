@@ -131,24 +131,33 @@ test("forgot-password opens recovery and preserves the typed email", async ({
   ).toBe(true);
 });
 
-test("verification requests validate email and use a success notice", async ({
-  page,
-}) => {
+async function openUnverifiedSignIn(page: Page) {
+  await page.route("**/api/auth/login", route => route.fulfill({
+    status: 403, json: { error: "Verify your institutional email before signing in." },
+  }));
+  await page.getByLabel("Email Address", { exact: true }).fill("syntheticlag@fixture.example");
+  await page.getByLabel("Password", { exact: true }).fill("synthetic-fixture-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  return page.getByRole("dialog", { name: "Verify your email" });
+}
+
+test("verification resend is available after valid unverified sign-in and preserves generic delivery feedback", async ({ page }) => {
   const calls = await mockRecovery(page);
   await page.goto("/login");
-  await page
-    .getByRole("button", { name: "Request institutional email verification" })
-    .click();
+  await expect(page.getByRole("button", { name: "Request institutional email verification" })).toHaveCount(0);
   expect(calls).toHaveLength(0);
-  await page
-    .getByLabel("Email Address", { exact: true })
-    .fill("syntheticlag@fixture.example");
-  await page
-    .getByRole("button", { name: "Request institutional email verification" })
-    .click();
-  await expect(page.getByRole("status")).toContainText("verification message");
-  await expect(page.getByRole("alert")).toHaveCount(0);
-  expect(calls[0].path).toBe("/api/auth/request-verification");
+  const dialog = await openUnverifiedSignIn(page);
+  await expect(dialog.getByText("syntheticlag@fixture.example", { exact: true })).toBeVisible();
+  const inbox = dialog.getByRole("link", { name: "Open Gmail" });
+  await expect(inbox).toHaveAttribute("href", "https://mail.google.com/");
+  await expect(inbox).toHaveAttribute("target", "_blank");
+  await dialog.getByRole("button", { name: "Resend email", exact: true }).click();
+  await expect(dialog.getByRole("status")).toContainText("If an eligible account exists");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  expect(calls).toEqual([{ path: "/api/auth/request-verification", body: { email: "syntheticlag@fixture.example" } }]);
+  await dialog.getByRole("button", { name: "Continue to Sign In" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByLabel("Password", { exact: true })).toHaveValue("");
 });
 
 test("unconfigured email is explained and unavailable actions do not claim to send", async ({
@@ -159,11 +168,11 @@ test("unconfigured email is explained and unavailable actions do not claim to se
   await expect(
     page.getByText("Email delivery is unavailable.", { exact: false }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", {
-      name: "Request institutional email verification",
-    }),
-  ).toBeDisabled();
+  const dialog = await openUnverifiedSignIn(page);
+  await expect(dialog.getByRole("button", { name: "Resend email" })).toBeDisabled();
+  await expect(dialog.getByRole("status")).toContainText("Email delivery is unavailable");
+  await dialog.getByRole("button", { name: "Continue to Sign In" }).click();
+  await expect(dialog).toBeHidden();
   await page
     .getByRole("button", { name: "Forgot password?", exact: true })
     .click();
@@ -177,6 +186,34 @@ test("unconfigured email is explained and unavailable actions do not claim to se
     .getByRole("button", { name: "Check email availability again" })
     .click();
   expect(calls).toHaveLength(0);
+});
+
+test("verification resend uses Retry-After and waits for a manual retry", async ({ page }, info) => {
+  await page.clock.install({ time: new Date("2030-01-01T00:00:00Z") });
+  await page.clock.pauseAt(new Date("2030-01-01T00:00:01Z"));
+  await mockRecovery(page);
+  let requests = 0;
+  await page.route("**/api/auth/request-verification", route => {
+    requests++;
+    return requests === 1 ? route.fulfill({ status: 429,
+      headers: { "Retry-After": "3", "Access-Control-Expose-Headers": "Retry-After" },
+      json: { error: "Too many attempts." } }) : route.fallback();
+  });
+  await page.goto("/login");
+  const dialog = await openUnverifiedSignIn(page);
+  const resend = dialog.getByRole("button", { name: "Resend email", exact: true });
+  await resend.click();
+  await expect(dialog.getByRole("button", { name: "Resend email in 3s" })).toBeDisabled();
+  await page.screenshot({ path: info.outputPath("verify-email-cooldown.png") });
+  await page.clock.fastForward(2000);
+  await expect(dialog.getByRole("button", { name: "Resend email in 1s" })).toBeDisabled();
+  expect(requests).toBe(1);
+  await page.clock.fastForward(1000);
+  await expect(resend).toBeEnabled();
+  expect(requests).toBe(1);
+  await resend.click();
+  await expect(dialog.getByRole("status")).toContainText("If an eligible account exists");
+  expect(requests).toBe(2);
 });
 
 test("reset requires matching passwords, removes the URL token and preserves verification requirements", async ({

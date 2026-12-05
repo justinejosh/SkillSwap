@@ -348,12 +348,15 @@ export default function GoogleSignIn({
       <p className="text-sm text-slate-600 dark:text-slate-300">
         {linking
           ? "Link your institutional Google account to this Knoxite account. Confirm your current Knoxite password first."
-          : "Sign in with your eligible institutional Google Workspace account."}
+          : "Use your OLFU institutional Google account."}
       </p>
-      {!linking && <p className="text-xs text-slate-600 dark:text-slate-300">If Google reports access blocked, contact OLFU IT about third-party application access. A personal Google account is not eligible.</p>}
       {error && (
         <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
           {error}
+          {!linking && /eligible institutional Google Workspace account/i.test(error) &&
+            <span className="mt-1 block">Choose your OLFU account. Personal Google accounts are ineligible.</span>}
+          {!linking && /access (?:is )?blocked|admin_policy_enforced|org_internal/i.test(error) &&
+            <span className="mt-1 block">Contact OLFU IT about access to Knoxite through Google.</span>}
         </p>
       )}
       {linking && !ready && (

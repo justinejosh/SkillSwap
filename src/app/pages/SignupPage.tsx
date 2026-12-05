@@ -1,3 +1,5 @@
+import { VerifyEmailDialog } from "@/app/components/VerifyEmailDialog";
+import { passwordGuidance, passwordPolicyError } from "@/app/lib/passwordPolicy";
 import { PasswordInput } from "@/app/components/PasswordInput";
 import { AccountSuspensionNotice } from "@/app/components/AccountSuspensionNotice";
 import { type SuspensionNotice } from "@/app/lib/suspensionNotice";
@@ -38,7 +40,7 @@ export default function SignupPage() {
   const [agreedToTerms, setAgreedToTerms] = useState(false);
   const [legalDocument, setLegalDocument] = useState<LegalDocument | null>(null);
   const [error, setError] = useState("");
-  const [createdMessage, setCreatedMessage] = useState("");
+  const [verification, setVerification] = useState<{ email: string; sent: boolean } | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [googleOnboarding, setGoogleOnboarding] = useState(false);
   const [optionsLoading, setOptionsLoading] = useState(true);
@@ -115,8 +117,9 @@ export default function SignupPage() {
       return;
     }
 
-    if (password.length < 12) {
-      setError("Password must be at least 12 characters long.");
+    const policyError = passwordPolicyError(password);
+    if (policyError) {
+      setError(policyError);
       return;
     }
 
@@ -146,10 +149,7 @@ export default function SignupPage() {
         throw new Error(data.error || "Registration failed.");
       }
 
-      setCreatedMessage(
-        data.message ||
-          "Your account was created. Sign in to request an institutional email verification link.",
-      );
+      setVerification({ email: email.trim().toLowerCase(), sent: data.verificationSent === true });
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -157,33 +157,9 @@ export default function SignupPage() {
     }
   };
 
-  if (createdMessage)
-    return (
-      <main className="min-h-dvh bg-[#F8FAFC] flex items-center justify-center p-4 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-        <Card className="w-full max-w-md rounded-3xl border-slate-200/90 shadow-lg shadow-slate-900/5">
-          <CardHeader>
-            <CardTitle className="text-slate-900 dark:text-slate-100">
-              Account created
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-5">
-            <p role="status" className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
-              {createdMessage}
-            </p>
-            <p className="text-sm text-slate-500 dark:text-slate-400">
-              Email ownership must be verified before you can sign in. If you
-              need another link, request it on the sign-in page.
-            </p>
-            <Button
-              className="h-12 w-full rounded-xl bg-blue-600 text-white font-semibold hover:bg-blue-700"
-              onClick={() => navigate("/login")}
-            >
-              Continue to Sign In
-            </Button>
-          </CardContent>
-        </Card>
-      </main>
-    );
+  if (verification) return <main className="min-h-dvh knoxite-surface">
+    <VerifyEmailDialog verification={verification} onContinue={() => navigate("/login", { replace: true })} />
+  </main>;
 
   if (suspension)
     return (
@@ -297,11 +273,13 @@ export default function SignupPage() {
                     id="password"
                     autoComplete="new-password"
                     placeholder="At least 12 characters"
+                    aria-describedby="registration-password-policy"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     className={fieldClasses}
                   />
+                  <p id="registration-password-policy" className="text-xs text-slate-600 dark:text-slate-300">{passwordGuidance}</p>
                 </div>
 
                 <div className="space-y-1.5">

@@ -4,6 +4,7 @@ import { ArrowLeft } from "lucide-react";
 import { PasswordInput } from "@/app/components/PasswordInput";
 import { RecoveryCard, recoveryAction, recoveryAlert, recoveryHint, recoveryInput, recoveryLabel, recoveryLink, recoveryStatus } from "@/app/components/RecoveryCard";
 import { api } from "@/app/lib/api";
+import { passwordGuidance, passwordPolicyError } from "@/app/lib/passwordPolicy";
 import { Button } from "@/app/components/ui/button";
 import { Label } from "@/app/components/ui/label";
 
@@ -18,7 +19,8 @@ export default function ResetPasswordPage() {
   async function reset(event: React.FormEvent) {
     event.preventDefault(); setError("");
     if (password !== confirm) { setError("Passwords must match."); return; }
-    if (new TextEncoder().encode(password).length > 72) { setError("Password must not exceed 72 UTF-8 bytes."); return; }
+    const policyError = passwordPolicyError(password);
+    if (policyError) { setError(policyError); return; }
     setBusy(true);
     try {
       const result = await api<{ message: string }>("/auth/reset-password", { method: "POST", body: JSON.stringify({ token, newPassword: password }) });
@@ -33,7 +35,7 @@ export default function ResetPasswordPage() {
       {message ? <p role="status" className={recoveryStatus}>{message}</p> : !token ?
         <p role="alert" className={recoveryAlert}>Open the full link from your reset email, or request a new link.</p> :
         <form className="space-y-4" onSubmit={reset}>
-          <p className={recoveryHint}>Use at least 12 characters and at most 72 UTF-8 bytes. Your previous sign-ins will be revoked.</p>
+          <p className={recoveryHint}>{passwordGuidance} Your previous sign-ins will be revoked.</p>
           <div className="space-y-2">
             <Label htmlFor="new-password" className={recoveryLabel}>New password</Label>
             <PasswordInput id="new-password" fieldName="new password" className={recoveryInput} autoComplete="new-password" minLength={12} maxLength={72} required value={password} onChange={(event) => setPassword(event.target.value)} />

@@ -16,7 +16,10 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
           <CircleHelp className="size-5" />
         </Button>
       </DialogTrigger>
-      <DialogContent onKeyDown={event => {
+      <DialogContent onOpenAutoFocus={event => {
+        const close = (event.target as HTMLElement).querySelector<HTMLButtonElement>('[data-slot="dialog-close"]');
+        if (close) { event.preventDefault(); close.focus(); }
+      }} onKeyDown={event => {
         // The Close button can receive focus before Radix registers the dialog as the active layer.
         if (event.key !== "Escape" || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
         event.preventDefault();
@@ -58,6 +61,19 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
             <p>Ratings and completion rates are averaged for each partner first, then equally across partners. Repeat exchanges do not add weight; new outcomes can change a partner’s average. This reduces boosting but does not prevent all manipulation.</p>
             <p className="mt-1">Leaderboards require validated completed exchanges with at least two distinct partners and reliable rating and completion evidence. Top Mentors ranks partner-balanced ratings; Most Active ranks distinct partners, then completion. This eligibility does not restrict reciprocal matching or swaps.</p>
           </div>
+          <details>
+            <summary className="cursor-pointer font-bold text-slate-900 dark:text-white">How to complete a skill swap</summary>
+            <ol aria-label="Skill swap steps" className="mt-2 list-decimal space-y-1 pl-4">
+              <li>Find a student who can teach a skill you want and wants a skill you teach.</li>
+              <li>Send a swap request or accept one in Notifications.</li>
+              <li>Set a session count and independently approve the same agreement version.</li>
+              <li>Use Chat to coordinate the sessions and share materials.</li>
+              <li>Meet and take turns teaching and learning the agreed skills.</li>
+              <li>In Swap Tracking, each partner independently confirms each finished session in order.</li>
+              <li>When all sessions are confirmed by both partners, submit your peer evaluation.</li>
+              <li>The exchange is complete once both peer evaluations are recorded.</li>
+            </ol>
+          </details>
         </div>
         {onReplayTour && <Button type="button" variant="outline" onClick={() => {
           replay.current = true;

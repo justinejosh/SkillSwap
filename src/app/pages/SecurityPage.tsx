@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { api } from "@/app/lib/api";
+import { passwordGuidance, passwordPolicyError } from "@/app/lib/passwordPolicy";
 import { Button } from "@/app/components/ui/button";
 import GoogleSignIn from "@/app/components/GoogleSignIn";
 export default function SecurityPage() {
@@ -38,6 +39,11 @@ export default function SecurityPage() {
     setError("");
     if (passwords.newPassword !== passwords.confirm) {
       setError("New passwords do not match.");
+      return;
+    }
+    const policyError = passwordPolicyError(passwords.newPassword);
+    if (policyError) {
+      setError(policyError);
       return;
     }
     setBusy(true);
@@ -215,7 +221,7 @@ export default function SecurityPage() {
               ),
             )}
             <p className="text-sm">
-              Use at least 12 characters and at most 72 UTF-8 bytes. Changing
+              {passwordGuidance} Changing
               your password revokes all active sessions.
             </p>
             <Button disabled={busy}>

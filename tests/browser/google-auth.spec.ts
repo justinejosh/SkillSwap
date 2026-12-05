@@ -351,7 +351,7 @@ test("email registration preserves existing fields and honestly reports unavaila
   await page.getByLabel("Year level", { exact: true }).selectOption("year");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create Account", exact: true }).click();
-  await expect(page.getByRole("heading",{name:"Account created",exact:true})).toBeVisible();
+  await expect(page.getByRole("dialog",{name:"Verify your email",exact:true})).toBeVisible();
   await expect(page.getByRole("status")).toContainText("verification delivery is unavailable");
   const body = f.calls.find((c) => c.path.endsWith("/register"))!.body;
   expect(Object.keys(body).sort()).toEqual(["name", "email", "password", "programId", "yearLevelId", "termsAccepted", "noticeVersion"].sort());

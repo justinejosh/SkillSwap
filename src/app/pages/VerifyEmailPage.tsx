@@ -44,7 +44,7 @@ export default function VerifyEmailPage() {
     <main className="min-h-dvh knoxite-surface flex items-center justify-center p-4 text-slate-900 dark:text-slate-100">
       <Card className="w-full max-w-md rounded-3xl"><CardHeader><CardTitle>Verify your institutional email</CardTitle></CardHeader><CardContent className="space-y-5">
       <p className="text-sm leading-relaxed">Confirm ownership to activate your Knoxite account.</p>
-      {!token&&!done&&<p role="status" className="text-sm text-slate-600 dark:text-slate-300">Open the verification link from your institutional mailbox. If you do not have a valid link, return to sign in to request one.</p>}
+      {!token&&!done&&<p role="status" className="text-sm text-slate-600 dark:text-slate-300">Open the link from your institutional inbox. If it is missing or expired, sign in with your password to request another.</p>}
       {message && <p role={failed?"alert":"status"} className="text-sm leading-relaxed">{message}</p>}
       {!done && (
         <Button className="h-12 w-full rounded-xl bg-blue-600 text-white hover:bg-blue-700" disabled={!token || busy} onClick={() => void verify()}>

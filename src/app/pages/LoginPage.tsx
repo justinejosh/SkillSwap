@@ -1,4 +1,5 @@
 import { PasswordInput } from "@/app/components/PasswordInput";
+import { VerifyEmailDialog } from "@/app/components/VerifyEmailDialog";
 import { AccountSuspensionNotice } from "@/app/components/AccountSuspensionNotice";
 import { suspensionNotice, type SuspensionNotice } from "@/app/lib/suspensionNotice";
 import { saveSession } from "@/app/lib/session";
@@ -26,12 +27,10 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [googleOnboarding, setGoogleOnboarding] = useState(false);
-  const [notice, setNotice] = useState("");
-  const [verificationBusy, setVerificationBusy] = useState(false);
+  const [verification, setVerification] = useState<{ email: string } | null>(null);
   const [deliveryAvailable, setDeliveryAvailable] = useState<boolean | null>(
     null,
   );
-  const signInForm = useRef<HTMLFormElement>(null);
   const submitting = useRef(false);
   const [retryUntil, setRetryUntil] = useState(0);
   const [clock, setClock] = useState(Date.now);
@@ -69,7 +68,6 @@ export default function LoginPage() {
     if (submitting.current || retryUntil > Date.now()) return;
     submitting.current = true;
     setError("");
-    setNotice("");
     setIsLoading(true);
 
     try {
@@ -89,6 +87,11 @@ export default function LoginPage() {
         if (notice) {
           setPassword("");
           setSuspension(notice);
+          return;
+        }
+        if (response.status === 403 && data.error === "Verify your institutional email before signing in.") {
+          setPassword("");
+          setVerification({ email: email.trim().toLowerCase() });
           return;
         }
         if (response.status === 429) {
@@ -155,7 +158,6 @@ export default function LoginPage() {
           <CardContent className="sm:px-8 sm:pb-8 space-y-5">
             {!googleOnboarding && (
               <form
-                ref={signInForm}
                 onSubmit={handleSubmit}
                 className="min-w-0 w-full space-y-4 rounded-2xl dark:bg-slate-950 dark:p-4"
               >
@@ -174,16 +176,6 @@ export default function LoginPage() {
                     )}
                   </div>
                 )}
-
-                {notice && (
-                  <p
-                    role="status"
-                    className="p-3 text-xs font-medium text-blue-900 bg-blue-50 border border-blue-100 rounded-xl text-center dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200"
-                  >
-                    {notice}
-                  </p>
-                )}
-
                 {deliveryAvailable === false && (
                   <p className="p-3 text-xs text-amber-900 bg-amber-50 border border-amber-200/80 rounded-xl leading-relaxed dark:border-amber-900/60 dark:bg-amber-950/60 dark:text-amber-200">
                     Email delivery is unavailable. Verification links and
@@ -272,40 +264,6 @@ export default function LoginPage() {
               onOnboardingChange={setGoogleOnboarding}
             />
 
-            {!googleOnboarding && (
-              <div className="text-center">
-                <button
-                  type="button"
-                  className="text-xs text-blue-600 hover:text-blue-700 font-semibold hover:underline disabled:text-slate-400 disabled:no-underline transition-colors"
-                  disabled={verificationBusy || deliveryAvailable === false}
-                  onClick={async () => {
-                    const input = signInForm.current?.elements.namedItem(
-                      "email",
-                    ) as HTMLInputElement | null;
-                    if (!input?.reportValidity()) return;
-                    setError("");
-                    setNotice("");
-                    setVerificationBusy(true);
-                    try {
-                      const result = await api("/auth/request-verification", {
-                        method: "POST",
-                        body: JSON.stringify({ email }),
-                      });
-                      setNotice(result.message);
-                    } catch (e: any) {
-                      setError(e.message);
-                    } finally {
-                      setVerificationBusy(false);
-                    }
-                  }}
-                >
-                  {verificationBusy
-                    ? "Requesting verification..."
-                    : "Request institutional email verification"}
-                </button>
-              </div>
-            )}
-
             <div className="pt-2 text-center space-y-2">
               <p className="text-sm text-slate-500 dark:text-slate-400">
                 Don't have an account?{" "}
@@ -328,6 +286,7 @@ export default function LoginPage() {
             </div>
           </CardContent>
         </Card>
+        <VerifyEmailDialog verification={verification} deliveryAvailable={deliveryAvailable !== false} onContinue={() => setVerification(null)} />
       </div>
     </div>
   );
