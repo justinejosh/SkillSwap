@@ -3,7 +3,8 @@ import { ExchangeGuide } from "@/app/components/ExchangeGuide";
 import { useStudentNotices } from "@/app/components/StudentNotifications";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, useState, useEffect, useLayoutEffect, useRef } from "react";
+import { chatDay, chatDayLabel, chatTime } from "@/app/lib/chatDates";
 import { useNavigate, useSearchParams } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import {
@@ -23,6 +24,7 @@ import {
   Send,
   FileCheck,
   MessageSquare,
+  LoaderCircle,
 } from "lucide-react";
 import { API_BASE_URL } from "@/config";
 
@@ -33,6 +35,11 @@ const secondaryButtonClass =
   "border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200";
 
 const MESSAGE_LIMIT = 4000;
+
+type Message = {
+  id: string; senderId: string; content: string; createdAt: string;
+  deliveredAt?: string | null; seenAt?: string | null;
+};
 
 const FILLER_WORDS = new Set([
   "microsoft",
@@ -68,7 +75,7 @@ export default function ChatPage() {
   const [searchParams] = useSearchParams();
   const [conversations, setConversations] = useState<any[]>([]);
   const [selectedPartner, setSelectedPartner] = useState<any>(null);
-  const [threads, setThreads] = useState<Record<string, any[]>>({});
+  const [threads, setThreads] = useState<Record<string, Message[]>>({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [sendErrors, setSendErrors] = useState<Record<string, string>>({});
   const [sending, setSending] = useState<string[]>([]);
@@ -86,6 +93,8 @@ export default function ChatPage() {
   const [loadError, setLoadError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const [atLatest, setAtLatest] = useState(false);
+  const receipts = useRef(new Map<string, { delivered?: string; seen?: string }>());
 
   const currentUser = JSON.parse(localStorage.getItem("knoxite_user") || "{}");
   const urlPartnerId = searchParams.get("partnerId");
@@ -212,8 +221,15 @@ export default function ChatPage() {
           // Merge by server ID so a read started just before sending cannot remove the delivered message.
           setThreads(prev => {
             const byId = new Map((prev[threadId] || []).map(message => [message.id, message]));
-            for (const message of data) byId.set(message.id, message);
-            return { ...prev, [threadId]: [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt)) };
+            for (const message of data as Message[]) {
+              const prior = byId.get(message.id);
+              byId.set(message.id, {
+                ...message,
+                deliveredAt: prior?.deliveredAt || message.deliveredAt,
+                seenAt: prior?.seenAt || message.seenAt,
+              });
+            }
+            return { ...prev, [threadId]: [...byId.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id)) };
           });
         }
       } catch (err) {
@@ -227,10 +243,49 @@ export default function ChatPage() {
     return () => { controller.abort(); window.clearInterval(interval); };
   }, [selectedPartner?.id, threadId]);
 
+  const partnerId: string | undefined = selectedPartner?.id;
+  useEffect(() => {
+    // Older backends omit the receipt fields. Their messages still render as Sent.
+    const latest = messages?.findLast(message => message.senderId === partnerId && message.deliveredAt !== undefined);
+    if (!threadId || !partnerId || !latest) return;
+    const { id: messageId, deliveredAt, seenAt } = latest;
+    const endpoint = `${API_BASE_URL}/chat/conversation/${encodeURIComponent(partnerId)}/receipt`;
+    const controller = new AbortController();
+    let sendingReceipt = false;
+    async function acknowledge() {
+      const viewport = scrollRef.current;
+      const seen = !!viewport?.clientHeight && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 64 &&
+        document.visibilityState === "visible" && document.hasFocus();
+      const known = receipts.current.get(threadId);
+      if (sendingReceipt || controller.signal.aborted ||
+          (seen ? known?.seen === messageId || !!seenAt : known?.delivered === messageId || !!deliveredAt)) return;
+      sendingReceipt = true;
+      try {
+        const response = await authenticatedFetch(endpoint, {
+          method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
+          body: JSON.stringify({ swapId: threadId, throughMessageId: messageId, seen }),
+        });
+        if (response.ok && !controller.signal.aborted) receipts.current.set(threadId, {
+          delivered: messageId, seen: seen ? messageId : known?.seen,
+        });
+      } catch { /* The next conversation refresh can retry an acknowledgement. */ }
+      finally { sendingReceipt = false; }
+    }
+    void acknowledge();
+    window.addEventListener("focus", acknowledge);
+    document.addEventListener("visibilitychange", acknowledge);
+    return () => {
+      controller.abort();
+      window.removeEventListener("focus", acknowledge);
+      document.removeEventListener("visibilitychange", acknowledge);
+    };
+  }, [atLatest, messages, partnerId, threadId]);
+
   function rememberScroll() {
     const viewport = scrollRef.current;
     if (!viewport || !messages) return;
     const nearBottom = viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 64;
+    setAtLatest(nearBottom);
     positions.current.set(threadId, {
       top: viewport.scrollTop, nearBottom, height: viewport.scrollHeight,
       firstId: messages[0]?.id, lastId: messages.at(-1)?.id,
@@ -520,11 +575,15 @@ export default function ChatPage() {
                 <CardContent className="flex-1 overflow-hidden p-0 [&:last-child]:pb-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
                   <div key={threadId} ref={scrollRef} role="region" aria-label="Conversation messages" tabIndex={0} onScroll={rememberScroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [overflow-anchor:none]">
                     <div className="p-4 sm:p-5 space-y-2.5">
-                      {(messages || []).map((m) => {
+                      {(messages || []).map((m, index) => {
                         const isOwn = m.senderId === currentUser.id;
+                        const day = chatDay(m.createdAt);
+                        const firstOfDay = index === 0 || chatDay(messages![index - 1].createdAt) !== day;
+                        const receipt = m.seenAt ? "Seen" : m.deliveredAt ? "Delivered" : "Sent";
                         return (
+                          <Fragment key={m.id}>
+                          {firstOfDay && <p className="py-1 text-center text-xs text-slate-600 dark:text-slate-300" title={day}>{chatDayLabel(day)}</p>}
                           <div
-                            key={m.id}
                             className={`flex ${isOwn ? "justify-end" : "justify-start"}`}
                           >
                             <div
@@ -544,13 +603,12 @@ export default function ChatPage() {
                                     : "text-slate-500 dark:text-slate-400 text-left"
                                 }`}
                               >
-                                {new Date(m.createdAt).toLocaleTimeString([], {
-                                  hour: "2-digit",
-                                  minute: "2-digit",
-                                })}
+                                <time dateTime={m.createdAt} title="Philippine time">{chatTime.format(new Date(m.createdAt))}</time>
+                                {isOwn && <> · {receipt}</>}
                               </span>
                             </div>
                           </div>
+                          </Fragment>
                         );
                       })}
                     </div>
@@ -582,11 +640,12 @@ export default function ChatPage() {
                       <Button
                         type="submit"
                         aria-label="Send message"
+                        title={sending.includes(threadId) ? "Sending…" : "Send message"}
                         disabled={sending.includes(threadId) || !messageInput.trim() || messageInput.length > MESSAGE_LIMIT}
                         size="icon"
                         className={`${primaryButtonClass} shrink-0 rounded-xl h-11 w-11 shadow-sm shadow-blue-600/20`}
                       >
-                        <Send className="size-4" />
+                        {sending.includes(threadId) ? <LoaderCircle className="size-4 motion-safe:animate-spin" /> : <Send className="size-4" />}
                       </Button>
                     </form>
                   </div>

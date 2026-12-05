@@ -1,11 +1,13 @@
 import { test, expect, type Page } from "@playwright/test";
 
-async function chat(page: Page) {
-  const messages = Array.from({ length: 32 }, (_, i) => ({
+async function chat(page: Page, receiptFields = false) {
+  const messages: Array<{ id: string; senderId: string; content: string; createdAt: string; deliveredAt?: string | null; seenAt?: string | null }> = Array.from({ length: 32 }, (_, i) => ({
     id: "m" + i, senderId: "peer", content: "Synthetic message " + i,
     createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
+    ...(receiptFields ? { deliveredAt: null, seenAt: null } : {}),
   }));
   const posts: string[] = [];
+  const receipts: Array<{ swapId: string; throughMessageId: string; seen: boolean }> = [];
   let reject = true;
   await page.addInitScript(() => {
     localStorage.setItem("knoxite_token", "fixture-session");
@@ -22,6 +24,10 @@ async function chat(page: Page) {
       offeredSkill: { name: "Python Programming Fundamentals" }, wantedSkill: { name: "Java Programming Fundamentals" },
     }] });
     if (url.pathname === "/api/chat/conversation/peer") return route.fulfill({ json: messages });
+    if (url.pathname === "/api/chat/conversation/peer/receipt") {
+      receipts.push(route.request().postDataJSON());
+      return route.fulfill({ status: 204 });
+    }
     if (url.pathname === "/api/chat/send") {
       const { content } = route.request().postDataJSON();
       posts.push(content);
@@ -32,8 +38,53 @@ async function chat(page: Page) {
     return route.fulfill({ json: {} });
   });
   await page.goto("/chat?partnerId=peer&swapId=exchange");
-  return { messages, posts, log: page.getByRole("region", { name: "Conversation messages" }), input: page.getByRole("textbox", { name: "Message", exact: true }) };
+  return { messages, posts, receipts, log: page.getByRole("region", { name: "Conversation messages" }), input: page.getByRole("textbox", { name: "Message", exact: true }) };
 }
+
+test("Chat acknowledges delivery in the background and sends Seen only in the focused conversation", async ({ page }) => {
+  await page.addInitScript(() => {
+    let visible = false;
+    Object.defineProperty(document, "visibilityState", { get: () => visible ? "visible" : "hidden" });
+    document.addEventListener("fixture-visible", () => {
+      visible = true;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  });
+  const { receipts, log } = await chat(page, true);
+  await expect(log.getByText("Synthetic message 31", { exact: true })).toBeInViewport();
+  await expect.poll(() => receipts).toContainEqual({ swapId: "exchange", throughMessageId: "m31", seen: false });
+  expect(receipts.every(receipt => !receipt.seen)).toBe(true);
+  await page.bringToFront();
+  await page.evaluate(() => document.dispatchEvent(new Event("fixture-visible")));
+  await expect.poll(() => receipts).toContainEqual({ swapId: "exchange", throughMessageId: "m31", seen: true });
+});
+
+test("Chat separates Manila calendar dates and keeps receipt updates monotonic", async ({ page }, info) => {
+  await page.clock.install({ time: new Date("2026-01-01T16:30:00Z") });
+  const { messages, log } = await chat(page);
+  messages.splice(0, messages.length,
+    { id: "old", senderId: "peer", content: "Older day", createdAt: "2025-12-31T15:30:00Z" },
+    { id: "yesterday", senderId: "peer", content: "Before midnight", createdAt: "2026-01-01T15:59:00Z" },
+    { id: "today", senderId: "student", content: "After midnight", createdAt: "2026-01-01T16:01:00Z", deliveredAt: null, seenAt: null });
+  await expect(log.getByText("Before midnight", { exact: true })).toBeVisible();
+  await expect(log.getByText("Yesterday", { exact: true })).toBeVisible();
+  await expect(log.getByText("Today", { exact: true })).toBeVisible();
+  await expect(log.getByTitle("December 31, 2025", { exact: true })).toBeVisible();
+  await expect(log.getByText("· Sent", { exact: false })).toBeVisible();
+  messages[2].deliveredAt = "2026-01-01T16:02:00Z";
+  await page.clock.fastForward(3000);
+  await expect(log.getByText("· Delivered", { exact: false })).toBeVisible();
+  messages[2].seenAt = "2026-01-01T16:03:00Z";
+  await page.clock.fastForward(3000);
+  await expect(log.getByText("· Seen", { exact: false })).toBeVisible();
+  messages[2].deliveredAt = null;
+  messages[2].seenAt = null;
+  const refreshed = page.waitForResponse(response => response.url().includes("/chat/conversation/peer?"));
+  await page.clock.fastForward(3000);
+  await refreshed;
+  await expect(log.getByText("· Seen", { exact: false })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("chat-dates-and-receipts.png") });
+});
 
 test("Chat composition keeps newlines and rejected drafts at all requested widths", async ({ page }, info) => {
   const { log, input, posts } = await chat(page);

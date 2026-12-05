@@ -17,7 +17,7 @@ test("release MySQL concurrency, notification isolation and submission retries",
   const base="http://127.0.0.1:"+(server.address() as {port:number}).port+"/api";
   async function call(path:string,token?:string,body?:unknown,method=body===undefined?"GET":"POST") {
     const r=await fetch(base+path,{method,headers:{...(token?{Authorization:"Bearer "+token}:{}),...(body===undefined?{}:{"Content-Type":"application/json"})},body:body===undefined?undefined:JSON.stringify(body)});
-    return {status:r.status,data:await r.json() as any,retry:r.headers.get("Retry-After")};
+    return {status:r.status,data:r.status === 204 ? null : await r.json() as any,retry:r.headers.get("Retry-After")};
   }
   try {
     const password="synthetic-password-release";
@@ -53,6 +53,34 @@ test("release MySQL concurrency, notification isolation and submission retries",
         const feed=await call("/notifications",tokens[i]);assert.equal(feed.status,200);
         assert.equal(feed.data.events.some((e:any)=>e.id==="message:"+id),i===1);
       }
+    });
+    await t.test("recipient receipt watermark is scoped, monotonic and idempotent", async () => {
+      const ids = [randomUUID(), randomUUID(), randomUUID()];
+      const timestamps = ids.map((_, i) => new Date(Date.UTC(2026, 0, 1, 0, i)));
+      await db.message.createMany({ data: ids.map((id, i) => ({
+        id, swapId: swap.id, senderId: users[0].id, receiverId: users[1].id,
+        createdAt: timestamps[i], content: "Synthetic receipt test",
+      })) });
+      const path = "/chat/conversation/" + users[0].id + "/receipt";
+      const body = { swapId: swap.id, throughMessageId: ids[1], seen: false };
+      const read = () => db.message.findMany({ where: { id: { in: ids } }, orderBy: { createdAt: "asc" } });
+      assert.ok((await read()).every(message => !message.deliveredAt && !message.seenAt));
+      assert.equal((await call(path, tokens[2], body)).status, 403);
+      assert.equal((await call("/chat/conversation/" + users[1].id + "/receipt", tokens[0], body)).status, 404);
+      const status = async (seen: boolean) => (await call(path, tokens[1], { ...body, seen })).status;
+      assert.deepEqual(await Promise.all([status(false), status(false)]), [204, 204]);
+      const delivered = await read();
+      assert.deepEqual(delivered.map(message => !!message.deliveredAt), [true, true, false]);
+      assert.ok(delivered.every(message => !message.seenAt));
+      assert.deepEqual(await Promise.all([status(true), status(false), status(true)]), [204, 204, 204]);
+      const seen = await read();
+      assert.deepEqual(seen.map(message => !!message.seenAt), [true, true, false]);
+      for (let i = 0; i < 2; i++) {
+        assert.deepEqual(seen[i].deliveredAt, delivered[i].deliveredAt);
+        assert.ok(seen[i].seenAt! >= seen[i].deliveredAt!);
+      }
+      assert.equal(await status(false), 204);
+      assert.deepEqual(await read(), seen);
     });
     await t.test("forum reply retries preserve author ownership and recipient isolation",async()=>{
       const post=await db.post.create({data:{title:"Synthetic",content:"Synthetic thread",authorId:users[1].id,category:"general"}});

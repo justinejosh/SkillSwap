@@ -386,6 +386,8 @@ model Message {
   id         String   @id @default(uuid())
   content    String   @db.Text
   createdAt  DateTime @default(now())
+  deliveredAt DateTime?
+  seenAt DateTime?
   senderId   String
   receiverId String
   swapId     String // Link to the specific Swap instance
@@ -393,6 +395,7 @@ model Message {
   sender   User @relation("Sender", fields: [senderId], references: [id])
   receiver User @relation("Receiver", fields: [receiverId], references: [id])
   swap     Swap @relation(fields: [swapId], references: [id]) // Establishing relation
+  @@index([swapId, receiverId, createdAt, id])
 }
 
 // -------------------------------------------------
