@@ -42,7 +42,7 @@ export function AssessmentLegend({ showAvailability = true }: { showAvailability
     <dl className="space-y-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
       <div><dt className="inline font-semibold text-slate-800 dark:text-slate-200">Not Assessed:</dt>{" "}<dd className="inline">Basic knowledge assessment not passed yet.</dd></div>
       <div><dt className="inline font-semibold text-slate-800 dark:text-slate-200">Amateur:</dt>{" "}<dd className="inline">Basic knowledge assessment passed, demonstrating foundational familiarity, not formal certification.</dd></div>
-      {showAvailability && <div><dt className="inline font-semibold text-slate-800 dark:text-slate-200">Availability:</dt>{" "}<dd className="inline">{assessmentAvailabilityNote}</dd></div>}
+      {showAvailability && <div><dt className="inline font-semibold text-slate-800 dark:text-slate-200">Availability:</dt>{" "}<dd className="inline">{assessmentAvailabilityNote} A skill can be unavailable before any assessment is attempted. Earned badges and attempt history are retained if an assessment is retired.</dd></div>}
     </dl>
   );
 }

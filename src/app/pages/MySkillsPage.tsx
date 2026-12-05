@@ -20,6 +20,7 @@ import {
   DialogDescription,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "@/app/components/ui/dialog";
 import {
   Select,
@@ -54,7 +55,6 @@ export default function MySkillsPage() {
   const [offeredSkills, setOfferedSkills] = useState<any[]>([]);
   const [wantedSkills, setWantedSkills] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [skillsLoaded, setSkillsLoaded] = useState(false);
   const [newSkillName, setNewSkillName] = useState("");
   const [newSkillCategory, setNewSkillCategory] = useState("technology");
   const [selectedPresetKey, setSelectedPresetKey] = useState<string>();
@@ -68,8 +68,6 @@ export default function MySkillsPage() {
   const [removalError, setRemovalError] = useState("");
   const removalTriggerRef = useRef<HTMLElement | null>(null);
   const skillsTitleRef = useRef<HTMLHeadingElement>(null);
-  const publishedBasicSkills = skillsLoaded ? offeredSkills.filter(skill => skill.basicAvailable === true) : [];
-  const availabilityUnknown = !skillsLoaded || offeredSkills.some(skill => typeof skill.basicAvailable !== "boolean");
 
   useEffect(() => {
     fetchMySkills();
@@ -88,9 +86,7 @@ export default function MySkillsPage() {
       const data = await api("/profile");
       setOfferedSkills(data.offeredSkills);
       setWantedSkills(data.wantedSkills);
-      setSkillsLoaded(true);
     } catch (e: any) {
-      setSkillsLoaded(false);
       setError(e.message);
     } finally {
       setIsLoading(false);
@@ -451,21 +447,7 @@ export default function MySkillsPage() {
 
               <div className="max-w-2xl space-y-1 text-sm text-slate-600 dark:text-slate-300">
                 <p>{assessmentAvailabilityNote}</p>
-                <details>
-                  <summary className="w-fit cursor-pointer rounded-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-blue-300">
-                    View available assessments
-                  </summary>
-                  <div className="space-y-1 pt-2">
-                    <p>Published Basic assessments for skills you offer. Availability for other skills is not shown here.</p>
-                    {publishedBasicSkills.length > 0 && (
-                      <ul aria-label="Available Basic assessments" className="list-disc space-y-1 pl-5">
-                        {publishedBasicSkills.map(skill => <li key={skill.id} className="break-words">{skill.name}</li>)}
-                      </ul>
-                    )}
-                    {availabilityUnknown ? <p role="status">Some assessment availability could not be checked.</p> :
-                      !publishedBasicSkills.length && <p>No published Basic assessments are shown for your offered skills.</p>}
-                  </div>
-                </details>
+                <AssessmentAvailabilityDialog />
               </div>
 
               <TabsContent value="offered" className="mt-0">
@@ -573,6 +555,57 @@ export default function MySkillsPage() {
   );
 }
 
+function AssessmentAvailabilityDialog() {
+  type AvailableSkill = { id: string; name: string; category: string };
+  const [open, setOpen] = useState(false);
+  const [skills, setSkills] = useState<AvailableSkill[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    api<{ skills: AvailableSkill[] }>("/assessments/availability", { signal: controller.signal })
+      .then(result => {
+        if (!controller.signal.aborted) {
+          if (Array.isArray(result.skills)) setSkills(result.skills);
+          else setFailed(true);
+        }
+      })
+      .catch(() => { if (!controller.signal.aborted) setFailed(true); });
+    return () => controller.abort();
+  }, [open, attempt]);
+
+  return <Dialog open={open} onOpenChange={next => {
+    if (next) { setSkills(null); setFailed(false); }
+    setOpen(next);
+  }}>
+    <DialogTrigger asChild>
+      <Button type="button" variant="outline" size="sm" className={secondaryButtonClass}>View available assessments</Button>
+    </DialogTrigger>
+    <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-3xl pr-10">
+      <DialogHeader>
+        <DialogTitle>Available Basic assessments</DialogTitle>
+        <DialogDescription>{assessmentAvailabilityNote}</DialogDescription>
+      </DialogHeader>
+      {failed ? <div className="space-y-2 text-sm">
+        <p role="alert">Assessment availability could not be loaded.</p>
+        <Button type="button" variant="outline" size="sm" onClick={() => { setFailed(false); setAttempt(attempt + 1); }}>Retry</Button>
+      </div> : skills === null ? <p role="status" className="text-sm">Loading assessment availability…</p> :
+        <div className="space-y-2 text-sm">
+          <p role="status" className="font-semibold">{skills.length} available {skills.length === 1 ? "assessment" : "assessments"}</p>
+          {skills.length === 0 ? <p>No Basic assessments are currently published.</p> :
+            <ul aria-label="Available Basic assessments" className="divide-y rounded-xl border">
+              {skills.map(skill => <li key={skill.id} className="break-words px-3 py-2">
+                <span className="font-medium">{skill.name}</span>
+                <span className="block text-xs capitalize text-muted-foreground">{skill.category}</span>
+              </li>)}
+            </ul>}
+        </div>}
+    </DialogContent>
+  </Dialog>;
+}
+
 function SkillCard({
   skill,
   onDelete,
@@ -584,6 +617,9 @@ function SkillCard({
 }) {
   const isBlue = variant === "blue";
   const navigate = useNavigate();
+  const earned = skill.tier === "AMATEUR" || skill.tier === "VERIFIED";
+  const hasHistory = skill.hasAssessmentHistory === true;
+  const canTakeBasic = !earned && (skill.activeBasicAttemptId || skill.basicAvailable === true);
 
   return (
     <div
@@ -606,7 +642,7 @@ function SkillCard({
           </span>
 
           <div className="flex items-center gap-1">
-            {isBlue && <AssessmentBadge tier={skill.tier} />}
+            {isBlue && (earned || hasHistory || canTakeBasic) && <AssessmentBadge tier={skill.tier} />}
             <Button
               variant="ghost"
               size="icon"
@@ -625,10 +661,9 @@ function SkillCard({
         </h3>
       </div>
 
-      {isBlue && (
+      {isBlue && (canTakeBasic || hasHistory || !earned) && (
         <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-blue-900/10 dark:border-slate-800/80">
-          {skill.tier === "NOT_ASSESSED" &&
-          (skill.activeBasicAttemptId || skill.basicAvailable) ? (
+          {canTakeBasic ? (
             <Button
               size="sm"
               variant="outline"
@@ -646,13 +681,13 @@ function SkillCard({
                 : "Take Assessment"}
             </Button>
           ) : (
-            skill.tier === "NOT_ASSESSED" && (
+            !earned && (
               <span className="text-xs text-slate-600 dark:text-slate-400">
                 {skill.basicAvailable === false ? "Assessment not yet available." : "Assessment availability could not be checked."}
               </span>
             )
           )}
-          <Button
+          {hasHistory && <Button
             type="button"
             size="sm"
             variant="outline"
@@ -663,7 +698,7 @@ function SkillCard({
           >
             <History className="size-4" aria-hidden="true" />
             Assessment History
-          </Button>
+          </Button>}
         </div>
       )}
     </div>

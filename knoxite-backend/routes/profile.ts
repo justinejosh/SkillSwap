@@ -1,6 +1,6 @@
 import { validateAcademicSelection } from "../services/academics";
 import express from "express";
-import { AssessmentAccess } from "../services/assessmentService";
+import { AssessmentAccess, publishedReviewedVersion } from "../services/assessmentService";
 import { PrismaClient } from "@prisma/client";
 import { actor } from "../middleware/authMiddleware";
 import { HttpError, onlyKeys, text } from "../lib/http";
@@ -24,7 +24,7 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
         offeringLinks: {
           where: { isActive: true },
           orderBy: { createdAt: "asc" },
-          include: { skill: true },
+          include: { skill: true, _count: { select: { attempts: true } } },
         },
       },
     });
@@ -32,13 +32,7 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
     const banks = await db.assessmentBank.findMany({
       where: {
         skillId: { in: user.offeringLinks.map((o) => o.skillId) },
-        versions: {
-          some: {
-            status: "PUBLISHED",
-            validatedAt: { not: null },
-            validatedById: { not: null },
-          },
-        },
+        versions: { some: publishedReviewedVersion },
       },
       select: { skillId: true, level: true },
     });
@@ -54,6 +48,7 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
       category: o.skill.category,
       offeringId: o.id,
       tier: o.tier,
+      hasAssessmentHistory: (o._count?.attempts ?? 0) > 0,
       activeBasicAttemptId: activeAttempts.find((a) => a.offeringId === o.id && a.level === "BASIC")?.id ?? null,
       activeAdvancedAttemptId: access.advancedAssessmentsEnabled === true ? activeAttempts.find((a) => a.offeringId === o.id && a.level === "ADVANCED")?.id ?? null : null,
       basicAvailable: banks.some(

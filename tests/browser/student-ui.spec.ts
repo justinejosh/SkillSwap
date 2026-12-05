@@ -166,36 +166,61 @@ test("public pages stay light and the same student regains dark mode after signi
   await expect(root).toHaveCSS("color-scheme", "dark");
 });
 
-test("My Skills lists verified Basic availability without treating missing data as unsupported", async ({ page }) => {
+test("My Skills lists published Basic assessments beyond offered skills and preserves meaningful history", async ({ page }) => {
   const state = await fixture(page, "COMPLETED", "dark");
+  await page.setViewportSize({ width: 320, height: 640 });
   state.activeUser.offeredSkills = [
-    { id: "python", offeringId: "a", name: "Python", tier: "NOT_ASSESSED", basicAvailable: true },
-    { id: "drawing", offeringId: "b", name: "Drawing", tier: "NOT_ASSESSED", basicAvailable: false },
+    { id: "python", offeringId: "a", name: "Python", tier: "NOT_ASSESSED", basicAvailable: true, hasAssessmentHistory: false },
+    { id: "drawing", offeringId: "b", name: "Drawing", tier: "NOT_ASSESSED", basicAvailable: false, hasAssessmentHistory: false },
     { id: "writing", offeringId: "c", name: "Writing", tier: "NOT_ASSESSED" },
+    { id: "weaving", offeringId: "d", name: "Weaving", tier: "VERIFIED", basicAvailable: false, hasAssessmentHistory: true },
+    { id: "music", offeringId: "e", name: "Music", tier: "AMATEUR", basicAvailable: false, hasAssessmentHistory: true },
   ].map(skill => ({ ...skill, category: "technology" }));
   const extraLookups: string[] = [];
   page.on("request", request => {
     if (/\/api\/(assessments|profile\/skill-catalog)(?:\/|$)/.test(new URL(request.url()).pathname)) extraLookups.push(request.url());
+  });
+  let result: "failed" | "published" | "empty" = "published";
+  let release!: () => void;
+  const loading = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/assessments/availability", async route => {
+    await loading;
+    if (result === "failed") return route.fulfill({ status: 503, json: { error: "Unavailable" } });
+    return route.fulfill({ json: { skills: result === "empty" ? [] : [
+      { id: "python", name: "Python", category: "technology" },
+      { id: "sql", name: "SQL", category: "technology" },
+    ] } });
   });
   await page.goto("/my-skills");
   await expect(page.getByText(/Basic assessments are optional/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Take Assessment", exact: true })).toHaveCount(1);
   await expect(page.getByText("Assessment not yet available.", { exact: true })).toHaveCount(1);
   await expect(page.getByText("Assessment availability could not be checked.", { exact: true })).toHaveCount(1);
-  const disclosure = page.getByText("View available assessments", { exact: true });
-  await disclosure.press("Enter");
-  await expect(page.getByRole("list", { name: "Available Basic assessments" }).getByRole("listitem")).toHaveText(["Python"]);
-  await expect(page.getByText("Some assessment availability could not be checked.")).toBeVisible();
+  await expect(page.getByText("Not Assessed", { exact: true })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Assessment History" })).toHaveCount(2);
+  await expect(page.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(page.getByText("Amateur", { exact: true })).toBeVisible();
   expect(extraLookups).toEqual([]);
-
-  let profileReads = 0;
-  await page.route("**/api/profile", route => ++profileReads === 1 ? route.fallback() :
-    route.fulfill({ status: 503, json: { error: "Synthetic profile unavailable" } }));
-  await page.reload();
-  await expect(page.getByRole("alert")).toContainText("Synthetic profile unavailable");
-  await disclosure.press("Enter");
-  await expect(page.getByText("Some assessment availability could not be checked.")).toBeVisible();
-  await expect(page.getByText("Assessment not yet available.", { exact: true })).toHaveCount(0);
+  const trigger = page.getByRole("button", { name: "View available assessments" });
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Available Basic assessments" });
+  await expect(dialog.getByRole("status")).toContainText("Loading");
+  release();
+  await expect(dialog.getByRole("status")).toHaveText("2 available assessments");
+  await expect(dialog.getByRole("listitem")).toHaveCount(2);
+  await expect(dialog.getByText("SQL", { exact: true })).toBeVisible();
+  expect(extraLookups).toHaveLength(1);
+  expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  result = "failed";
+  await trigger.click();
+  await expect(dialog.getByRole("alert")).toContainText("could not be loaded");
+  await expect(dialog.getByText("No Basic assessments are currently published.")).toHaveCount(0);
+  result = "empty";
+  await dialog.getByRole("button", { name: "Retry" }).click();
+  await expect(dialog.getByRole("status")).toHaveText("0 available assessments");
+  await expect(dialog.getByText("No Basic assessments are currently published.")).toBeVisible();
 });
 
 test("long match lists retain complete reciprocal skills and accessible evidence in the portfolio",async({page})=>{

@@ -5,6 +5,7 @@ import { actor, requireStudent } from "../middleware/authMiddleware";
 import { HttpError, onlyKeys } from "../lib/http";
 import {
   assessmentAvailability,
+  publishedReviewedVersion,
   startAssessment,
   submitAssessment,
   viewAssessment,
@@ -12,6 +13,14 @@ import {
 export function assessmentsRouter(db: PrismaClient, access: AssessmentAccess = {}) {
   const router = express.Router();
   router.use(requireStudent);
+  router.get("/availability", async (_req, res) => {
+    const skills = await db.skill.findMany({
+      where: { assessmentBanks: { some: { level: "BASIC", versions: { some: publishedReviewedVersion } } } },
+      select: { id: true, name: true, category: true },
+      orderBy: [{ name: "asc" }, { id: "asc" }],
+    });
+    res.json({ skills });
+  });
   router.get("/offerings/:id", async (req, res) => {
     res.json(
       await assessmentAvailability(db, String(req.params.id), actor(req), access),

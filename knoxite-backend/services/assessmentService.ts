@@ -9,6 +9,11 @@ import {
   shuffled,
 } from "./assessmentRules";
 export interface AssessmentAccess { advancedAssessmentsEnabled?: boolean }
+export const publishedReviewedVersion = {
+  status: "PUBLISHED",
+  validatedAt: { not: null },
+  validatedById: { not: null },
+} satisfies Prisma.AssessmentVersionWhereInput;
 export const ADVANCED_RESTRICTION = "Advanced assessments are temporarily unavailable pending academic content review and authorization. Existing attempts and earned tiers are retained; original deadlines continue.";
 const advancedAllowed = (access: AssessmentAccess) => access.advancedAssessmentsEnabled === true;
 const attemptInclude = {
@@ -87,9 +92,7 @@ export async function assessmentAvailability(
   const versions = await db.assessmentVersion.findMany({
     where: {
       bank: { skillId: offering.skillId },
-      status: "PUBLISHED",
-      validatedAt: { not: null },
-      validatedById: { not: null },
+      ...publishedReviewedVersion,
     },
     include: { bank: true },
   });
@@ -205,9 +208,7 @@ export async function startAssessment(
     const version = await tx.assessmentVersion.findFirst({
       where: {
         bank: { skillId: offering.skillId, level },
-        status: "PUBLISHED",
-        validatedAt: { not: null },
-        validatedById: { not: null },
+        ...publishedReviewedVersion,
       },
       include: { items: { include: { options: true } } },
       orderBy: { version: "desc" },

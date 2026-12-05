@@ -1073,9 +1073,9 @@ for(const path of ["/dashboard","/knox-hub"]){
   });
 }
 
-test("assessment navigation uses compact accessible buttons without changing destinations or empty history",async({page})=>{
-  const state=await fixture(page);state.offered.push({id:"skill",offeringId:"offering",name:"Fixture Supported",category:"technology",basicAvailable:true,tier:"NOT_ASSESSED"});
-  await page.goto("/my-skills");const history=page.getByRole("button",{name:"Assessment History",exact:true});await history.focus();await page.keyboard.press("Enter");await expect(page).toHaveURL(/assessments\/offerings\/offering$/);
+test("supported assessment navigation keeps its destination and shows the empty history on the assessment page",async({page})=>{
+  const state=await fixture(page);state.offered.push({id:"skill",offeringId:"offering",name:"Fixture Supported",category:"technology",basicAvailable:true,hasAssessmentHistory:false,tier:"NOT_ASSESSED"});
+  await page.goto("/my-skills");await expect(page.getByRole("button",{name:"Assessment History",exact:true})).toHaveCount(0);await page.getByRole("button",{name:"Take Assessment",exact:true}).press("Enter");await expect(page).toHaveURL(/assessments\/offerings\/offering$/);
   await expect(page.getByRole("heading",{name:"Your assessment history",exact:true})).toBeVisible();await expect(page.getByText("No attempts yet.",{exact:true})).toBeVisible();
   const back=page.getByRole("link",{name:"Back to My Skills",exact:true});await expect(back).toHaveAttribute("data-slot","button");await back.focus();await page.keyboard.press("Enter");await expect(page).toHaveURL(/my-skills$/);
 });
