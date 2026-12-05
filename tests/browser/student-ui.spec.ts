@@ -245,9 +245,37 @@ for (const path of ["/dashboard", "/knox-hub"]) {
       await page.keyboard.press("Escape");
       await expect(helpDialog).toBeHidden();
       await expect(help).toBeFocused();
+      await page.keyboard.press("Enter");
+      const closeHelp = helpDialog.getByRole("button", { name: "Close", exact: true });
+      await expect(closeHelp).toBeFocused();
+      await closeHelp.click();
+      await expect(helpDialog).toBeHidden();
+      await expect(help).toBeFocused();
     });
   }
 }
+
+test("Help handles Escape as its Close button first receives focus", async ({ page }) => {
+  await fixture(page, "CONFIRMED", "light");
+  await page.goto("/dashboard");
+  await page.evaluate(() => {
+    function escapeOnInitialFocus(event: FocusEvent) {
+      const target = event.target;
+      if (!(target instanceof HTMLButtonElement) || target.textContent?.trim() !== "Close") return;
+      if (!target.closest('[role="dialog"]')?.querySelector('[data-slot="dialog-title"]')?.textContent?.includes("How Knoxite Works")) return;
+      document.removeEventListener("focusin", escapeOnInitialFocus);
+      document.documentElement.dataset.escapeOnHelpFocus = "true";
+      target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    }
+    document.addEventListener("focusin", escapeOnInitialFocus);
+  });
+  const help = page.getByRole("button", { name: "How Knoxite Works", exact: true });
+  await help.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.locator("html")).toHaveAttribute("data-escape-on-help-focus", "true");
+  await expect(page.getByRole("dialog", { name: "How Knoxite Works", exact: true })).toBeHidden();
+  await expect(help).toBeFocused();
+});
 
 test("closing Help restores focus to a replacement Help button", async ({ page }) => {
   await fixture(page);

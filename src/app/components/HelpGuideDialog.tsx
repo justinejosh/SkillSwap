@@ -1,20 +1,27 @@
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { CircleHelp } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/app/components/ui/dialog";
 import { AssessmentLegend } from "./AssessmentBadge";
 
 export function HelpGuideDialog() {
+  const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
   return (
-    <Dialog>
+    <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button ref={triggerRef} data-knoxite-help-trigger type="button" variant="ghost" size="icon" title="How Knoxite Works" aria-label="How Knoxite Works" className="size-9 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
           <CircleHelp className="size-5" />
         </Button>
       </DialogTrigger>
-      <DialogContent onCloseAutoFocus={event => {
+      <DialogContent onKeyDown={event => {
+        // The Close button can receive focus before Radix registers the dialog as the active layer.
+        if (event.key !== "Escape" || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setOpen(false);
+      }} onCloseAutoFocus={event => {
         if (triggerRef.current?.isConnected) return;
         const replacement = document.querySelector<HTMLButtonElement>("button[data-knoxite-help-trigger]:enabled");
         if (!replacement?.getClientRects().length) return;
