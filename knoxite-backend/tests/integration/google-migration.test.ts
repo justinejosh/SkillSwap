@@ -49,6 +49,7 @@ test("Google migration preserves all populated legacy rows and enforces case-sen
         (TABLE_NAME='User' AND COLUMN_NAME='activeSuspensionId') OR
         (TABLE_NAME='AuthSession' AND COLUMN_NAME='lastInteractiveAt') OR
         (TABLE_NAME='SwapSession' AND COLUMN_NAME='endsAt') OR
+        (TABLE_NAME='Message' AND COLUMN_NAME IN ('deliveredAt','seenAt')) OR
         (TABLE_NAME='SessionConfirmation' AND COLUMN_NAME='actualCompletedAt'))`;
     assert.equal(Number(columns[0].count), 0, "Later release fields must not leak into the historical fixture");
     const duration = await db.$queryRaw<Array<{ IS_NULLABLE: string; COLUMN_DEFAULT: string | null }>>`
@@ -147,6 +148,7 @@ test("Google migration preserves all populated legacy rows and enforces case-sen
         receiverId: b.id,
         content: "Synthetic preserved conversation",
       },
+      select: { id: true },
     });
     assert.equal(await bcrypt.compare("synthetic-preserved-password", a.passwordHash!), true);
     // Retain populated legacy session-history coverage without running today's

@@ -235,9 +235,21 @@ test("additive suspension migration preserves every previous table/column and le
       assert.deepEqual(await daily.studentSuspension.findUniqueOrThrow({where}), historical);
       assert.deepEqual(await old.suspensionAudit.findUniqueOrThrow({where:{id:audit.id}}),audit);
       const after = await migrationHistory();
-      assert.deepEqual(after.slice(0,5),beforeHourly);assert.equal(after.length,6);
-      assert.equal(after[5].migration_name,hourlyMigration);
-      assert.equal(after[5].checksum,createHash("sha256").update(readFileSync(`prisma/release/migrations/${hourlyMigration}/migration.sql`)).digest("hex"));
+      assert.deepEqual(after.slice(0, 5), beforeHourly);
+      const expectedTail = [
+        hourlyMigration,
+        "20261205000000_swap_cancellation_actor",
+        "20261205010000_message_receipts",
+        "20261205020000_notification_state_and_avatar_audit",
+        "20261205030000_session_proposal",
+      ];
+      const tail = after.slice(5);
+      assert.deepEqual(tail.map(row => row.migration_name), expectedTail);
+      for (const { migration_name, checksum, finished_at } of tail) {
+        assert.ok(finished_at);
+        assert.equal(checksum, createHash("sha256")
+          .update(readFileSync(`prisma/release/migrations/${migration_name}/migration.sql`)).digest("hex"));
+      }
       infrastructure.cli(m,["migrate","deploy","--schema","prisma/release/schema.prisma"],m.legacyUrl);
       assert.deepEqual(await migrationHistory(),after);
 

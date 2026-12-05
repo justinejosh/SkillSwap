@@ -149,11 +149,81 @@ test("student notifications baseline history, show new events once and persist u
   await activity.getByLabel("Notification actions").click();
   await activity.getByRole("button", { name: "Clear all notifications" }).click();
   events.unshift(event("later", "New after confirmation", "2026-12-04T03:00:10Z"));
+  const dismissal = page.waitForResponse(response => response.url().endsWith("/api/notifications/state") && response.request().method() === "PATCH");
   await page.getByRole("dialog", { name: "Clear notifications?" }).getByRole("button", { name: "Clear notifications" }).click();
   await expect.poll(() => [...dismissed].sort()).toEqual(["new", "old"]);
+  expect((await dismissal).status()).toBe(204);
+  await expect(page.getByRole("dialog", { name: "Clear notifications?" })).toBeHidden();
+  const nextFeed = page.waitForResponse(response => response.url().endsWith("/api/notifications"));
   await page.clock.fastForward(10000);
+  expect((await nextFeed).ok()).toBe(true);
   await expect(activity).toContainText("New after confirmation");
   await expect(activity).not.toContainText("Earlier forum reply");
+});
+
+test("a stale poll overlapping dismissal cannot restore dismissed activity or hide the next unread event", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-04T03:00:00Z") });
+  await page.addInitScript(() => {
+    localStorage.setItem("knoxite_token", "fixture-ordered-notifications");
+    localStorage.setItem("knoxite:onboarding:v1:student", "true");
+  });
+  const old = { id: "old", kind: "comment", title: "Earlier activity", description: "Synthetic reply",
+    at: "2026-12-04T02:00:00Z", href: "/community-forum/thread", read: false };
+  const later = { ...old, id: "later", title: "Activity during confirmation" };
+  let releasePoll!: () => void, releasePatch!: () => void;
+  const pollGate = new Promise<void>(resolve => { releasePoll = resolve; });
+  const patchGate = new Promise<void>(resolve => { releasePatch = resolve; });
+  let polls = 0, patchStarted = false, dismissed = false, rejectMutation = true;
+  await page.route("**/api/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/profile") return route.fulfill({ json: { id: "student", role: "USER" } });
+    if (path === "/api/notifications/state") {
+      expect(route.request().postDataJSON()).toEqual({ action: "dismiss", ids: ["old"] });
+      if (rejectMutation) return route.fulfill({ status: 503, json: { error: "Synthetic dismissal unavailable" } });
+      patchStarted = true;
+      await patchGate;
+      dismissed = true;
+      return route.fulfill({ status: 204 });
+    }
+    if (path === "/api/notifications") {
+      polls++;
+      if (polls === 2) {
+        await pollGate;
+        return route.fulfill({ json: { events: [old] } });
+      }
+      return route.fulfill({ json: { events: dismissed ? [later] : [old] } });
+    }
+    return route.fulfill({ json: [] });
+  });
+  await page.goto("/notification?section=activity");
+  const activity = page.getByRole("region", { name: "Notification activity" });
+  await expect(activity).toContainText("Earlier activity");
+  await activity.getByLabel("Notification actions").click();
+  await activity.getByRole("button", { name: "Clear all notifications" }).click();
+  const dialog = page.getByRole("dialog", { name: "Clear notifications?" });
+  await dialog.getByRole("button", { name: "Clear notifications", exact: true }).click();
+  await expect(dialog.getByRole("alert")).toHaveText("Synthetic dismissal unavailable");
+  expect(dismissed).toBe(false);
+  await expect(page.getByRole("region", { name: "Notification activity", includeHidden: true })).toContainText("Earlier activity");
+  rejectMutation = false;
+  await dialog.getByRole("button", { name: "Clear notifications", exact: true }).click();
+  await expect.poll(() => patchStarted).toBe(true);
+  await page.clock.fastForward(10000);
+  await expect.poll(() => polls).toBe(2);
+  releasePatch();
+  await expect(dialog).toBeHidden();
+  await expect(activity).not.toContainText("Earlier activity");
+  const staleFinished = page.waitForEvent("requestfinished", request => request.url().endsWith("/api/notifications"));
+  releasePoll();
+  await staleFinished;
+  const nextFeed = page.waitForResponse(response => response.url().endsWith("/api/notifications"));
+  await page.clock.fastForward(10000);
+  expect((await nextFeed).ok()).toBe(true);
+  await expect(activity).toContainText("Activity during confirmation");
+  await expect(activity).not.toContainText("Earlier activity");
+  await activity.getByRole("button", { name: "Unread", exact: true }).click();
+  await expect(activity).toContainText("Activity during confirmation");
+  expect(polls).toBe(3);
 });
 
 test("an accepted request guides only its requester to the pending agreement and honors Later", async ({ page }) => {

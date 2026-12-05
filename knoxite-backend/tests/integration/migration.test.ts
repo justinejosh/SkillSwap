@@ -102,7 +102,7 @@ test("migration rehearsal preserves historical data and blocks unsafe legacy row
             0,
           );
           assert.equal(
-            (await db.swap.findUniqueOrThrow({ where: { id: "w1" } }))
+            (await db.swap.findUniqueOrThrow({ where: { id: "w1" }, select: { integrityVerified: true } }))
               .integrityVerified,
             false,
           );
