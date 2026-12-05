@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import express from "express";
 import { validateChatContent } from "../services/chatContent";
+import { chatRouter } from "../routes/chat";
+import { errorHandler } from "../lib/http";
 
 test("chat content rejects blank, oversized and clear abusive messages", () => {
   for (const input of ["", " \n ", "a".repeat(4001), "You are an idiot.", "Ang bobo mo!", "puta\u200Bngina mo"])
@@ -10,4 +14,39 @@ test("chat content rejects blank, oversized and clear abusive messages", () => {
 test("chat content keeps legitimate words, technical URLs, spacing and line breaks intact", () => {
   for (const input of ["  Class assignment\nParse an associative array.  ", "https://example.org/docs/fuck", "example.com/gago", "a".repeat(4000)])
     assert.equal(validateChatContent(input), input);
+});
+
+test("distinctive vulgar roots are blocked when embedded or commonly obfuscated", () => {
+  for (const input of ["prefixFUCKsuffix", "prefixPUTANGINAsuffix", "pre-t.4.ng!na-post", "abcF**Kdef", "f u c k",
+    "preF***Kpost", "preＦＵＣＫpost", "prepuTA\u2060nginasuffix", "prefixG4G0suffix", "g.a.g.o", "buwisitnaman"])
+    assert.throws(() => validateChatContent(input), { status: 422, message: "Please revise your message to remove abusive or vulgar language." });
+  for (const input of ["class assessment assignment assistant", "Fukuoka class", "Gagawa at gagamit ako ng bagong assessment.",
+    "May pag-agos ng tubig.", "Gagaku music", "See https://example.org/docs/fuck for technical context."])
+    assert.equal(validateChatContent(input), input);
+});
+
+test("a direct chat POST rejects embedded abuse before it reaches storage", async () => {
+  const messages: string[] = [];
+  const db = {
+    swap: { findUnique: async () => ({ id: "swap", requesterId: "sender", receiverId: "receiver", status: "CONFIRMED" }) },
+    message: { create: async ({ data }: { data: { content: string } }) => { messages.push(data.content); return data; } },
+  };
+  const app = express();
+  app.use(express.json(), (req, _res, next) => { req.userId = "sender"; next(); });
+  app.use("/chat", chatRouter(db as any));
+  app.use(errorHandler);
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  try {
+    const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/chat/send`;
+    const send = (content: string) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ swapId: "swap", receiverId: "receiver", content }) });
+    const rejected = await send("prefixPUTANGINAsuffix");
+    assert.equal(rejected.status, 422);
+    assert.deepEqual(await rejected.json(), { error: "Please revise your message to remove abusive or vulgar language." });
+    assert.deepEqual(messages, []);
+    const legitimate = "Gagawa ako ng class assessment at assignment.";
+    assert.equal((await send(legitimate)).status, 201);
+    assert.deepEqual(messages, [legitimate]);
+  } finally { server.close(); await once(server, "close"); }
 });
