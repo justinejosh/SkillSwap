@@ -86,11 +86,15 @@ test("the actual backend starts with ready production-shaped schema and refuses 
 
 test("email registration enforces explicit/current consent atomically and rejects forged timestamps/versions",options,async()=>{
   const academic=await call("GET","/auth/academic-options",200),p=academic.programs.find((p:any)=>p.code==="BSCS");
-  const input={name:"SYNTHETIC CONSENT TEST",email:email(),password,programId:p.id,yearLevelId:p.yearLevels[0].id};
-  for(const accepted of [undefined,false])await call("POST","/auth/register",422,undefined,{...input,termsAccepted:accepted,noticeVersion:config.registrationConsent!.version});
-  await call("POST","/auth/register",409,undefined,{...input,termsAccepted:true,noticeVersion:"forged-notice"});
-  await call("POST","/auth/register",422,undefined,{...input,termsAccepted:true,noticeVersion:config.registrationConsent!.version,acceptedAt:"2000-01-01"});
-  assert.equal(await db.user.count({where:{email:input.email}}),0);
+  const input={name:"SYNTHETIC CONSENT TEST",password,programId:p.id,yearLevelId:p.yearLevels[0].id};
+  const rejectedAttempts=[
+    {status:422,email:email(),termsAccepted:undefined,noticeVersion:config.registrationConsent!.version},
+    {status:422,email:email(),termsAccepted:false,noticeVersion:config.registrationConsent!.version},
+    {status:409,email:email(),termsAccepted:true,noticeVersion:"forged-notice"},
+    {status:422,email:email(),termsAccepted:true,noticeVersion:config.registrationConsent!.version,acceptedAt:"2000-01-01"},
+  ];
+  for(const {status,...attempt} of rejectedAttempts)await call("POST","/auth/register",status,undefined,{...input,...attempt});
+  assert.equal(await db.user.count({where:{email:{in:rejectedAttempts.map(attempt=>attempt.email)}}}),0);
   const a=await register();
   const rows=await db.$queryRaw<any[]>`SELECT noticeVersion,acceptedAt FROM RegistrationConsent WHERE userId=${a.user.id}`;
   assert.equal(rows.length,1);assert.equal(rows[0].noticeVersion,config.registrationConsent!.version);assert.ok(Math.abs(Date.now()-rows[0].acceptedAt.getTime())<10000);
