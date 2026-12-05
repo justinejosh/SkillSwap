@@ -307,7 +307,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
           throw new HttpError(409, "This exchange cannot be cancelled.");
         await tx.swap.update({
           where: { id },
-          data: { status: "CANCELLED", cancelledAt: new Date() },
+          data: { status: "CANCELLED", cancelledAt: new Date(), cancelledById: actor(req) },
         });
       } else throw new HttpError(422, "Invalid cancellation type.");
     });

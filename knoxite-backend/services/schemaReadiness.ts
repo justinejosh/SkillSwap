@@ -16,6 +16,8 @@ export async function assertRuntimeSchema(db: PrismaClient, config: AppConfig) {
   if (Number(suspensions[0]?.count) !== 2 || Number(ownership[0]?.count) !== 1) throw new Error("Temporary suspension schema is unavailable. Reviewed additive migration required; startup refused.");
   const durations = await db.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*) AS count FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='StudentSuspension' AND COLUMN_NAME IN ('durationDays','durationMinutes') AND IS_NULLABLE='YES' AND DATA_TYPE='int'`;
   if (Number(durations[0]?.count) !== 2) throw new Error("Hourly suspension schema is unavailable. Reviewed migration required; startup refused.");
+  const cancellationActor = await db.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*) AS count FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Swap' AND COLUMN_NAME='cancelledById' AND IS_NULLABLE='YES' AND DATA_TYPE='varchar'`;
+  if (Number(cancellationActor[0]?.count) !== 1) throw new Error("Swap cancellation schema is unavailable. Reviewed migration required; startup refused.");
   if (config.sessionTimeouts) {
     const columns = await db.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*) AS count FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='AuthSession' AND COLUMN_NAME='lastInteractiveAt' AND DATA_TYPE='datetime' AND IS_NULLABLE='YES'`;
     if (Number(columns[0]?.count) !== 1) throw new Error("Session policy schema is unavailable; startup refused.");

@@ -7,7 +7,7 @@ test("student notifications baseline history, show new events once and persist u
   let polls = 0;
   await page.addInitScript(() => {
     localStorage.setItem("knoxite_token", "fixture-notice-session");
-    localStorage.setItem("knoxite_onboarding_completed", "true");
+    (localStorage.setItem("knoxite:onboarding:v1:student", "true"));
   });
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());
@@ -44,7 +44,7 @@ test("student notifications baseline history, show new events once and persist u
 test("an accepted request guides only its requester to the pending agreement and honors Later", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("knoxite_token", "fixture-guide-session");
-    localStorage.setItem("knoxite_onboarding_completed", "true");
+    (localStorage.setItem("knoxite:onboarding:v1:student", "true"));
   });
   await page.route("**/*", async route => {
     const url = new URL(route.request().url());

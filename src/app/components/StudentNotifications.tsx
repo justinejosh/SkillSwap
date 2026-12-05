@@ -102,7 +102,7 @@ function StudentFeed({ userId, children }: { userId: string; children: ReactNode
           setToast(offered);
           const context = audio.current;
           if (saved(key + ":sound") !== "true" || !context || context.state !== "running"
-            || !["message", "incoming", "accepted", "active", "review", "completed"].includes(offered.kind)) return;
+            || !["message", "incoming", "accepted", "active", "review", "completed", "cancelled"].includes(offered.kind)) return;
           const oscillator = context.createOscillator();
           const volume = context.createGain();
           oscillator.frequency.value = 660;

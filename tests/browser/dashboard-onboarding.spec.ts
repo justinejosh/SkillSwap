@@ -3,7 +3,8 @@ import {test,expect,Page,devices} from "@playwright/test";
 async function fixture(page:Page,{hold=false,theme="light",hideFirst=false}:{hold?:boolean;theme?:"light"|"dark";hideFirst?:boolean}={}){
   let release!:()=>void;const ready=new Promise<void>(resolve=>{release=resolve;});if(!hold)release();
   await page.addInitScript(({theme,hideFirst})=>{
-    localStorage.setItem("knoxite_token","synthetic-tour-session");localStorage.setItem("knoxite_user",JSON.stringify({id:"tour-student",name:"Synthetic Tour Student",role:"USER"}));
+    if (!localStorage.getItem("knoxite_token")) localStorage.setItem("knoxite_token","synthetic-tour-session");
+    localStorage.setItem("knoxite_onboarding_completed", "true");
     localStorage.setItem("theme_tour-student",theme);
     if(hideFirst)new MutationObserver(()=>{const button=document.getElementById("tour-knoxhub");if(button)button.style.display="none";}).observe(document,{childList:true,subtree:true});
   },{theme,hideFirst});
@@ -12,7 +13,7 @@ async function fixture(page:Page,{hold=false,theme="light",hideFirst=false}:{hol
     if(url.origin!=="http://127.0.0.1:5009")return route.abort();
     if(["/api/swaps","/api/matches","/api/swap-requests"].includes(url.pathname))await ready;
     if(url.pathname==="/api/auth/session-status")return route.fulfill({json:{enabled:false}});
-    if(url.pathname==="/api/profile")return route.fulfill({json:{id:"tour-student",name:"Synthetic Tour Student",role:"USER",offeredSkills:[],wantedSkills:[],metrics:{averageRating:null,completedSwaps:0}}});
+    if(url.pathname==="/api/profile")return route.fulfill({json:{id:route.request().headers().authorization==="Bearer synthetic-tour-second" ? "tour-second" : "tour-student",name:"Synthetic Tour Student",role:"USER",offeredSkills:[],wantedSkills:[],metrics:{averageRating:null,completedSwaps:0}}});
     if(url.pathname==="/api/profile/skill-catalog")return route.fulfill({json:{presets:[]}});
     return route.fulfill({json:[]});
   });return{release};
@@ -38,7 +39,7 @@ test("all seven steps spotlight interactive buttons and Next, Previous and Finis
     if(i===1){await page.getByRole("button",{name:"Previous",exact:true}).click();await expectTarget(page,ids[0]);await page.getByRole("button",{name:"Next",exact:true}).click();await expectTarget(page,ids[1]);}
     await page.getByRole("button",{name:i===ids.length-1?"Finish":"Next",exact:true}).click();
   }
-  await expect(page.locator(".driver-overlay")).toHaveCount(0);expect(await page.evaluate(()=>localStorage.getItem("knoxite_onboarding_completed"))).toBe("true");
+  await expect(page.locator(".driver-overlay")).toHaveCount(0);expect(await page.evaluate(()=>localStorage.getItem("knoxite:onboarding:v1:tour-student"))).toBe("true");
   await page.reload();await expect(page.locator("#tour-knoxhub")).toBeVisible();await expect(page.locator(".driver-overlay")).toHaveCount(0);
 });
 for(const exit of ["Skip","Escape"] as const)test(`${exit} is accessible and prevents a repeated first-login trap after refresh`,async({page})=>{
@@ -74,10 +75,35 @@ test.describe("Android Chrome touch emulation",()=>{
       const box=await page.locator(".driver-popover").boundingBox();
       expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(page.viewportSize()!.width+1);
     }
+
     await page.getByRole("button",{name:"Skip tutorial"}).tap();await expect(page.locator(".driver-overlay")).toHaveCount(0);
     await expect(page.locator("body")).not.toHaveClass(/driver-active/);
   });
 });
+test("onboarding follows the verified student in a shared browser and can be replayed from Help", async ({ page }, info) => {
+  await fixture(page);
+  await page.goto("/dashboard");
+  await expectTarget(page, "tour-knoxhub");
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".driver-overlay")).toHaveCount(0);
+  await page.evaluate(() => {
+    localStorage.setItem("knoxite_token", "synthetic-tour-second");
+    window.dispatchEvent(new Event("knoxite-session-changed"));
+  });
+  await expectTarget(page, "tour-knoxhub");
+  expect(await page.evaluate(() => localStorage.getItem("knoxite:onboarding:v1:tour-second"))).toBeNull();
+  await page.getByRole("button", { name: "Skip tutorial" }).click();
+  await expect(page.locator(".driver-overlay")).toHaveCount(0);
+  await page.reload();
+  await page.getByRole("button", { name: "How Knoxite Works" }).click();
+  await page.getByRole("button", { name: "Replay onboarding tour" }).click();
+  await expectTarget(page, "tour-knoxhub");
+  await page.screenshot({ path: info.outputPath("account-onboarding-replay.png") });
+  await page.keyboard.press("Escape");
+  await expect(page.locator(".driver-overlay")).toHaveCount(0);
+  expect(await page.evaluate(() => ["tour-student", "tour-second"].map(id => localStorage.getItem("knoxite:onboarding:v1:" + id)))).toEqual(["true", "true"]);
+});
+
 test("an active tour survives refresh and repositions within the viewport after resizing",async({page})=>{
   await fixture(page);await page.goto("/dashboard");await expectTarget(page,"tour-knoxhub");await page.reload();await expectTarget(page,"tour-knoxhub");await expect(page.locator(".driver-overlay")).toHaveCount(1);
   for(const width of [360,1280]){

@@ -7,7 +7,7 @@ async function themeColors(page:Page,dark:boolean){
 async function fixture(page: Page, role = "USER", enabled = true) {
   const state: any = { uploads: 0, json: [], failUpload: false, failPreview: false, requests: [], mutations: [], audits: [], replies: [{ id: "reply", content: "Synthetic reply for human moderation", author: { id: "peer", name: "Synthetic Author" }, createdAt: "2026-11-23T00:00:00Z" }] };
   await page.addInitScript(role => {
-    localStorage.setItem("knoxite_token", "synthetic-evidence-browser-session"); localStorage.setItem("knoxite_user", JSON.stringify({ id: "viewer", role })); localStorage.setItem("knoxite_onboarding_completed", "true");
+    localStorage.setItem("knoxite_token", "synthetic-evidence-browser-session"); localStorage.setItem("knoxite_user", JSON.stringify({ id: "viewer", role })); (localStorage.setItem("knoxite:onboarding:v1:viewer", "true"));
     const revoke = URL.revokeObjectURL.bind(URL); (window as any).revokedImages = []; URL.revokeObjectURL = value => { (window as any).revokedImages.push(value); revoke(value); };
   }, role);
   const report = { id: "report", reporter: { id: "viewer", name: "Synthetic Reporter" }, target: { id: "peer", name: "Synthetic Target" }, reason: "OTHER", description: "Synthetic concern with a private supporting image", status: "PENDING", hasEvidence: true, createdAt: "2026-11-23T00:00Z" };

@@ -17,7 +17,8 @@ export function notificationsRouter(db: PrismaClient) {
         orderBy: { updatedAt: "desc" }, take: feedSize }),
       db.swap.findMany({ where: { ...participant, integrityVerified: true },
         select: { id: true, status: true, requesterId: true, receiverId: true, agreementVersion: true,
-          requesterApprovedAt: true, receiverApprovedAt: true, completedAt: true, sessions: true,
+          requesterApprovedAt: true, receiverApprovedAt: true, completedAt: true,
+          cancelledAt: true, cancelledById: true, sessions: true,
           requesterSessions: true, receiverSessions: true,
           sessionLogs: { select: { confirmedAt: true }, orderBy: { confirmedAt: "desc" }, take: 1 },
           reviews: { where: { reviewerId: userId }, select: { id: true } } },
@@ -48,6 +49,8 @@ export function notificationsRouter(db: PrismaClient) {
       const partner = swap.requesterId === userId ? swap.receiverId : swap.requesterId;
       const mine = swap.requesterId === userId ? swap.requesterApprovedAt : swap.receiverApprovedAt;
       const theirs = swap.requesterId === userId ? swap.receiverApprovedAt : swap.requesterApprovedAt;
+      if (swap.status === "CANCELLED" && swap.cancelledAt && swap.cancelledById === partner && partner !== userId)
+        add("cancelled:" + swap.id, "cancelled", swap.cancelledAt, "Swap cancelled", "Your partner cancelled the exchange.", "/swap-details/" + encodeURIComponent(swap.id), swap.id);
       if (theirs)
         add("approval:" + swap.id + ":" + swap.agreementVersion, "approval", theirs, "Partner approved the agreement", "Review the current agreement version.", "/swap-agreement/" + swap.id, swap.id);
       if (mine && theirs && ["CONFIRMED", "COMPLETED"].includes(swap.status))

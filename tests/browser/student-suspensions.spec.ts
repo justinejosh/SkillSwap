@@ -7,7 +7,7 @@ async function fixture(page: Page, role = "ADMIN", theme = "light") {
   const state: any = { requests: [], previews: [], confirmations: [], failPreview: false, failHistory: false, hold: null, history: [], creationEnabled: true, suspended: false, legacy: false, studentNotice: notice };
   await page.addInitScript(({ role, theme }) => {
     if (role !== "anonymous") { localStorage.setItem("knoxite_token", "synthetic-session"); localStorage.setItem("knoxite_user", JSON.stringify({ id: "admin", role })); localStorage.setItem("theme_admin", theme); }
-    localStorage.setItem("knoxite_onboarding_completed", "true");
+    (localStorage.setItem("knoxite:onboarding:v1:admin", "true"));
   }, { role, theme });
   await page.route("**/*", async route => {
     const u = new URL(route.request().url()), p = u.pathname, method = route.request().method();

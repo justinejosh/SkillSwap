@@ -429,6 +429,7 @@ model Swap {
   receiverApprovedAt  DateTime?
   completedAt         DateTime?
   cancelledAt         DateTime?
+  cancelledById       String?
   sessionLogs         SessionConfirmation[]
   // Historical fixed hours. Null means each session has its own scheduled range.
   duration            Int?

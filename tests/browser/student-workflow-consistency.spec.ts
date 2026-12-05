@@ -5,7 +5,7 @@ async function forumFixture(page: Page, owner = true) {
   await page.addInitScript(() => {
     localStorage.setItem("knoxite_token", "synthetic-ui-session");
     localStorage.setItem("knoxite_user", JSON.stringify({ id: "viewer", role: "USER", name: "Same Name" }));
-    localStorage.setItem("knoxite_onboarding_completed", "true");
+    (localStorage.setItem("knoxite:onboarding:v1:viewer", "true"));
   });
   const post = { id: "discussion", authorId: owner ? "viewer" : "someone-else", author: { id: owner ? "viewer" : "someone-else", name: "Same Name" }, title: "Synthetic discussion", content: "Synthetic content only", category: "GENERAL", createdAt: "2026-01-01T00:00:00Z", comments: [] as any[] };
   await page.route("**/*", async route => {

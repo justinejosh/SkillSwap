@@ -13,7 +13,7 @@ async function fixture(context: BrowserContext, role: "USER" | "ADMIN" = "USER")
         localStorage.setItem("knoxite_user", JSON.stringify({ id: "forged", role: "ADMIN", name: "Untrusted storage name" }));
       }
     }
-    localStorage.setItem("knoxite_onboarding_completed", "true");
+    (localStorage.setItem("knoxite:onboarding:v1:one", "true"), localStorage.setItem("knoxite:onboarding:v1:two", "true"));
   });
   await context.route("**/*", async route => {
     const u = new URL(route.request().url());

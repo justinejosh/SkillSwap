@@ -515,7 +515,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     const state = await fixture(page);
     // Isolate matching from the separately existing onboarding tour.
     await page.addInitScript(() =>
-      localStorage.setItem("knoxite_onboarding_completed", "true"),
+      (localStorage.setItem("knoxite:onboarding:v1:owner", "true")),
     );
     state.matches.push(unrankedPeer());
     await page.goto(path); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
@@ -606,7 +606,7 @@ test("mixed cohorts keep unranked matches in a separate visible group without as
 for (const path of ["/dashboard", "/knox-hub"]) {
   test(`match scores show percentages of the maximum with transparent one-partner evidence at ${path}`, async ({ page }) => {
     const state = await fixture(page);
-    await page.addInitScript(() => localStorage.setItem("knoxite_onboarding_completed", "true"));
+    await page.addInitScript(() => (localStorage.setItem("knoxite:onboarding:v1:owner", "true")));
     state.matches.push(...[
       ["B", 4.8, 0.95, 0.8, 92.5], ["D", 5, 1, 0.6, 92], ["C", 4.2, 0.8, 1, 86],
     ].map(([name, rating, completion, proximity, score]) => ({
@@ -645,7 +645,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
   });
   test(`match score rounding and missing values remain distinct at ${path}`, async ({ page }) => {
     const state = await fixture(page);
-    await page.addInitScript(() => localStorage.setItem("knoxite_onboarding_completed", "true"));
+    await page.addInitScript(() => (localStorage.setItem("knoxite:onboarding:v1:owner", "true")));
     state.matches.push(...[100, 88.76, 88.7, 0, null].map((score, i) => ({
       ...unrankedPeer(`format-${i}`, `Formatting Peer ${i}`), matchScore: score,
     })));
@@ -1061,7 +1061,7 @@ test("empty catalog responses never appear as usable registration choices", asyn
 
 for(const path of ["/dashboard","/knox-hub"]){
   test(`minimal compatible peer header counts matches without a standalone tab at ${path}`,async({page})=>{
-    const state=await fixture(page);await page.addInitScript(()=>localStorage.setItem("knoxite_onboarding_completed","true"));
+    const state=await fixture(page);await page.addInitScript(()=>(localStorage.setItem("knoxite:onboarding:v1:owner", "true")));
     state.matches.push(unrankedPeer("only","Synthetic Only Peer"));await page.goto(path); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
     await expect(page.getByRole("heading",{name:"Compatible peers",exact:true})).toBeVisible();await expect(page.getByText("1 match found",{exact:true})).toBeVisible();await expect(page.getByRole("navigation",{name:"Match groups",exact:true})).toHaveCount(0);
     await expect(page.getByText("0.0% Match Score",{exact:true})).toHaveCount(0);await page.getByRole("article").getByRole("button",{name:"Show",exact:true}).click();await expect(page.getByRole("button",{name:"Request Swap",exact:true})).toBeEnabled();

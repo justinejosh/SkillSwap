@@ -4,9 +4,10 @@ import { Button } from "@/app/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/app/components/ui/dialog";
 import { AssessmentLegend } from "./AssessmentBadge";
 
-export function HelpGuideDialog() {
+export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } = {}) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const replay = useRef(false);
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -22,6 +23,15 @@ export function HelpGuideDialog() {
         event.stopPropagation();
         setOpen(false);
       }} onCloseAutoFocus={event => {
+        if (replay.current) {
+          replay.current = false;
+          if (triggerRef.current?.isConnected) {
+            event.preventDefault();
+            triggerRef.current.focus();
+            onReplayTour?.();
+            return;
+          }
+        }
         if (triggerRef.current?.isConnected) return;
         const replacement = document.querySelector<HTMLButtonElement>("button[data-knoxite-help-trigger]:enabled");
         if (!replacement?.getClientRects().length) return;
@@ -49,6 +59,10 @@ export function HelpGuideDialog() {
             <p className="mt-1">Leaderboards require validated completed exchanges with at least two distinct partners and reliable rating and completion evidence. Top Mentors ranks partner-balanced ratings; Most Active ranks distinct partners, then completion. This eligibility does not restrict reciprocal matching or swaps.</p>
           </div>
         </div>
+        {onReplayTour && <Button type="button" variant="outline" onClick={() => {
+          replay.current = true;
+          setOpen(false);
+        }}>Replay onboarding tour</Button>}
       </DialogContent>
     </Dialog>
   );

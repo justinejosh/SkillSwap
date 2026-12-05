@@ -1,0 +1,1 @@
+ALTER TABLE `Swap` ADD COLUMN `cancelledById` VARCHAR(191) NULL;

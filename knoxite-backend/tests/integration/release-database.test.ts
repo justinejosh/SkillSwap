@@ -15,8 +15,8 @@ test("release MySQL concurrency, notification isolation and submission retries",
   const server=createApp(db,config,async()=>{}).listen(0,"127.0.0.1");
   await once(server,"listening");
   const base="http://127.0.0.1:"+(server.address() as {port:number}).port+"/api";
-  async function call(path:string,token?:string,body?:unknown) {
-    const r=await fetch(base+path,{method:body===undefined?"GET":"POST",headers:{...(token?{Authorization:"Bearer "+token}:{}),...(body===undefined?{}:{"Content-Type":"application/json"})},body:body===undefined?undefined:JSON.stringify(body)});
+  async function call(path:string,token?:string,body?:unknown,method=body===undefined?"GET":"POST") {
+    const r=await fetch(base+path,{method,headers:{...(token?{Authorization:"Bearer "+token}:{}),...(body===undefined?{}:{"Content-Type":"application/json"})},body:body===undefined?undefined:JSON.stringify(body)});
     return {status:r.status,data:await r.json() as any,retry:r.headers.get("Retry-After")};
   }
   try {
@@ -66,6 +66,31 @@ test("release MySQL concurrency, notification isolation and submission retries",
         const feed=await call("/notifications",tokens[i]);assert.equal(feed.status,200);
         assert.equal(feed.data.events.some((e:any)=>e.id==="comment:"+id),i===1);
       }
+    });
+    await t.test("only the partner receives one committed cancellation with the recorded actor and timestamp", async () => {
+      const path = "/swaps/cancel/swap/" + swap.id;
+      const cancellation = async (token: string) => {
+        const feed = await call("/notifications", token);
+        assert.equal(feed.status, 200);
+        return feed.data.events.filter((event: any) => event.id === "cancelled:" + swap.id);
+      };
+      assert.equal((await call(path, tokens[2], undefined, "DELETE")).status, 403);
+      assert.deepEqual(await cancellation(tokens[1]), []);
+      const results = await Promise.all([0, 0, 0].map(i => call(path, tokens[i], undefined, "DELETE")));
+      assert.deepEqual(results.map(result => result.status), [200, 200, 200]);
+      const saved = await db.swap.findUniqueOrThrow({ where: { id: swap.id } });
+      assert.equal(saved.cancelledById, users[0].id);
+      assert.equal(saved.status, "CANCELLED");
+      assert.equal(saved.requesterSessions, 2);
+      assert.equal(saved.receiverSessions, 2);
+      const notice = await cancellation(tokens[1]);
+      assert.equal(notice.length, 1);
+      assert.equal(notice[0].at, saved.cancelledAt?.toISOString());
+      assert.equal(notice[0].href, "/swap-details/" + swap.id);
+      assert.equal((await call(path, tokens[1], undefined, "DELETE")).status, 200);
+      assert.deepEqual(await cancellation(tokens[1]), notice);
+      assert.deepEqual(await cancellation(tokens[0]), []);
+      assert.deepEqual(await cancellation(tokens[2]), []);
     });
     await t.test("concurrent database login attempts are throttled without creating sessions",async()=>{
       const before=await db.authSession.count({where:{userId:users[2].id}});

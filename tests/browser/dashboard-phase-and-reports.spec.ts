@@ -2,7 +2,7 @@ import {test,expect,Page} from "@playwright/test";
 
 async function fixture(page:Page){
   const state:any={calendar:[],calendarFails:false,reports:[],posts:[],swaps:[]};
-  await page.addInitScript(()=>{localStorage.setItem("knoxite_token","synthetic-phase-token");localStorage.setItem("knoxite_user",JSON.stringify({id:"viewer",role:"USER",name:"Synthetic Viewer"}));localStorage.setItem("knoxite_onboarding_completed","true");});
+  await page.addInitScript(()=>{localStorage.setItem("knoxite_token","synthetic-phase-token");localStorage.setItem("knoxite_user",JSON.stringify({id:"viewer",role:"USER",name:"Synthetic Viewer"}));(localStorage.setItem("knoxite:onboarding:v1:viewer", "true"));});
   await page.route("**/*",async route=>{
     const u=new URL(route.request().url());if(u.origin==="http://127.0.0.1:5174")return route.continue();if(u.origin!=="http://127.0.0.1:5009")return route.abort();const p=u.pathname;
     if(p==="/api/profile")return route.fulfill({json:{id:"viewer",name:"Synthetic Viewer",role:"USER",offeredSkills:[],wantedSkills:[]}});

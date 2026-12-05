@@ -5,7 +5,7 @@ async function fixture(page: Page, role = "USER") {
   await page.addInitScript(({ role }) => {
     localStorage.setItem("knoxite_token", "synthetic-session");
     localStorage.setItem("knoxite_user", JSON.stringify({ id: "owner", name: "Synthetic Owner", role }));
-    localStorage.setItem("knoxite_onboarding_completed", "true");
+    (localStorage.setItem("knoxite:onboarding:v1:owner", "true"));
   }, { role });
   await page.route("**/*", async (route) => {
     const url = new URL(route.request().url());

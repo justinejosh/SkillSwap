@@ -1,7 +1,7 @@
 import {useCallback, useEffect, useRef} from "react";
 import {driver, type Driver, type DriveStep} from "driver.js";
 
-const COMPLETED_KEY="knoxite_onboarding_completed";
+const TOUR_KEY = "knoxite:onboarding:v1:";
 const steps:DriveStep[]=[
   {element:"#tour-knoxhub",popover:{title:"KnoxHub",description:"Browse skill exchange requests and find students you can learn with.",side:"right"}},
   {element:"#tour-my-skills",popover:{title:"My Skills",description:"Add skills you can teach and skills you want to learn.",side:"right"}},
@@ -18,11 +18,14 @@ function renderedTarget(selector:string){
   return rect.width>0&&rect.height>0&&style.visibility!=="hidden"&&style.display!=="none"?target:null;
 }
 
-export function useOnboardingTour(){
+export function useOnboardingTour(studentId: string | undefined){
   const active=useRef<Driver|null>(null);
+  const completed=useRef(new Set<string>());
+  const key=studentId ? TOUR_KEY + encodeURIComponent(studentId) : null;
   const startTour=useCallback((force=false)=>{
-    if(active.current?.isActive())return;
-    try{if(localStorage.getItem(COMPLETED_KEY)&&!force)return;}catch{/* Storage restrictions must not prevent dismissal. */}
+    if(!key || active.current?.isActive() || document.querySelector(".driver-overlay, [role='dialog'][data-state='open']"))return;
+    if(!force && completed.current.has(key))return;
+    try{if(!force && localStorage.getItem(key)==="true")return;}catch{/* Storage restrictions must not prevent dismissal. */}
     // Never start a blocking tour with a dummy/missing/hidden initial target.
     const available=steps.filter(step=>renderedTarget(step.element as string)).map(step=>({
       ...step,
@@ -33,6 +36,10 @@ export function useOnboardingTour(){
     if(!available.length)return;
     const motion=window.matchMedia("(prefers-reduced-motion: reduce)");
     let transitioning=false;
+    const rememberCompletion = () => {
+      completed.current.add(key);
+      try { localStorage.setItem(key, "true"); } catch { /* In-memory dismissal still applies. */ }
+    };
     const syncControls=()=>{
       const popover=tour.getState().popover;
       if(!popover)return;
@@ -45,6 +52,10 @@ export function useOnboardingTour(){
       // Restart this same step without movement when the preference changes,
       // rather than ending that animation before its new popover was created.
       if(motion.matches&&transitioning)tour.moveTo(tour.getActiveIndex()??0);
+    };
+    const detach = () => {
+      motion.removeEventListener("change", syncMotion);
+      if (active.current === tour) active.current = null;
     };
     const tour=driver({
       steps:available,
@@ -72,19 +83,24 @@ export function useOnboardingTour(){
       onNextClick:()=>{if(!transitioning)tour.moveNext();},
       onPrevClick:()=>{if(!transitioning)tour.movePrevious();},
       onPopoverRender:popover=>{popover.closeButton.textContent="Skip";syncControls();},
+      onDestroyStarted: () => {
+        // Escape can dismiss during the first spotlight transition, before Driver has an active step.
+        rememberCompletion();
+        tour.destroy();
+        detach();
+      },
       onDestroyed:()=>{
-        motion.removeEventListener("change",syncMotion);
-        if(active.current===tour)active.current=null;
-        try{localStorage.setItem(COMPLETED_KEY,"true");}catch{/* Navigation and Escape still work without storage. */}
+        detach();
+        rememberCompletion();
       },
     });
     motion.addEventListener("change",syncMotion);
     active.current=tour;
     tour.drive();
-  },[]);
+  },[key]);
   useEffect(()=>()=>{
     // Route changes, browser Back and session expiry must not leave an overlay behind.
     active.current?.destroy();active.current=null;
-  },[]);
+  },[key]);
   return{startTour};
 }

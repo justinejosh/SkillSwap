@@ -10,7 +10,7 @@ async function fixture(context: BrowserContext, role: "USER" | "ADMIN" = "USER")
       localStorage.setItem("knoxite_user", JSON.stringify({ id: "owner", name: "Synthetic Owner", role }));
       sessionStorage.setItem("fixture-initialized", "true");
     }
-    localStorage.setItem("knoxite_onboarding_completed", "true");
+    (localStorage.setItem("knoxite:onboarding:v1:owner", "true"));
   }, { role });
   const expired = () => state.revoked || state.now >= Math.min(state.last + idle, state.absolute);
   const timing = () => ({ enabled: true, policy: "role-idle-absolute-v1", serverNow: new Date(state.now).toISOString(), idleExpiresAt: new Date(state.last + idle).toISOString(), absoluteExpiresAt: new Date(state.absolute).toISOString(), warningSeconds: 300 });

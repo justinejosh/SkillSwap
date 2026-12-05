@@ -5,6 +5,7 @@ import { useAccountTheme } from "@/app/lib/theme";
 import { authenticatedFetch } from "@/app/lib/api";
 import { MatchResults } from "@/app/components/MatchResults";
 import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
+import { useVerifiedUser } from "@/app/components/AuthGuard";
 import { logoutSession } from "@/app/lib/api";
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
@@ -52,7 +53,8 @@ export default function DashboardPage() {
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const profileTriggerRef = useRef<HTMLButtonElement>(null);
-  const { startTour } = useOnboardingTour();
+  const verified = useVerifiedUser();
+  const { startTour } = useOnboardingTour(verified?.role === "USER" ? verified.id : undefined);
 
   const [isDarkMode, toggleDarkMode] = useAccountTheme();
 
@@ -240,7 +242,7 @@ export default function DashboardPage() {
               </Badge>
             )}
 
-            <HelpGuideDialog />
+            <HelpGuideDialog onReplayTour={() => startTour(true)} />
 
             <div>
               <Button

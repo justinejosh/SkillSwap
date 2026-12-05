@@ -1,6 +1,6 @@
 import {test,expect} from "@playwright/test";
 for(const shape of ["legacy-array","discovery-v1"] as const) test(`KnoxHub ${shape} distinguishes reciprocal evidence from marketplace browsing`,async({page})=>{
-  await page.addInitScript(()=>{localStorage.setItem("knoxite_token","synthetic-marketplace-session");localStorage.setItem("knoxite_user",JSON.stringify({id:"viewer",role:"USER"}));localStorage.setItem("knoxite_onboarding_completed","true");});
+  await page.addInitScript(()=>{localStorage.setItem("knoxite_token","synthetic-marketplace-session");localStorage.setItem("knoxite_user",JSON.stringify({id:"viewer",role:"USER"}));(localStorage.setItem("knoxite:onboarding:v1:viewer", "true"));});
   const skill={id:"python",name:"Python Programming Fundamentals",tier:"NOT_ASSESSED",category:"technology"};
   const teach={id:"java",name:"Java Programming Fundamentals",tier:"NOT_ASSESSED",category:"technology"};
   const reciprocal={id:"peer",name:"Synthetic reciprocal student",avatarUrl:null,isReciprocal:true,hasActiveSwap:false,offeredSkills:[skill],wantedSkills:[teach],matchingOfferedSkills:[skill],matchingWantedSkills:[teach],matchScore:null,matchDetails:{averageRating:null,ratingCount:0,uniqueRatingPartners:0,completionRate:null,proximity:{value:null,reason:"Academic evidence unavailable"},missing:["No validated peer ratings","Incomplete academic information"]}};
