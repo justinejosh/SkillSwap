@@ -25,7 +25,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/app/components/ui/dialog";
-import { ArrowLeft, CheckCircle2, MessageSquare } from "lucide-react";
+import { ArrowLeft, CheckCircle2 } from "lucide-react";
 import { API_BASE_URL } from "@/config";
 
 const primaryButtonClass =
@@ -49,7 +49,7 @@ export default function SwapDetailsPage() {
   const [cancelOpen, setCancelOpen] = useState(false);
   const cancelTriggerRef = useRef<HTMLButtonElement>(null);
   const confirmationTriggerRef = useRef<HTMLButtonElement>(null);
-  const refreshTriggerRef = useRef<HTMLButtonElement>(null);
+  const statusHeadingRef = useRef<HTMLHeadingElement>(null);
   const currentUser = swap?.me;
 
   const logSession = async () => {
@@ -78,11 +78,11 @@ export default function SwapDetailsPage() {
       );
       if (res.ok) {
         setConfirmOpen(false);
-        await fetchDetails();
+        await fetchDetails(true, true);
       } else {
         const data = await res.json();
         setError(data.error || "Session confirmation failed.");
-        await fetchDetails();
+        await fetchDetails(true, true);
       }
     } catch (err) {
       setError(
@@ -114,7 +114,7 @@ export default function SwapDetailsPage() {
             className={secondaryButtonClass}
             onClick={() => void fetchDetails()}
           >
-            Refresh
+            Retry
           </Button>
         )}
       </div>
@@ -129,6 +129,12 @@ export default function SwapDetailsPage() {
   const partnerSessions = isRequester
     ? swap.receiverSessions
     : swap.requesterSessions;
+  const confirmations: { participantId: string; sessionNumber: number; actualCompletedAt?: string | null }[] =
+    swap.sessionConfirmations ?? [];
+  const myRecordedSessions = new Set(confirmations
+    .filter(entry => entry.participantId === currentUser.id).map(entry => entry.sessionNumber));
+  const mutualSessions = confirmations.filter(entry =>
+    entry.participantId === swap.partner?.id && myRecordedSessions.has(entry.sessionNumber)).length;
   const isCompleted = swap.status === "COMPLETED";
 
   const iAmDone = mySessions >= swap.sessions;
@@ -199,20 +205,6 @@ export default function SwapDetailsPage() {
             </div>
           </div>
 
-          {active && (
-            <Button
-              variant="outline"
-              size="sm"
-              aria-label="Message"
-              className={`h-9 shrink-0 rounded-xl px-2.5 text-xs font-bold min-[400px]:px-3.5 ${secondaryButtonClass}`}
-              onClick={() =>
-                navigate(`/chat?partnerId=${swap.partner.id}&swapId=${swap.id}`)
-              }
-            >
-              <MessageSquare className="size-4 min-[400px]:mr-1.5" />
-              <span className="hidden min-[400px]:inline">Message</span>
-            </Button>
-          )}
         </header>
       </div>
 
@@ -228,7 +220,10 @@ export default function SwapDetailsPage() {
 
         <Card className="overflow-hidden rounded-3xl border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <CardContent className="space-y-6 p-5 sm:p-6">
-            <ExchangeSummary swap={swap} />
+            <ExchangeSummary swap={swap} coordinationAction={active && swap.partner?.id && (
+              <Button variant="outline" className={secondaryButtonClass}
+                onClick={() => navigate(`/chat?partnerId=${encodeURIComponent(swap.partner.id)}&swapId=${encodeURIComponent(swap.id)}`)}>Open Chat</Button>
+            )} />
             <div className="flex flex-wrap gap-3 border-t border-slate-200 pt-4 dark:border-slate-700">
               <Button
                 variant="outline"
@@ -246,9 +241,12 @@ export default function SwapDetailsPage() {
 
         <Card className="rounded-3xl border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
           <CardHeader className="pb-4">
-            <h2 className="text-lg font-bold">Session confirmations</h2>
+            <h2 ref={statusHeadingRef} tabIndex={-1} className="text-lg font-bold">Session confirmations</h2>
           </CardHeader>
           <CardContent className="space-y-5">
+            {(confirmations.length > 0 || swap.status === "CONFIRMED") && (
+              <p className="text-sm font-semibold">{mutualSessions} of {swap.sessions} sessions confirmed by both students</p>
+            )}
             <div className="grid gap-3 sm:grid-cols-2">
               {[
                 {
@@ -353,26 +351,18 @@ export default function SwapDetailsPage() {
                   View Your Review
                 </Button>
               )}
-              <Button
-                ref={refreshTriggerRef}
-                variant="outline"
-                className={secondaryButtonClass}
-                onClick={() => void fetchDetails()}
-              >
-                Refresh status
-              </Button>
+              {syncError && <Button variant="outline" className={secondaryButtonClass} onClick={() => void fetchDetails()}>Retry status check</Button>}
             </div>
 
-            {swap.status === "CONFIRMED" && !iAmDone && swap.confirmationEligibility?.eligible !== true && <p className="text-sm text-slate-600 dark:text-slate-300">{swap.confirmationEligibility?.reason || "Refresh status to check confirmation eligibility."}</p>}
-            {swap.sessionConfirmations?.length > 0 && (
-              <section
-                aria-label="Session confirmation history"
+            {swap.status === "CONFIRMED" && !iAmDone && swap.confirmationEligibility?.eligible !== true && <p className="text-sm text-slate-600 dark:text-slate-300">{swap.confirmationEligibility?.reason || "Waiting for the server to confirm session eligibility."}</p>}
+            {confirmations.length > 0 && (
+              <details
                 className="space-y-2 border-t border-slate-200 pt-4 dark:border-slate-700"
               >
-                <h3 className="font-semibold">Recorded confirmations</h3>
-                {swap.sessionConfirmations.map((entry: any, index: number) => (
+                <summary className="cursor-pointer rounded font-semibold">Recorded confirmations ({confirmations.length})</summary>
+                {confirmations.map((entry) => (
                   <p
-                    key={`${entry.participantId}-${entry.sessionNumber}-${index}`}
+                    key={`${entry.participantId}-${entry.sessionNumber}`}
                     className="text-sm text-slate-600 dark:text-slate-300"
                   >
                     Session {entry.sessionNumber} ·{" "}
@@ -386,7 +376,7 @@ export default function SwapDetailsPage() {
                       : "Historical confirmation; actual completion time was not recorded"}
                   </p>
                 ))}
-              </section>
+              </details>
             )}
           </CardContent>
         </Card>
@@ -454,7 +444,7 @@ export default function SwapDetailsPage() {
                     method: "DELETE",
                   });
                   setCancelOpen(false);
-                  await fetchDetails();
+                  await fetchDetails(true, true);
                 } catch (e) {
                   setError(
                     e instanceof Error
@@ -482,7 +472,7 @@ export default function SwapDetailsPage() {
           onCloseAutoFocus={event => {
             event.preventDefault();
             const trigger = confirmationTriggerRef.current;
-            (trigger && !trigger.disabled ? trigger : refreshTriggerRef.current)?.focus();
+            (trigger && !trigger.disabled ? trigger : statusHeadingRef.current)?.focus();
           }}
           className="max-w-[90vw] sm:max-w-md rounded-3xl border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100"
         >

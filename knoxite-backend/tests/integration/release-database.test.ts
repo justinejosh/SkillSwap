@@ -53,6 +53,28 @@ test("release MySQL concurrency, notification isolation and submission retries",
         const feed=await call("/notifications",tokens[i]);assert.equal(feed.status,200);
         assert.equal(feed.data.events.some((e:any)=>e.id==="message:"+id),i===1);
       }
+      const entries = await call("/chat/summaries", tokens[1]);
+      assert.equal(entries.status, 200);
+      assert.equal(entries.data.unread, 1);
+      assert.equal(entries.data.conversations[0].preview, body.content);
+      assert.deepEqual((await call("/chat/summaries", tokens[2])).data, { unread: 0, conversations: [] });
+      const noticeId = "message:" + id;
+      const update = (actor: number, action: string) =>
+        call("/notifications/state", tokens[actor], { ids: [noticeId], action }, "PATCH");
+      assert.equal((await update(0, "read")).status, 404);
+      assert.equal((await update(1, "read")).status, 204);
+      const notice = async () => (await call("/notifications", tokens[1])).data.events.find((event: any) => event.id === noticeId);
+      assert.equal((await notice()).read, true);
+      assert.equal((await update(1, "unread")).status, 204);
+      assert.equal((await notice()).read, false);
+      const secondId = randomUUID();
+      assert.equal((await call("/chat/send", tokens[0], { ...body, content: "Later synthetic message", submissionId: secondId })).status, 201);
+      assert.deepEqual((await Promise.all([update(1, "dismiss"), update(1, "dismiss")])).map(result => result.status), [204, 204]);
+      assert.equal(await notice(), undefined);
+      assert.equal((await update(1, "unread")).status, 204);
+      assert.equal(await notice(), undefined);
+      assert.equal(await db.message.count({ where: { id } }), 1);
+      assert.ok((await call("/notifications", tokens[1])).data.events.some((event: any) => event.id === "message:" + secondId));
     });
     await t.test("recipient receipt watermark is scoped, monotonic and idempotent", async () => {
       const ids = [randomUUID(), randomUUID(), randomUUID()];
@@ -119,6 +141,39 @@ test("release MySQL concurrency, notification isolation and submission retries",
       assert.deepEqual(await cancellation(tokens[1]), notice);
       assert.deepEqual(await cancellation(tokens[0]), []);
       assert.deepEqual(await cancellation(tokens[2]), []);
+    });
+    await t.test("accepted partners can negotiate in Chat, propose one current version, and approve it independently", async () => {
+      const pending = await db.swap.create({ data: {
+        requesterId: users[0].id, receiverId: users[1].id, offeredSkillId: skill.id, wantedSkillId: skill.id,
+        status: "PENDING_AGREEMENT", integrityVerified: true, sessions: 2, requesterApprovedAt: new Date(),
+      } });
+      const proposal = "/swaps/" + pending.id + "/session-proposal";
+      const agreement = "/swaps/" + pending.id + "/agreement";
+      assert.equal((await call("/chat/send", tokens[0], {
+        swapId: pending.id, receiverId: users[1].id, content: "Synthetic negotiation message", submissionId: randomUUID(),
+      })).status, 201);
+      assert.equal((await call(proposal, tokens[2], { sessions: 3, agreementVersion: 1 })).status, 403);
+      const proposals = await Promise.all([3, 4].map((sessions, i) => call(proposal, tokens[i], { sessions, agreementVersion: 1 })));
+      assert.deepEqual(proposals.map(result => result.status).sort(), [200, 409]);
+      const winner = proposals.findIndex(result => result.status === 200);
+      const loser = 1 - winner;
+      const latest = proposals[winner].data.swap;
+      assert.equal(latest.sessionProposedById, users[winner].id);
+      assert.equal(latest.agreementVersion, 2);
+      assert.deepEqual([latest.requesterApprovedAt, latest.receiverApprovedAt], [null, null]);
+      for (const viewer of [0, 1, 2]) {
+        const feed = await call("/notifications", tokens[viewer]);
+        assert.equal(feed.data.events.some((event: any) => event.id === "proposal:" + pending.id + ":2"), viewer === loser);
+      }
+      const terms = { sessions: latest.sessions, agreementVersion: 2, agreedToTerms: true };
+      assert.equal((await call(agreement, tokens[loser], { ...terms, agreementVersion: 1 })).status, 409);
+      assert.equal((await call(agreement, tokens[loser], { ...terms, sessions: 30 })).status, 409);
+      const results = await Promise.all([0, 1].map(i => call(agreement, tokens[i], terms)));
+      assert.deepEqual(results.map(result => result.data.swap.status).sort(), ["CONFIRMED", "PENDING_AGREEMENT"]);
+      const final = await db.swap.findUniqueOrThrow({ where: { id: pending.id } });
+      assert.equal(final.sessions, latest.sessions);
+      assert.equal(final.agreementVersion, 2);
+      assert.ok(final.requesterApprovedAt && final.receiverApprovedAt);
     });
     await t.test("concurrent database login attempts are throttled without creating sessions",async()=>{
       const before=await db.authSession.count({where:{userId:users[2].id}});

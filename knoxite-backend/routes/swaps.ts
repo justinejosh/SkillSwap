@@ -390,6 +390,30 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
     });
   });
 
+  swaps.post("/:id/session-proposal", async (req, res) => {
+    onlyKeys(req.body, ["sessions", "agreementVersion"]);
+    const id = String(req.params.id);
+    const sessions = integer(req.body.sessions, "Sessions", 1, 30);
+    const version = integer(req.body.agreementVersion, "Agreement version", 1, 1000000);
+    const userId = actor(req);
+    const swap = await transaction(db, async tx => {
+      await lockSwap(tx, id);
+      const current = await tx.swap.findUnique({ where: { id } });
+      if (!current) throw new HttpError(404, "Swap not found.");
+      assertParticipant(current, userId);
+      if (current.status !== "PENDING_AGREEMENT" || !current.integrityVerified)
+        throw new HttpError(409, "Session proposals are available for an eligible pending agreement.");
+      if (current.agreementVersion !== version)
+        throw new HttpError(409, "Agreement terms changed. Review the latest proposal before trying again.");
+      if (current.sessions === sessions && current.duration === null) return current;
+      return tx.swap.update({ where: { id }, data: {
+        sessions, duration: null, agreementVersion: version + 1,
+        requesterApprovedAt: null, receiverApprovedAt: null,
+        sessionProposedById: userId, sessionProposedAt: new Date(),
+      } });
+    });
+    res.json({ swap });
+  });
   swaps.post("/:id/agreement", async (req, res) => {
     onlyKeys(req.body, [
       "sessions",
@@ -440,6 +464,8 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
             : null
           : suppliedDuration;
       const changed = sessions !== s.sessions || duration !== s.duration;
+      if (changed && s.sessionProposedAt)
+        throw new HttpError(409, "Approve the current session proposal or save revised terms before approving.");
       if (s.status === "CONFIRMED") {
         if (changed)
           throw new HttpError(409, "A confirmed agreement cannot be edited.");

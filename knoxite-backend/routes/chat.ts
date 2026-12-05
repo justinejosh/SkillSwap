@@ -1,5 +1,5 @@
 import express from "express";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { actor } from "../middleware/authMiddleware";
 import { HttpError, onlyKeys, text } from "../lib/http";
 import { assertParticipant } from "./swaps";
@@ -7,6 +7,39 @@ import { validateChatContent } from "../services/chatContent";
 import { clientSubmissionId, createOnce } from "../services/clientSubmission";
 export function chatRouter(db: PrismaClient) {
   const router = express.Router();
+  router.get("/summaries", async (req, res) => {
+    const userId = actor(req);
+    const tracked: Prisma.SwapWhereInput = {
+      integrityVerified: true, status: { in: ["PENDING_AGREEMENT", "CONFIRMED"] },
+      OR: [{ requesterId: userId }, { receiverId: userId }],
+    };
+    const unseen = { receiverId: userId, seenAt: null };
+    const [swaps, unread] = await Promise.all([
+      db.swap.findMany({
+        where: tracked, take: 40, orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+        select: { id: true, requesterId: true, updatedAt: true,
+          requester: { select: { id: true, name: true } }, receiver: { select: { id: true, name: true } },
+          messages: { take: 1, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { content: true, createdAt: true } },
+          _count: { select: { messages: { where: unseen } } },
+        },
+      }),
+      db.message.count({ where: { ...unseen, swap: tracked } }),
+    ]);
+    const summaries = swaps.map(swap => {
+      const partner = swap.requesterId === userId ? swap.receiver : swap.requester;
+      const message = swap.messages[0];
+      return { swapId: swap.id, partner, preview: message ? [...message.content].slice(0, 160).join("") : null,
+        at: message?.createdAt ?? swap.updatedAt, unread: swap._count.messages };
+    }).sort((a, b) => +b.at - +a.at || a.swapId.localeCompare(b.swapId));
+    const partners = [...new Set(summaries.map(entry => entry.partner.id))];
+    const avatars = partners.length ? await db.$queryRaw<Array<{ id: string; avatarUrl: string | null }>>`
+      SELECT id, IF(CHAR_LENGTH(avatarUrl) <= 8192, avatarUrl, NULL) AS avatarUrl
+      FROM User WHERE id IN (${Prisma.join(partners)})` : [];
+    const byPartner = new Map(avatars.map(avatar => [avatar.id, avatar.avatarUrl]));
+    res.json({ unread, conversations: summaries.map(entry => ({
+      ...entry, partner: { ...entry.partner, avatarUrl: byPartner.get(entry.partner.id) ?? null },
+    })) });
+  });
   async function conversation(
     swapId: string,
     userId: string,

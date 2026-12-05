@@ -277,8 +277,8 @@ test("exact flexible migration preserves historical agreements, schedules, ackno
     const actualField=/^\s*actualCompletedAt\s+DateTime\?\r?\n/gm;
     assert.equal([...releaseSchema.matchAll(actualField)].length,1);
     const intermediate=join(m.directory,"pre-actual-release.prisma");
-    const beforeSuspensions=releaseSchema.replace(/^(?:model|enum) (StudentSuspension|SuspensionAudit|SuspensionReason|SuspensionStatus|SuspensionAuditAction) \{[\s\S]*?^\}/gm, "").replace(/^\s*(activeSuspensionId|activeSuspension|suspensionHistory|suspensionsIssued|suspensionAuditActions|cancelledById|deliveredAt|seenAt)\s.*\r?$/gm, "").replace(/^\s*@@index\(\[swapId, receiverId, createdAt, id\]\)\r?$/gm, "");
-    const beforeModeration=beforeSuspensions.replace(/^model (AdminAudit|ReportEvidence) \{[\s\S]*?^\}/gm, "").replace(/^\s*evidence\s+ReportEvidence\?\r?\n/gm, "");
+    const beforeSuspensions=releaseSchema.replace(/^(?:model|enum) (StudentSuspension|SuspensionAudit|SuspensionReason|SuspensionStatus|SuspensionAuditAction) \{[\s\S]*?^\}/gm, "").replace(/^\s*(activeSuspensionId|activeSuspension|suspensionHistory|suspensionsIssued|suspensionAuditActions|cancelledById|sessionProposedById|sessionProposedAt|deliveredAt|seenAt)\s.*\r?$/gm, "").replace(/^\s*@@index\(\[swapId, receiverId, createdAt, id\]\)\r?$/gm, "");
+    const beforeModeration=beforeSuspensions.replace(/^model (AdminAudit|ReportEvidence|NotificationState) \{[\s\S]*?^\}/gm, "").replace(/^\s*evidence\s+ReportEvidence\?\r?\n/gm, "");
     writeFileSync(intermediate,beforeModeration.replace(actualField,""));
     assert.equal(infrastructure.schemaDiff(target,intermediate),0);
     await old.$disconnect();
@@ -301,11 +301,13 @@ test("exact flexible migration preserves historical agreements, schedules, ackno
     infrastructure.cli(target,["db","execute","--file","prisma/release/migrations/20261129000000_hourly_student_suspensions/migration.sql","--schema","prisma/release/schema.prisma"]);
     infrastructure.cli(target,["db","execute","--file","prisma/release/migrations/20261205000000_swap_cancellation_actor/migration.sql","--schema","prisma/release/schema.prisma"]);
     infrastructure.cli(target,["db","execute","--file","prisma/release/migrations/20261205010000_message_receipts/migration.sql","--schema","prisma/release/schema.prisma"]);
+    infrastructure.cli(target,["db","execute","--file","prisma/release/migrations/20261205020000_notification_state_and_avatar_audit/migration.sql","--schema","prisma/release/schema.prisma"]);
+    infrastructure.cli(target,["db","execute","--file","prisma/release/migrations/20261205030000_session_proposal/migration.sql","--schema","prisma/release/schema.prisma"]);
     assert.equal(infrastructure.schemaDiff(target,"prisma/release/schema.prisma"),0);
     assert.equal(await old.adminAudit.count(),0);assert.equal(await old.reportEvidence.count(),0);
     const preserved=await snapshot();preserved.User=preserved.User.map(({activeSuspensionId,...row}:any)=>row);preserved.SessionConfirmation=preserved.SessionConfirmation.map(({actualCompletedAt,...row}:any)=>row);preserved.SwapSession=preserved.SwapSession.map(({endsAt,...row}:any)=>row);
-    assert.ok(preserved.Swap.every((row: any) => row.cancelledById === null));
-    preserved.Swap=preserved.Swap.map(({cancelledById,...row}:any)=>row);
+    assert.ok(preserved.Swap.every((row: any) => row.cancelledById === null && row.sessionProposedById === null && row.sessionProposedAt === null));
+    preserved.Swap=preserved.Swap.map(({cancelledById,sessionProposedById,sessionProposedAt,...row}:any)=>row);
     assert.deepEqual(preserved,before);
     const active=await old.swap.findUniqueOrThrow({where:{id:"historical-active"}});
     const schedule=await old.swapSession.findUniqueOrThrow({where:{id:"historical-session-a"}});

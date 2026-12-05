@@ -36,6 +36,8 @@ test("notification feed uses the authenticated recipient and only emits committe
       assert.deepEqual(where, { participantId: { not: "student" }, swap: { ...scoped, integrityVerified: true } });
       return [{ id: "session", swapId: "swap", sessionNumber: 2, confirmedAt: at }];
     } },
+    adminAudit: { findMany: async () => [] },
+    notificationState: { findMany: async () => [] },
   };
   const app = express();
   app.use((req, _res, next) => { req.userId = "student"; req.userRole = "USER"; next(); });

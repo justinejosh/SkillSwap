@@ -244,6 +244,7 @@ export default function ReportUserPage() {
             >
               <option value="NO_SHOW">No-show</option>
               <option value="HARASSMENT">Harassment</option>
+              <option value="PROFILE_PICTURE">Inappropriate profile picture</option>
               <option value="MISREPRESENTATION">Misrepresentation</option>
               <option value="OTHER">Other</option>
             </select>

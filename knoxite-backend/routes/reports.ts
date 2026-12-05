@@ -45,7 +45,7 @@ export function reportsRouter(db: PrismaClient, evidence?: ReportEvidenceService
     const targetId = text(req.body.targetId, "Student ID");
     const reason = text(req.body.reason, "Reason", 50);
     if (
-      !["NO_SHOW", "HARASSMENT", "MISREPRESENTATION", "OTHER"].includes(reason)
+      !["NO_SHOW", "HARASSMENT", "MISREPRESENTATION", "PROFILE_PICTURE", "OTHER"].includes(reason)
     )
       throw new HttpError(422, "Choose a supported report reason.");
     if (targetId === actor(req))

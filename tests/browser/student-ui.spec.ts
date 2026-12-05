@@ -111,7 +111,7 @@ for(const theme of ["light","dark"] as const){
     await page.screenshot({path:info.outputPath(`evaluation-${theme}.png`),fullPage:true});
     await page.getByRole("button",{name:"Submit Review",exact:true}).click();await expect(page.getByRole("heading",{name:"Your review submitted"})).toBeVisible();expect(state.posts).toBe(1);
     await page.reload();await expect(page.getByText("Waiting for your partner's review. Your review is saved.",{exact:true})).toBeVisible();await expect(page.getByRole("radio")).toHaveCount(0);
-    state.status="COMPLETED";state.partnerReviewSubmitted=true;await page.getByRole("button",{name:"Refresh status",exact:true}).click();await expect(page.getByText("Exchange completed. Both students have submitted their reviews.",{exact:true})).toBeVisible();expect(state.posts).toBe(1);
+    state.status="COMPLETED";state.partnerReviewSubmitted=true;await page.evaluate(()=>window.dispatchEvent(new Event("focus")));await expect(page.getByText("Exchange completed. Both students have submitted their reviews.",{exact:true})).toBeVisible();expect(state.posts).toBe(1);
   });
   test(`${theme}: preference survives routes, refresh, back and forward`,async({page})=>{
     // Seven document navigations, seven reloads and Back/Forward share this budget.

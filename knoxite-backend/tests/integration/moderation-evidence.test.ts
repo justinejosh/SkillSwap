@@ -9,6 +9,7 @@ import { loadConfig } from "../../lib/config";
 import { issueSession } from "../../services/authSessions";
 import { assertRuntimeSchema } from "../../services/schemaReadiness";
 import { requireOwnedFixtureDatabase } from "./fixtureDatabase";
+import { presetSkills } from "../../services/skillCatalog";
 
 test("moderation and private evidence on independently owned disposable MySQL", async t => {
   const db = new PrismaClient({ datasources: { db: { url: requireOwnedFixtureDatabase() } } });
@@ -32,6 +33,75 @@ test("moderation and private evidence on independently owned disposable MySQL", 
   const png = await sharp({ create: { width: 12, height: 8, channels: 3, background: "blue" } }).withMetadata({ exif: { IFD0: { Artist: "SYNTHETIC SECRET METADATA" } } }).png().toBuffer();
   function form(bytes = png, type = "image/png") { const body = new FormData(); body.set("targetId", users[1].id); body.set("reason", "OTHER"); body.set("description", "Synthetic private concern"); body.set("evidence", new Blob([new Uint8Array(bytes)], { type }), "synthetic.png"); return body; }
   try {
+    await t.test("approved Basic publication plan reuses its version and refuses conflicting content", async () => {
+      const tool = require("../../../development/reviewedBasicPublication.cjs");
+      const skills = presetSkills.filter(skill => skill.priority || skill.category === "technology");
+      assert.equal(skills.length, 15);
+      const saved = await Promise.all(skills.map(skill => db.skill.create({ data: { name: skill.name, category: skill.category } })));
+      const plans = skills.map(skill => ({ skill, notes: "SYNTHETIC API FIXTURE ONLY", body: {
+        skillId: skill.key, level: "BASIC", title: "Synthetic publication contract",
+        questionCount: 10, passingPercent: 80, durationMinutes: 20, learningOutcomes: "Synthetic fixture outcome",
+        items: Array.from({ length: 10 }, (_, i) => ({
+          kind: "MULTIPLE_CHOICE", prompt: "Fixture prompt " + i, competency: "Synthetic skill", rubric: "Synthetic grading",
+          points: 1, options: [{ text: "Fixture option A", isCorrect: true }, { text: "Fixture option B", isCorrect: false }],
+        })),
+      } }));
+      const [plan] = plans;
+      const api = async (method: string, path: string, body?: unknown) => {
+        const response = await fetch(base + path, { method, headers: {
+          Authorization: "Bearer " + tokens[2].token, "Content-Type": "application/json",
+        }, body: body === undefined ? undefined : JSON.stringify(body) });
+        assert.ok(response.ok, `Failed ${method} ${path} (${response.status})`);
+        return response.json();
+      };
+      const versions = () => db.assessmentVersion.findMany({
+        where: { bank: { skillId: { in: saved.map(skill => skill.id) } } }, orderBy: { id: "asc" },
+      });
+      assert.ok((await tool.checkRemote(api, plans)).every((entry: { current?: unknown }) => !entry.current));
+      assert.deepEqual(await versions(), []);
+      const draft = await api("POST", "/admin/assessments/versions", { ...plan.body, skillId: saved[0].id, requireEmptyBank: true });
+      const versionPath = "/admin/assessments/versions/" + draft.id;
+      await api("POST", versionPath + "/validate", { validationNotes: plan.notes, onlyIfUnvalidated: true });
+      await call("POST", versionPath + "/publish", 409, 2, { requiredValidationNotes: "Different reviewed notes" });
+      await tool.publish(api, plans);
+      const original = await versions();
+      assert.equal(original.length, 15);
+      assert.ok(original.every(version => version.status === "PUBLISHED"));
+      await tool.publish(api, plans);
+      assert.deepEqual(await versions(), original);
+      await assert.rejects(() => tool.publish(api, [{ ...plan, body: { ...plan.body, durationMinutes: 25 } }]), /differs/);
+      await call("POST", "/admin/assessments/versions", 409, 2, { ...plan.body, skillId: saved[0].id, requireEmptyBank: true });
+      await call("POST", "/admin/assessments/versions", 422, 2, { ...plan.body, skillId: saved[0].id, level: "ADVANCED", requireEmptyBank: true });
+      assert.deepEqual(await versions(), original);
+    });
+    await t.test("admin avatar moderation is reviewed, atomic and visible only to its student", async () => {
+      const avatarUrl = "data:image/png;base64," + png.toString("base64");
+      const id = users[1].id;
+      const path = "/admin/users/" + id + "/avatar";
+      await db.user.update({ where: { id }, data: { avatarUrl } });
+      await call("GET", path, 403, 0);
+      const preview = await (await call("GET", path, 200, 2)).json() as any;
+      assert.equal(preview.url, avatarUrl);
+      const body = { fingerprint: preview.fingerprint, reason: "INAPPROPRIATE" };
+      await call("DELETE", path, 403, 1, body);
+      await call("DELETE", path, 422, 2, { ...body, reason: "" });
+      await call("DELETE", path, 409, 2, { ...body, fingerprint: "a".repeat(64) });
+      await call("DELETE", path, 204, 2, body);
+      await call("DELETE", path, 409, 2, body);
+      const student = await db.user.findUniqueOrThrow({ where: { id } });
+      assert.equal(student.avatarUrl, null);
+      assert.equal(student.isSuspended, false);
+      const audit = await db.adminAudit.findMany({ where: { subjectUserId: id, action: "REMOVE_PROFILE_PICTURE" } });
+      assert.equal(audit.length, 1);
+      assert.equal(audit[0].administratorId, users[2].id);
+      assert.equal(audit[0].reason, "INAPPROPRIATE");
+      for (const role of [0, 1]) {
+        const feed = await (await call("GET", "/notifications", 200, role)).json() as any;
+        assert.equal(feed.events.some((event: any) => event.id === "moderation:" + audit[0].id), role === 1);
+      }
+      await call("PUT", "/profile/update", 200, 1, { avatarUrl });
+      assert.equal((await db.user.findUniqueOrThrow({ where: { id } })).avatarUrl, avatarUrl);
+    });
     await t.test("admin reason, actor and audit write are atomic; student removal remains reason-free", async () => {
       const post = await db.post.create({ data: { authorId: users[0].id, title: "SYNTHETIC THREAD", content: "Synthetic thread" } });
       const reply = await db.comment.create({ data: { postId: post.id, authorId: users[0].id, content: "MUST NOT BE RETAINED IN AUDIT" } });

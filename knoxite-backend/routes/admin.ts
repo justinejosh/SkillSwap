@@ -7,6 +7,8 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { actor, requireAdmin } from "../middleware/authMiddleware";
 import { HttpError, integer, onlyKeys, text } from "../lib/http";
 import { transaction } from "../lib/transaction";
+import { createHash } from "node:crypto";
+import { moderationReason } from "../services/moderationAudit";
 import { departmentNameKey } from "../services/departmentNames";
 import { ensureSkillCatalog } from "../services/skillCatalog";
 import { validateBankInput } from "../services/bankValidation";
@@ -17,6 +19,16 @@ import {
 } from "../services/departmentDraft";
 import { integrityRouter } from "./integrity";
 import { INTEGRITY_REVIEW_REASON } from "../services/exchangeIntegrity";
+
+const avatarFingerprint = (value: string) => createHash("sha256").update(value).digest("hex");
+
+async function picturedStudents(db: PrismaClient, ids: string[]) {
+  if (!ids.length) return new Set<string>();
+  const pictured = await db.user.findMany({
+    where: { id: { in: ids }, role: "USER", avatarUrl: { not: null } }, select: { id: true },
+  });
+  return new Set(pictured.map(({ id }) => id));
+}
 export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, config?: AppConfig) {
   const router = express.Router();
   router.use(requireAdmin);
@@ -57,7 +69,34 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
       ...(role ? { role: role as "USER" | "ADMIN" } : {}), ...(status ? { isSuspended: status === "SUSPENDED" } : {}) };
     const [total, users] = await Promise.all([db.user.count({ where }), db.user.findMany({ where, skip: (page - 1) * pageSize, take: pageSize,
       orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: { id: true, name: true, email: true, role: true, isSuspended: true, createdAt: true, activeSuspensionId: true, activeSuspension: { select: { expiresAt: true } } } })]);
-    res.json({ users, total, page, pageSize, suspensionCreationEnabled: config?.suspensionCreationEnabled === true });
+    const pictured = await picturedStudents(db, users.map(({ id }) => id));
+    res.json({ users: users.map(user => ({ ...user, hasAvatar: pictured.has(user.id) })), total, page, pageSize,
+      suspensionCreationEnabled: config?.suspensionCreationEnabled === true });
+  });
+  router.get("/users/:id/avatar", async (req, res) => {
+    const student = await db.user.findFirst({
+      where: { id: String(req.params.id), role: "USER" }, select: { avatarUrl: true },
+    });
+    if (!student) throw new HttpError(404, "Student not found.");
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ url: student.avatarUrl, fingerprint: student.avatarUrl ? avatarFingerprint(student.avatarUrl) : null });
+  });
+  router.delete("/users/:id/avatar", async (req, res) => {
+    onlyKeys(req.body, ["reason", "explanation", "fingerprint"]);
+    const reason = moderationReason(req.body);
+    const fingerprint = text(req.body.fingerprint, "Picture fingerprint", 64);
+    const id = String(req.params.id);
+    await transaction(db, async tx => {
+      await tx.$queryRaw`SELECT id FROM User WHERE id = ${id} FOR UPDATE`;
+      const student = await tx.user.findFirst({ where: { id, role: "USER" }, select: { avatarUrl: true } });
+      if (!student) throw new HttpError(404, "Student not found.");
+      if (!student.avatarUrl || avatarFingerprint(student.avatarUrl) !== fingerprint)
+        throw new HttpError(409, "The profile picture has changed. Open the current picture before reviewing it.");
+      await tx.user.update({ where: { id }, data: { avatarUrl: null } });
+      await tx.adminAudit.create({ data: { administratorId: actor(req), subjectUserId: id,
+        action: "REMOVE_PROFILE_PICTURE", ...reason } });
+    });
+    res.status(204).end();
   });
   const suspensionConfig = () => { if (!config) throw new HttpError(503, "Suspension configuration is unavailable."); return config; };
   const authority = (req: express.Request) => ({ id: actor(req), tokenVersion: req.sessionTokenVersion!, sessionId: req.sessionId! });
@@ -319,7 +358,11 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
     );
   });
   router.post("/assessments/versions", async (req, res) => {
-    const input = validateBankInput(req.body);
+    const guarded = req.body?.requireEmptyBank === true;
+    const body = guarded ? { ...req.body } : req.body;
+    if (guarded) delete body.requireEmptyBank;
+    const input = validateBankInput(body);
+    if (guarded && input.level !== "BASIC") throw new HttpError(422, "An empty-bank publication plan supports Basic only.");
     const saved = await transaction(db, async (tx) => {
       if (!(await tx.skill.findUnique({ where: { id: input.skillId } })))
         throw new HttpError(404, "Skill not found.");
@@ -339,6 +382,7 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
         where: { bankId: bank.id },
         orderBy: { version: "desc" },
       });
+      if (guarded && latest) throw new HttpError(409, "This bank already has a version. Review it before importing.");
       return tx.assessmentVersion.create({
         data: {
           bankId: bank.id,
@@ -361,10 +405,12 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
     res.status(201).json(saved);
   });
   router.post("/assessments/versions/:id/validate", async (req, res) => {
-    onlyKeys(req.body, ["validationNotes"]);
+    onlyKeys(req.body, ["validationNotes", "onlyIfUnvalidated"]);
+    if (req.body.onlyIfUnvalidated !== undefined && req.body.onlyIfUnvalidated !== true)
+      throw new HttpError(422, "Invalid validation guard.");
     const notes = text(req.body.validationNotes, "Validation notes", 5000);
     const result = await db.assessmentVersion.updateMany({
-      where: { id: String(req.params.id), status: "DRAFT" },
+      where: { id: String(req.params.id), status: "DRAFT", ...(req.body.onlyIfUnvalidated ? { validatedAt: null, validatedById: null, validationNotes: null } : {}) },
       data: {
         validatedById: actor(req),
         validatedAt: new Date(),
@@ -379,7 +425,9 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
     });
   });
   router.post("/assessments/versions/:id/publish", async (req, res) => {
-    onlyKeys(req.body, []);
+    onlyKeys(req.body, ["requiredValidationNotes"]);
+    const requiredNotes = req.body.requiredValidationNotes === undefined ? undefined :
+      text(req.body.requiredValidationNotes, "Expected validation notes", 5000);
     await transaction(db, async (tx) => {
       const id = String(req.params.id);
       const version = await tx.assessmentVersion.findUnique({
@@ -417,6 +465,9 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
         })),
       });
       await tx.$queryRaw`SELECT id FROM AssessmentBank WHERE id = ${version.bankId} FOR UPDATE`;
+      if (requiredNotes !== undefined && (version.validationNotes !== requiredNotes ||
+          version.bank.level !== "BASIC" || await tx.assessmentVersion.count({ where: { bankId: version.bankId, id: { not: id } } })))
+        throw new HttpError(409, "The Basic version or its validation has changed. Review it before publishing.");
       await tx.assessmentVersion.updateMany({
         where: { bankId: version.bankId, status: "PUBLISHED" },
         data: { status: "RETIRED" },
@@ -478,7 +529,11 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
         },
         orderBy: { createdAt: "desc" },
       });
-    res.json(rows.map(({evidence: attachment, ...report}) => ({...report, hasEvidence: attachment?.state === "ATTACHED"})));
+    const pictured = await picturedStudents(db, [...new Set(rows.map(report => report.target.id))]);
+    res.json(rows.map(({evidence: attachment, ...report}) => ({
+      ...report, target: { ...report.target, hasAvatar: pictured.has(report.target.id) },
+      hasEvidence: attachment?.state === "ATTACHED",
+    })));
   });
   router.patch("/reports/:id", async (req, res) => {
     onlyKeys(req.body, ["status", "resolution"]);

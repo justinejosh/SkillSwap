@@ -1,10 +1,59 @@
 import { test, expect } from "@playwright/test";
 
+test("notification audio uses explicit settings opt-in and plays one tone for a new event", async ({ page }, info) => {
+  await page.clock.install({ time: new Date("2026-12-04T03:00:00Z") });
+  const events = [{ id: "old", title: "Earlier cancellation", at: "2026-12-04T02:00:00Z",
+    kind: "cancelled", description: "Earlier exchange update", href: "/swap-details/old", read: false }];
+  await page.addInitScript(() => {
+    localStorage.setItem("knoxite_token", "fixture-notice-sound");
+    localStorage.setItem("knoxite:onboarding:v1:student", "true");
+    const telemetry = { resumed: 0, tones: 0 };
+    Object.assign(window, { audioFixture: telemetry, AudioContext: class {
+      state = "suspended";
+      currentTime = 0;
+      destination = {};
+      resume() { this.state = "running"; telemetry.resumed++; return Promise.resolve(); }
+      close() { return Promise.resolve(); }
+      createOscillator() {
+        return { frequency: {}, connect: (next: unknown) => next, start: () => { telemetry.tones++; }, stop() {} };
+      }
+      createGain() {
+        return { gain: { setValueAtTime() {}, exponentialRampToValueAtTime() {} }, connect() {} };
+      }
+    } });
+  });
+  await page.route("**/*", route => {
+    const url = new URL(route.request().url());
+    if (url.origin === "http://127.0.0.1:5174") return route.continue();
+    if (url.origin !== "http://127.0.0.1:5009") return route.abort();
+    if (url.pathname === "/api/profile") return route.fulfill({ json: { id: "student", role: "USER" } });
+    if (url.pathname === "/api/notifications") return route.fulfill({ json: { events } });
+    return route.fulfill({ json: [] });
+  });
+  await page.goto("/security#notification-settings");
+  const sound = page.getByRole("switch", { name: "Notification sound" });
+  await expect(sound).toHaveAttribute("aria-checked", "false");
+  await sound.click();
+  await expect(sound).toHaveAttribute("aria-checked", "true");
+  const telemetry = () => page.evaluate(() => (window as Window & { audioFixture?: { resumed: number; tones: number } }).audioFixture);
+  await expect.poll(telemetry).toEqual({ resumed: 1, tones: 0 });
+  await page.screenshot({ path: info.outputPath("notification-sound-settings.png") });
+  events.unshift({ id: "new", title: "Swap cancelled", at: "2026-12-04T03:00:00Z", kind: "cancelled",
+    description: "Your partner cancelled the exchange.", href: "/swap-details/new", read: false });
+  await page.clock.fastForward(10000);
+  await expect(page.getByRole("complementary", { name: "New notification" })).toContainText("Swap cancelled");
+  await expect.poll(telemetry).toEqual({ resumed: 1, tones: 1 });
+  await page.clock.fastForward(20000);
+  expect(await telemetry()).toEqual({ resumed: 1, tones: 1 });
+});
+
 test("student notifications baseline history, show new events once and persist unread state", async ({ page }, info) => {
   await page.clock.install({ time: new Date("2026-12-04T03:00:00Z") });
   const event = (id: string, title: string, at: string) => ({ id, title, at, kind: "comment", description: "Another student replied to your thread.", href: "/community-forum/thread" });
   const events = [event("old", "Earlier forum reply", "2026-12-04T02:00:00Z")];
+  const read = new Set<string>(), dismissed = new Set<string>();
   let polls = 0;
+  let summaryReads = 0;
   await page.addInitScript(() => {
     localStorage.setItem("knoxite_token", "fixture-notice-session");
     (localStorage.setItem("knoxite:onboarding:v1:student", "true"));
@@ -14,7 +63,21 @@ test("student notifications baseline history, show new events once and persist u
     if (url.origin === "http://127.0.0.1:5174") return route.continue();
     if (url.origin !== "http://127.0.0.1:5009") return route.abort();
     if (url.pathname === "/api/profile") return route.fulfill({ json: { id: "student", role: "USER" } });
-    if (url.pathname === "/api/notifications") { polls++; return route.fulfill({ json: { events } }); }
+    if (url.pathname === "/api/notifications") { polls++; return route.fulfill({ json: { events: events.filter(item => !dismissed.has(item.id)).map(item => ({ ...item, read: read.has(item.id) })) } }); }
+    if (url.pathname === "/api/notifications/state") {
+      const { ids, action } = route.request().postDataJSON();
+      for (const id of ids) {
+        if (action === "read") read.add(id);
+        if (action === "unread") read.delete(id);
+        if (action === "dismiss") dismissed.add(id);
+      }
+      return route.fulfill({ status: 204 });
+    }
+    if (url.pathname === "/api/chat/summaries") {
+      summaryReads++;
+      return route.fulfill({ json: { unread: 2, conversations: [{ swapId: "swap", partner: { id: "peer", name: "Synthetic Peer" },
+        preview: "Last chat message", at: "2026-12-04T03:00:00Z", unread: 2 }] } });
+    }
     return route.fulfill({ json: [] });
   });
   await page.goto("/dashboard");
@@ -33,12 +96,64 @@ test("student notifications baseline history, show new events once and persist u
   await expect.poll(() => polls).toBeGreaterThan(previous);
   await expect(popup).toHaveCount(0);
   await expect(bell).toHaveAccessibleName("Notifications, 2 unread");
+  const menusBefore = { summaryReads, polls };
+  const initialViewport = page.viewportSize()!;
+  async function checkPanelBounds(panel: ReturnType<typeof page.getByRole>) {
+    for (const dark of [false, true]) {
+      await page.evaluate(enabled => document.documentElement.classList.toggle("dark", enabled), dark);
+      for (const width of [320, 360, 375, 390, 430, 768, 1280]) {
+        await page.setViewportSize({ width, height: 600 });
+        await expect.poll(() => panel.evaluate(element => {
+          const box = element.getBoundingClientRect();
+          return box.left >= 0 && box.right <= innerWidth + 1 && box.top >= 0 && box.bottom <= innerHeight + 1;
+        })).toBe(true);
+      }
+    }
+    await page.evaluate(() => document.documentElement.classList.remove("dark"));
+    await page.setViewportSize(initialViewport);
+  }
   await bell.click();
-  await expect(page.getByRole("region", { name: "Recent activity" })).toContainText("Earlier forum reply");
-  await expect(page.getByRole("button", { name: "Notification sound" })).toHaveAttribute("aria-pressed", "false");
+  const activity = page.getByRole("region", { name: "Notification activity" });
+  await expect(activity).toContainText("Earlier forum reply");
+  await checkPanelBounds(page.getByRole("dialog", { name: "Notifications", exact: true }));
+  await expect(bell).toHaveAccessibleName("Notifications, 2 unread");
+  await page.keyboard.press("Escape");
+  await expect(bell).toBeFocused();
+  const chat = page.getByRole("button", { name: "Messages, 2 unread" });
+  await chat.click();
+  const conversations = page.getByRole("dialog", { name: "Chats" });
+  await expect(conversations.getByRole("link", { name: /Synthetic Peer/ })).toHaveAttribute("href", "/chat?partnerId=peer&swapId=swap");
+  await checkPanelBounds(conversations);
+  await page.screenshot({ path: info.outputPath("chat-dropdown.png") });
+  await conversations.getByRole("searchbox").fill("no-match");
+  await expect(conversations).toContainText("No conversations found");
+  await page.keyboard.press("Escape");
+  await expect(chat).toBeFocused();
+  expect({ summaryReads, polls }).toEqual(menusBefore);
+  await bell.click();
+  await page.screenshot({ path: info.outputPath("notification-dropdown.png") });
+  await activity.getByRole("link", { name: "See all notifications" }).click();
+  await expect(page).toHaveURL(/section=activity/);
+  await expect(page.getByRole("button", { name: "Swap Requests", exact: true })).toBeVisible();
+  await expect(activity).toContainText("Earlier forum reply");
+  await page.screenshot({ path: info.outputPath("notification-activity.png"), fullPage: true });
+  await activity.getByLabel("Actions for Earlier forum reply").click();
+  await activity.getByRole("button", { name: "Mark as read" }).click();
+  await expect.poll(() => read.has("old")).toBe(true);
+  await activity.getByRole("button", { name: "Unread", exact: true }).click();
+  await expect(activity.getByText("Earlier forum reply", { exact: true })).toHaveCount(0);
   await page.reload();
   await expect(popup).toHaveCount(0);
-  expect(await page.evaluate(() => Number(localStorage.getItem("knoxite-notifications:student:read")))).toBeGreaterThan(0);
+  await activity.getByRole("button", { name: "Unread", exact: true }).click();
+  await expect(activity.getByText("Earlier forum reply", { exact: true })).toHaveCount(0);
+  await activity.getByLabel("Notification actions").click();
+  await activity.getByRole("button", { name: "Clear all notifications" }).click();
+  events.unshift(event("later", "New after confirmation", "2026-12-04T03:00:10Z"));
+  await page.getByRole("dialog", { name: "Clear notifications?" }).getByRole("button", { name: "Clear notifications" }).click();
+  await expect.poll(() => [...dismissed].sort()).toEqual(["new", "old"]);
+  await page.clock.fastForward(10000);
+  await expect(activity).toContainText("New after confirmation");
+  await expect(activity).not.toContainText("Earlier forum reply");
 });
 
 test("an accepted request guides only its requester to the pending agreement and honors Later", async ({ page }) => {

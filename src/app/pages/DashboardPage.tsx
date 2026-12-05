@@ -1,3 +1,4 @@
+import { DashboardInbox, type InboxPanel } from "@/app/components/DashboardInbox";
 import { useStudentNotices } from "@/app/components/StudentNotifications";
 import { ExchangeGuide } from "@/app/components/ExchangeGuide";
 import { LoadingContent } from "@/app/components/PageSkeleton";
@@ -28,8 +29,6 @@ import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { useOnboardingTour } from "../utils/useOnboardingTour";
 import {
-  Bell,
-  MessageSquare,
   Repeat,
   ChevronDown,
   Settings,
@@ -41,7 +40,8 @@ import { API_BASE_URL } from "@/config";
 
 export default function DashboardPage() {
   const navigate = useNavigate();
-  const { unread, events } = useStudentNotices();
+  const { events } = useStudentNotices();
+  const [inbox, setInbox] = useState<InboxPanel>(null);
   const [dashboardError, setDashboardError] = useState("");
   const [swaps, setSwaps] = useState<any[]>([]);
   const [matches, setMatches] = useState<any[]>([]);
@@ -244,35 +244,7 @@ export default function DashboardPage() {
 
             <HelpGuideDialog onReplayTour={() => startTour(true)} />
 
-            <div>
-              <Button
-                id="tour-nav-messages"
-                variant="ghost"
-                size="icon"
-                onClick={() => navigate("/chat")}
-                className="size-9 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-xl transition-colors"
-                title="Messages"
-              >
-                <MessageSquare className="size-5 md:size-6" />
-              </Button>
-            </div>
-
-            <div>
-              <Button
-                id="tour-nav-notifications"
-                variant="ghost"
-                size="icon"
-                onClick={() => navigate("/notification")}
-                className="relative size-9 text-slate-600 dark:text-slate-300 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 rounded-xl transition-colors"
-                title="Notifications"
-                aria-label={unread ? `Notifications, ${unread} unread` : "Notifications"}
-              >
-                <Bell className="size-5 md:size-6" />
-                {unread > 0 && (
-                  <span aria-hidden="true" className="absolute -top-1 -right-1 min-w-4 rounded-full bg-rose-700 px-1 text-[10px] font-bold leading-4 text-white">{unread > 99 ? "99+" : unread}</span>
-                )}
-              </Button>
-            </div>
+            <DashboardInbox open={inbox} setOpen={panel => { setInbox(panel); if (panel) setIsProfileMenuOpen(false); }} />
 
             <div
               ref={profileMenuRef}
@@ -289,7 +261,7 @@ export default function DashboardPage() {
                 type="button"
                 aria-expanded={isProfileMenuOpen}
                 aria-controls={isProfileMenuOpen ? "dashboard-account-actions" : undefined}
-                onClick={() => setIsProfileMenuOpen((prev) => !prev)}
+                onClick={() => { setInbox(null); setIsProfileMenuOpen(prev => !prev); }}
                 className="relative flex items-center justify-center rounded-full motion-safe:transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300"
                 title="Account Menu"
               >

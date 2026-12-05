@@ -432,6 +432,8 @@ model Swap {
   completedAt         DateTime?
   cancelledAt         DateTime?
   cancelledById       String?
+  sessionProposedById String?
+  sessionProposedAt   DateTime?
   sessionLogs         SessionConfirmation[]
   // Historical fixed hours. Null means each session has its own scheduled range.
   duration            Int?
@@ -537,6 +539,7 @@ model AdminAudit {
   commentAuthorId String?
   reportId        String?
   evidenceId      String?
+  subjectUserId   String?
   action          String   @db.VarChar(32)
   reason          String?  @db.VarChar(32)
   explanation     String?  @db.VarChar(250)
@@ -545,6 +548,16 @@ model AdminAudit {
   @@index([createdAt, id])
   @@index([threadId, createdAt])
   @@index([reportId, createdAt])
+  @@index([subjectUserId, action, createdAt])
+}
+
+model NotificationState {
+  userId      String
+  eventId     String
+  readAt      DateTime?
+  dismissedAt DateTime?
+
+  @@id([userId, eventId])
 }
 
 // PENDING rows survive interrupted uploads for guarded orphan cleanup.

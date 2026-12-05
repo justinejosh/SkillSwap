@@ -1,5 +1,8 @@
 import { ReciprocalExchange } from "./ReciprocalExchange";
 import { currentAccountId } from "@/app/lib/theme";
+import { Link } from "react-router";
+import type { ReactNode } from "react";
+import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
 
 export function exchangeStatusLabel(status: string) {
   const labels: Record<string, string> = {
@@ -11,7 +14,7 @@ export function exchangeStatusLabel(status: string) {
   return labels[status] || status.replaceAll("_", " ");
 }
 
-export function ExchangeSummary({ swap }: { swap: any }) {
+export function ExchangeSummary({ swap, coordinationAction }: { swap: any; coordinationAction?: ReactNode }) {
   const requester = swap.requesterId === (swap.me?.id || currentAccountId());
   const partner = requester ? swap.receiver : swap.requester;
   const learn = requester ? swap.wantedSkill : swap.offeredSkill;
@@ -26,13 +29,17 @@ export function ExchangeSummary({ swap }: { swap: any }) {
 
   return (
     <section aria-label="Exchange summary" className="space-y-4">
-      <div className="min-w-0">
-        <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-          Your swap partner
-        </p>
-        <p className="break-words text-lg font-bold">
-          {partner?.name || swap.partner?.name || "Partner"}
-        </p>
+      <div className="flex min-w-0 items-center gap-3">
+        <Avatar className="size-10">
+          <AvatarImage src={partner?.avatarUrl ?? undefined} alt="" referrerPolicy="no-referrer" />
+          <AvatarFallback>{(partner?.name || swap.partner?.name || "P")[0]}</AvatarFallback>
+        </Avatar>
+        <div className="min-w-0">
+          <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">Your swap partner</p>
+          {partner?.id && partner.name ? <Link to={`/students/${encodeURIComponent(partner.id)}`}
+            className="break-words text-lg font-bold hover:underline">{partner.name}</Link> :
+            <p className="break-words text-lg font-bold">{swap.partner?.name || "Partner"}</p>}
+        </div>
       </div>
 
       {learn && teach && (
@@ -68,9 +75,10 @@ export function ExchangeSummary({ swap }: { swap: any }) {
           </>
         ) : null}
       </dl>
-      <div className="text-sm">
-        <p className="font-semibold">Session coordination</p>
-        <p className="mt-1 text-slate-600 dark:text-slate-300">Arrange your sessions with your partner through Chat.</p>
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <div><p className="font-semibold">Session coordination</p>
+          <p className="mt-1 text-slate-600 dark:text-slate-300">Arrange your sessions with your partner through Chat.</p></div>
+        {coordinationAction}
       </div>
     </section>
   );

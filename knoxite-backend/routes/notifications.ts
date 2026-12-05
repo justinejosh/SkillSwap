@@ -1,15 +1,13 @@
 import express from "express";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
+import { HttpError, onlyKeys } from "../lib/http";
 import { actor, requireStudent } from "../middleware/authMiddleware";
 
 const feedSize = 100;
 
-export function notificationsRouter(db: PrismaClient) {
-  const router = express.Router();
-  router.get("/", requireStudent, async (req, res) => {
-    const userId = actor(req);
+async function collectEvents(db: Prisma.TransactionClient, userId: string) {
     const participant = { OR: [{ requesterId: userId }, { receiverId: userId }] };
-    const [incoming, outgoing, swaps, messages, comments, confirmations] = await Promise.all([
+    const [incoming, outgoing, swaps, messages, comments, confirmations, moderation] = await Promise.all([
       db.swapRequest.findMany({ where: { receiverId: userId }, select: { id: true, createdAt: true },
         orderBy: { createdAt: "desc" }, take: feedSize }),
       db.swapRequest.findMany({ where: { requesterId: userId, status: { in: ["ACCEPTED", "REJECTED"] } },
@@ -18,7 +16,7 @@ export function notificationsRouter(db: PrismaClient) {
       db.swap.findMany({ where: { ...participant, integrityVerified: true },
         select: { id: true, status: true, requesterId: true, receiverId: true, agreementVersion: true,
           requesterApprovedAt: true, receiverApprovedAt: true, completedAt: true,
-          cancelledAt: true, cancelledById: true, sessions: true,
+          cancelledAt: true, cancelledById: true, sessions: true, sessionProposedAt: true, sessionProposedById: true,
           requesterSessions: true, receiverSessions: true,
           sessionLogs: { select: { confirmedAt: true }, orderBy: { confirmedAt: "desc" }, take: 1 },
           reviews: { where: { reviewerId: userId }, select: { id: true } } },
@@ -31,6 +29,8 @@ export function notificationsRouter(db: PrismaClient) {
       db.sessionConfirmation.findMany({ where: { participantId: { not: userId }, swap: { ...participant, integrityVerified: true } },
         select: { id: true, swapId: true, sessionNumber: true, confirmedAt: true },
         orderBy: { confirmedAt: "desc" }, take: feedSize }),
+      db.adminAudit.findMany({ where: { subjectUserId: userId, action: "REMOVE_PROFILE_PICTURE" },
+        select: { id: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: feedSize }),
     ]);
     const events: { id: string; kind: string; at: Date; title: string; description: string; href: string; swapId?: string }[] = [];
     function add(id: string, kind: string, at: Date, title: string, description: string, href: string, swapId?: string) {
@@ -51,6 +51,8 @@ export function notificationsRouter(db: PrismaClient) {
       const theirs = swap.requesterId === userId ? swap.receiverApprovedAt : swap.requesterApprovedAt;
       if (swap.status === "CANCELLED" && swap.cancelledAt && swap.cancelledById === partner && partner !== userId)
         add("cancelled:" + swap.id, "cancelled", swap.cancelledAt, "Swap cancelled", "Your partner cancelled the exchange.", "/swap-details/" + encodeURIComponent(swap.id), swap.id);
+      if (swap.status === "PENDING_AGREEMENT" && swap.sessionProposedAt && swap.sessionProposedById === partner && partner !== userId)
+        add("proposal:" + swap.id + ":" + swap.agreementVersion, "proposal", swap.sessionProposedAt, "New session proposal", "Review your partner’s proposed session count.", "/swap-agreement/" + encodeURIComponent(swap.id), swap.id);
       if (theirs)
         add("approval:" + swap.id + ":" + swap.agreementVersion, "approval", theirs, "Partner approved the agreement", "Review the current agreement version.", "/swap-agreement/" + swap.id, swap.id);
       if (mine && theirs && ["CONFIRMED", "COMPLETED"].includes(swap.status))
@@ -66,8 +68,42 @@ export function notificationsRouter(db: PrismaClient) {
       add("message:" + message.id, "message", message.createdAt, "New chat message", "Open your exchange conversation.", "/chat?partnerId=" + encodeURIComponent(message.senderId) + "&swapId=" + encodeURIComponent(message.swapId), message.swapId);
     for (const comment of comments)
       add("comment:" + comment.id, "comment", comment.createdAt, "New forum reply", "Another student replied to your thread.", "/community-forum/" + comment.postId);
+    for (const record of moderation)
+      add("moderation:" + record.id, "moderation", record.createdAt, "Profile picture removed", "An administrator removed your profile picture. You can upload a replacement from your profile.", "/profile");
     events.sort((a, b) => +b.at - +a.at || a.id.localeCompare(b.id));
-    res.json({ events: events.slice(0, feedSize) });
+    return events;
+}
+
+export function notificationsRouter(db: PrismaClient) {
+  const router = express.Router();
+  router.get("/", requireStudent, async (req, res) => {
+    const userId = actor(req);
+    const events = (await collectEvents(db, userId)).slice(0, feedSize);
+    const states = await db.notificationState.findMany({ where: { userId, eventId: { in: events.map(event => event.id) } } });
+    const byId = new Map(states.map(state => [state.eventId, state]));
+    const visible = events.filter(event => !byId.get(event.id)?.dismissedAt)
+      .map(event => ({ ...event, read: !!byId.get(event.id)?.readAt }));
+    res.json({ events: visible, unread: visible.filter(event => !event.read).length });
+  });
+  router.patch("/state", requireStudent, async (req, res) => {
+    onlyKeys(req.body, ["ids", "action"]);
+    const { ids, action } = req.body;
+    if (!["read", "unread", "dismiss"].includes(action) || !Array.isArray(ids) || !ids.length || ids.length > feedSize ||
+      !ids.every(id => typeof id === "string" && id.length > 0 && id.length <= 191))
+      throw new HttpError(422, "Choose a notification action and a valid activity selection.");
+    const userId = actor(req);
+    const selected = [...new Set<string>(ids)].sort();
+    await db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM User WHERE id = ${userId} FOR UPDATE`;
+      const authorized = new Set((await collectEvents(tx, userId)).map(event => event.id));
+      if (selected.some(id => !authorized.has(id))) throw new HttpError(404, "Some activity has changed. Reload and try again.");
+      await tx.notificationState.createMany({ data: selected.map(eventId => ({ userId, eventId })), skipDuplicates: true });
+      const where = { userId, eventId: { in: selected }, dismissedAt: null };
+      const now = new Date();
+      if (action === "dismiss") await tx.notificationState.updateMany({ where, data: { dismissedAt: now } });
+      else await tx.notificationState.updateMany({ where, data: { readAt: action === "read" ? now : null } });
+    });
+    res.status(204).end();
   });
   return router;
 }

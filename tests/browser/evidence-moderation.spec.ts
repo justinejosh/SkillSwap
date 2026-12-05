@@ -25,7 +25,18 @@ async function fixture(page: Page, role = "USER", enabled = true) {
       }
       return route.fulfill({ json: [] });
     }
-    if (path === "/api/admin/reports") return route.fulfill({ json: [report] });
+    if (path === "/api/admin/reports") return route.fulfill({ json: [{ ...report, target: { ...report.target, hasAvatar: !!state.avatar } }] });
+    if (path === "/api/admin/users") return route.fulfill({ json: { total: 1, users: [{
+      id: "peer", name: "Synthetic Target", role: "USER", email: "synthetic@fixture.invalid", hasAvatar: !!state.avatar,
+    }] } });
+    if (path === "/api/admin/users/peer/avatar") {
+      if (method === "DELETE") {
+        state.avatarRemoval = route.request().postDataJSON();
+        state.avatar = false;
+        return route.fulfill({ status: 204 });
+      }
+      return route.fulfill({ json: { url: state.avatar ? "data:image/png;base64," + png.toString("base64") : null, fingerprint: "a".repeat(64) } });
+    }
     if (path === "/api/admin/reports/report/evidence") return state.failPreview ? route.fulfill({ status: 503, json: { error: "Synthetic private storage unavailable" } }) : route.fulfill({ body: webp, contentType: "image/webp", headers: { "Cache-Control": "private, no-store" } });
     if (path === "/api/admin/moderation-audit") return route.fulfill({ json: { records: state.audits, total: state.audits.length, page: 1, pageSize: 20 } });
     const post = { id: "thread", title: "Synthetic moderation thread", content: "Original thread retained", category: "GENERAL", author: { id: "peer", name: "Synthetic Author" }, createdAt: "2026-11-23T00:00Z", _count: { comments: state.replies.length } };
@@ -38,6 +49,38 @@ async function fixture(page: Page, role = "USER", enabled = true) {
 test("disabled evidence shows only a neutral note while text reporting works", async ({ page }) => {
   const state = await fixture(page, "USER", false); await page.goto("/report?userId=peer"); await expect(page.locator('input[type="file"]')).toHaveCount(0); await expect(page.getByText("Image attachments are not available yet.", { exact: false })).toBeVisible();
   await page.getByLabel("Description", { exact: true }).fill("Synthetic text-only concern"); await page.getByRole("button", { name: "Submit Report", exact: true }).click(); await expect.poll(() => state.json.length).toBe(1); expect(state.uploads).toBe(0);
+});
+
+test("report review inspects the current profile picture separately and requires a reason to remove it", async ({ page }, info) => {
+  const state = await fixture(page, "ADMIN");
+  state.avatar = true;
+  await page.goto("/admin/assessments?section=reports");
+  await expect(page.getByRole("button", { name: "View Evidence", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Inspect profile picture for Synthetic Target" }).click();
+  const dialog = page.getByRole("dialog", { name: "Profile picture for Synthetic Target" });
+  await expect(dialog.getByAltText("Current profile picture for Synthetic Target")).toBeVisible();
+  const remove = dialog.getByRole("button", { name: "Confirm picture removal" });
+  await expect(remove).toBeDisabled();
+  await dialog.getByLabel("Moderation reason").selectOption("INAPPROPRIATE");
+  await page.screenshot({ path: info.outputPath("admin-profile-picture-review.png") });
+  await remove.click();
+  await expect(dialog).toBeHidden();
+  expect(state.avatarRemoval).toEqual({ reason: "INAPPROPRIATE", explanation: "", fingerprint: "a".repeat(64) });
+  await expect(page.getByRole("button", { name: "View Evidence", exact: true })).toBeVisible();
+});
+
+test("account directory opens an accessible avatar preview and restores keyboard focus", async ({ page }) => {
+  const state = await fixture(page, "ADMIN");
+  state.avatar = true;
+  await page.goto("/admin-dashboard?section=students");
+  const inspect = page.getByRole("button", { name: "Inspect profile picture for Synthetic Target" });
+  await inspect.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Profile picture for Synthetic Target" });
+  await expect(dialog.getByAltText("Current profile picture for Synthetic Target")).toBeVisible();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(inspect).toBeFocused();
 });
 test("enabled image selection previews, replaces and removes without persisting files in browser storage", async ({ page }) => {
   await fixture(page); await page.goto("/report?userId=peer"); const input = page.getByLabel("Supporting Evidence (Optional)", { exact: true });

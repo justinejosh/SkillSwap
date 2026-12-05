@@ -3,7 +3,7 @@ import { PageSkeleton } from "@/app/components/PageSkeleton";
 import { ExchangeSummary } from "@/app/components/ExchangeSummary";
 import { api } from "@/app/lib/api";
 import { useLiveSwap } from "@/app/lib/useLiveSwap";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
@@ -45,20 +45,16 @@ export default function SwapAgreementPage() {
     loading: isLoading,
     error: syncError,
     refresh,
+    applyMutation,
   } = useLiveSwap(swapId);
   const [step, setStep] = useState(1);
   const [debugError, setDebugError] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [signedPopup, setSignedPopup] = useState<{
-    open: boolean;
-    confirmed: boolean;
-    message: string;
-  }>({
-    open: false,
-    confirmed: false,
-    message: "",
-  });
+  const [approvalOpen, setApprovalOpen] = useState(false);
+  const [proposing, setProposing] = useState(false);
+  const dirtyPlan = useRef(false);
+  const planExchange = useRef("");
   const [agreement, setAgreement] = useState({
     skillA: "",
     skillB: "",
@@ -108,24 +104,30 @@ export default function SwapAgreementPage() {
 
   useEffect(() => {
     if (!swap) return;
+    if (planExchange.current !== swap.id) {
+      planExchange.current = swap.id;
+      dirtyPlan.current = false;
+    }
     const freshPlan =
       swap.status === "PENDING_AGREEMENT" &&
       swap.agreementVersion === 1 &&
       !swap.requesterApprovedAt &&
       !swap.receiverApprovedAt &&
+      !swap.sessionProposedAt &&
       swap.duration == null;
-    setAgreement({
-      sessions: freshPlan ? "1" : String(swap.sessions),
+    setAgreement(previous => ({
+      sessions: dirtyPlan.current ? previous.sessions : freshPlan ? "1" : String(swap.sessions),
       agreedToTerms: false,
       skillA: requester ? swap.offeredSkill.name : swap.wantedSkill.name,
       skillB: requester ? swap.wantedSkill.name : swap.offeredSkill.name,
-    });
+    }));
   }, [swap?.id, swap?.agreementVersion, swap?.status]);
 
   const sessionCount = Number(agreement.sessions);
   const validSessionCount =
     Number.isInteger(sessionCount) && sessionCount >= 1 && sessionCount <= 30;
-  const stepSessions = (delta: number) =>
+  const stepSessions = (delta: number) => {
+    dirtyPlan.current = true;
     setAgreement((previous) => {
       const current = Number(previous.sessions);
       const count = Number.isFinite(current) ? Math.trunc(current) : 1;
@@ -135,14 +137,35 @@ export default function SwapAgreementPage() {
         agreedToTerms: false,
       };
     });
+  };
 
   const canEdit =
     swap?.status === "PENDING_AGREEMENT" &&
     swap.integrityVerified === true &&
     !syncError;
+  const proposalMismatch = !!swap?.sessionProposedAt && sessionCount !== swap.sessions;
+
+  async function proposeSessions() {
+    if (!canEdit || !validSessionCount || isSubmitting || proposing) return;
+    setProposing(true);
+    setDebugError(null);
+    try {
+      const response = await api(`/swaps/${encodeURIComponent(swapId!)}/session-proposal`, {
+        method: "POST", body: JSON.stringify({ sessions: sessionCount, agreementVersion }),
+      });
+      dirtyPlan.current = false;
+      setAgreement(value => ({ ...value, agreedToTerms: false }));
+      setNotice("Session proposal saved. Each partner still needs to approve the agreement.");
+      applyMutation(response.swap);
+      await refresh(true, true);
+    } catch (error) {
+      setDebugError(error instanceof Error ? error.message : "Unable to save the session proposal.");
+      await refresh(true, true);
+    } finally { setProposing(false); }
+  }
 
   const handleSubmit = async () => {
-    if (isSubmitting) return;
+    if (isSubmitting || proposing || proposalMismatch) return;
     setDebugError(null);
     setNotice("");
     if (!canEdit || !agreement.agreedToTerms) {
@@ -182,16 +205,11 @@ export default function SwapAgreementPage() {
           agreedToTerms: true,
         }),
       });
-      setNotice(result.message);
-      const updated = await refresh();
-      const isConfirmed = updated?.status === "CONFIRMED";
-      setSignedPopup({
-        open: true,
-        confirmed: isConfirmed,
-        message: isConfirmed
-          ? "Both you and your partner have signed the swap agreement. You can now coordinate and track your exchange in Chat."
-          : "Waiting for the other user to sign the agreement.",
-      });
+      setNotice("Your agreement approval was recorded.");
+      dirtyPlan.current = false;
+      applyMutation(result.swap);
+      setApprovalOpen(true);
+      await refresh(true, true);
     } catch (e) {
       setDebugError(
         e instanceof Error
@@ -207,59 +225,43 @@ export default function SwapAgreementPage() {
   if (isLoading)
     return <PageSkeleton layout="form" label="Loading swap agreement..." />;
 
+  const confirmed = swap?.status === "CONFIRMED";
+  const closed = swap?.status === "CANCELLED" || swap?.status === "COMPLETED";
   const confirmationDialog = (
-    <Dialog
-      open={signedPopup.open}
-      onOpenChange={(open) =>
-        setSignedPopup((prev) => ({ ...prev, open }))
-      }
-    >
+    <Dialog open={approvalOpen} onOpenChange={setApprovalOpen}>
       <DialogContent className="max-w-[90vw] sm:max-w-md rounded-3xl border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
         <DialogHeader className="items-center text-center space-y-2">
           <div className="size-12 rounded-2xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
             <CheckCircle2 className="size-6" />
           </div>
           <DialogTitle className="text-lg font-black text-slate-900 dark:text-white">
-            {signedPopup.confirmed
-              ? "Agreements Signed!"
-              : "Approval Sent"}
+            {closed ? "Exchange closed" : confirmed ? "Agreement Confirmed" : "Approval Saved"}
           </DialogTitle>
           <DialogDescription className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-            {signedPopup.message}
+            {closed ? "Open Swap Tracking to review the exchange history."
+              : confirmed ? "Both partners approved. You can coordinate your sessions in Chat."
+              : syncError ? "Your approval was recorded. The latest agreement status is temporarily unavailable."
+              : myApproval ? "Your partner’s approval is pending."
+              : "The terms changed. Review the latest version before approving again."}
           </DialogDescription>
         </DialogHeader>
 
         <DialogFooter className="flex-col sm:flex-row gap-2.5 pt-2">
-          <Button
-            variant="outline"
-            onClick={() => {
-              setSignedPopup((prev) => ({ ...prev, open: false }));
-              navigate("/dashboard");
-            }}
-            className="flex-1 h-11 rounded-xl border-slate-200 text-xs font-bold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-          >
-            Back to Dashboard
-          </Button>
-          {signedPopup.confirmed && swap ? (
+          {!closed && (
             <Button
               onClick={() => {
-                setSignedPopup((prev) => ({ ...prev, open: false }));
+                setApprovalOpen(false);
                 navigate(getChatUrl());
               }}
               className={`flex-1 h-11 rounded-xl ${primaryButtonClass} text-xs font-bold shadow-sm shadow-blue-600/20`}
             >
-              Go to Chat
-            </Button>
-          ) : (
-            <Button
-              onClick={() =>
-                setSignedPopup((prev) => ({ ...prev, open: false }))
-              }
-              className={`flex-1 h-11 rounded-xl ${primaryButtonClass} text-xs font-bold shadow-sm shadow-blue-600/20`}
-            >
-              Done
+              Open Chat
             </Button>
           )}
+          <Button variant="outline" className={`flex-1 h-11 rounded-xl ${secondaryButtonClass}`}
+            onClick={() => { setApprovalOpen(false); navigate((confirmed || closed) && swap ? `/swap-details/${swap.id}` : "/dashboard"); }}>
+            {(confirmed || closed) && swap ? "View Swap Tracking" : "Back to Dashboard"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -396,13 +398,13 @@ export default function SwapAgreementPage() {
                   </section>
                 </>
               )}
-              <Button
+              {syncError && <Button
                 variant="outline"
                 className={secondaryButtonClass}
                 onClick={() => void refresh()}
               >
-                Refresh
-              </Button>
+                Retry status check
+              </Button>}
             </CardContent>
           </Card>
         </main>
@@ -598,6 +600,8 @@ export default function SwapAgreementPage() {
                 Agree on how many sessions you plan to complete together. You can
                 coordinate exact dates and times directly in Chat.
               </p>
+              <Button type="button" variant="outline" className={secondaryButtonClass}
+                onClick={() => navigate(getChatUrl())}>Open Chat</Button>
             </CardHeader>
             <CardContent className="pt-6 space-y-4">
               <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 space-y-3">
@@ -652,13 +656,14 @@ export default function SwapAgreementPage() {
                       id="agreement-sessions"
                       aria-describedby="session-commitment"
                       value={agreement.sessions}
-                      onChange={(e) =>
+                      onChange={(e) => {
+                        dirtyPlan.current = true;
                         setAgreement({
                           ...agreement,
                           sessions: e.target.value,
                           agreedToTerms: false,
-                        })
-                      }
+                        });
+                      }}
                       className="h-11 w-16 rounded-xl border-slate-200 bg-white text-center text-sm tabular-nums text-slate-900 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                     />
                     <Button
@@ -683,6 +688,18 @@ export default function SwapAgreementPage() {
                       : "Choose 1–30 sessions."}
                   </p>
                 </div>
+              </div>
+              {swap.sessionProposedAt && <p role={proposalMismatch ? "status" : undefined} className="text-sm">
+                {swap.sessionProposedById === swap.me?.id ? "Your saved proposal" : "Your partner’s proposal"}: {swap.sessions} sessions.
+                {proposalMismatch && " Your draft uses a different session count."}
+              </p>}
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" disabled={!validSessionCount || proposing || isSubmitting}
+                  onClick={() => void proposeSessions()}>{proposing ? "Saving proposal…" : "Propose session count"}</Button>
+                {proposalMismatch && <Button type="button" variant="ghost" onClick={() => {
+                  dirtyPlan.current = false;
+                  setAgreement(value => ({ ...value, sessions: String(swap.sessions), agreedToTerms: false }));
+                }}>Use proposed count</Button>}
               </div>
               {swap.duration != null && (
                 <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -753,7 +770,7 @@ export default function SwapAgreementPage() {
           )}
           <Button
             onClick={step === 3 ? handleSubmit : () => setStep(step + 1)}
-            disabled={isSubmitting || (step === 3 && !agreement.agreedToTerms)}
+            disabled={isSubmitting || proposing || (step === 3 && (!agreement.agreedToTerms || proposalMismatch))}
             className={`flex-[2] h-12 rounded-xl ${primaryButtonClass} font-bold text-xs shadow-md shadow-blue-600/20`}
           >
             {isSubmitting
@@ -763,6 +780,9 @@ export default function SwapAgreementPage() {
                 : "Continue"}
           </Button>
         </div>
+        {step === 3 && proposalMismatch && (
+          <p role="status" className="mt-2 text-sm">Return to Session Plan to use the current proposal or save your revised count.</p>
+        )}
       </div>
     </div>
   );

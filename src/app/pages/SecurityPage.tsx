@@ -4,8 +4,12 @@ import { api } from "@/app/lib/api";
 import { passwordGuidance, passwordPolicyError } from "@/app/lib/passwordPolicy";
 import { Button } from "@/app/components/ui/button";
 import GoogleSignIn from "@/app/components/GoogleSignIn";
+import { useStudentNotices } from "@/app/components/StudentNotifications";
+import { useVerifiedUser } from "@/app/components/AuthGuard";
 export default function SecurityPage() {
   const navigate = useNavigate();
+  const { sound, toggleSound } = useStudentNotices();
+  const user = useVerifiedUser();
   const [sessions, setSessions] = useState<any[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -229,6 +233,10 @@ export default function SecurityPage() {
             </Button>
           </form>
         )}
+        {user?.role === "USER" && <section id="notification-settings" className="space-y-2 rounded-xl border p-4 dark:border-slate-700">
+          <h2 className="text-lg font-semibold">Notification settings</h2>
+          <Button type="button" variant="outline" role="switch" aria-checked={sound} onClick={toggleSound}>Notification sound</Button>
+        </section>}
         <section className="space-y-3">
           <h2 className="text-lg font-semibold">Active sessions</h2>
           {sessions.map((s) => (

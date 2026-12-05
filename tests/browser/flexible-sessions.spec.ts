@@ -2,19 +2,24 @@ import {test,expect,Page} from "@playwright/test";
 test.use({timezoneId:"Asia/Manila"});
 async function fixture(page:Page){
   await page.clock.install({time:new Date("2030-04-10T02:30:00Z")});
-  const state:any={caller:"a",status:"PENDING_AGREEMENT",sessions:4,duration:null,version:1,a:null,b:null,posts:[],rows:[],mine:0,theirs:0,logPosts:[],schedulePosts:[]};
-  const snapshot=()=>({id:"flex",status:state.status,integrityVerified:true,agreementVersion:state.version,sessions:state.sessions,duration:state.duration,requesterId:"a",receiverId:"b",requester:{id:"a",name:"Synthetic A"},receiver:{id:"b",name:"Synthetic B"},me:{id:state.caller},partner:{id:state.caller==="a"?"b":"a"},offeredSkill:{id:"python",name:"Python Programming Fundamentals"},wantedSkill:{id:"sql",name:"SQL Fundamentals"},requesterApprovedAt:state.a,receiverApprovedAt:state.b,requesterSessions:state.mine,receiverSessions:state.theirs,confirmationEligibility:{eligible:false,reason:"Schedule this session with your partner before confirming it."},reviewSummary:{myReview:null,partnerSubmitted:false}});
+  const state:any={caller:"a",status:"PENDING_AGREEMENT",sessions:4,duration:null,version:1,a:null,b:null,posts:[],rows:[],mine:0,theirs:0,logPosts:[],schedulePosts:[],proposalPosts:[],proposalBy:null,proposalAt:null,detailReads:0};
+  const snapshot=()=>({id:"flex",status:state.status,integrityVerified:true,agreementVersion:state.version,sessionProposedById:state.proposalBy,sessionProposedAt:state.proposalAt,sessions:state.sessions,duration:state.duration,requesterId:"a",receiverId:"b",requester:{id:"a",name:"Synthetic A"},receiver:{id:"b",name:"Synthetic B"},me:{id:state.caller},partner:{id:state.caller==="a"?"b":"a"},offeredSkill:{id:"python",name:"Python Programming Fundamentals"},wantedSkill:{id:"sql",name:"SQL Fundamentals"},requesterApprovedAt:state.a,receiverApprovedAt:state.b,requesterSessions:state.mine,receiverSessions:state.theirs,confirmationEligibility:{eligible:false,reason:"Schedule this session with your partner before confirming it."},reviewSummary:{myReview:null,partnerSubmitted:false}});
   await page.addInitScript(()=>{localStorage.setItem("knoxite_token","synthetic-flex-session");localStorage.setItem("knoxite_user",JSON.stringify({id:"a",role:"USER"}));(localStorage.setItem("knoxite:onboarding:v1:a", "true"), localStorage.setItem("knoxite:onboarding:v1:b", "true"));});
   await page.route("**/*",async route=>{
     const u=new URL(route.request().url());if(u.origin==="http://127.0.0.1:5174")return route.continue();if(u.origin!=="http://127.0.0.1:5009")return route.abort();
     if(u.pathname==="/api/profile")return route.fulfill({json:{id:state.caller,name:"Synthetic Student",role:"USER",offeredSkills:[],wantedSkills:[]}});
     if(u.pathname==="/api/auth/session-status")return route.fulfill({json:{enabled:false}});
+    if(u.pathname==="/api/swaps/flex/session-proposal"){
+      const body=route.request().postDataJSON();state.proposalPosts.push(body);
+      state.sessions=body.sessions;state.duration=null;state.version++;state.a=null;state.b=null;state.proposalBy=state.caller;state.proposalAt="2030-04-10T02:00:00Z";
+      return route.fulfill({json:{swap:snapshot()}});
+    }
     if(u.pathname==="/api/swaps/flex/agreement"){
       const body=route.request().postDataJSON();state.posts.push(body);
       if(body.sessions!==state.sessions||state.duration!==null){state.version++;state.a=null;state.b=null;}state.sessions=body.sessions;state.duration=null;state[state.caller]="2030-04-10T02:00:00Z";
       if(state.a&&state.b)state.status="CONFIRMED";return route.fulfill({json:{message:state.status==="CONFIRMED"?"Both students approved. Exchange confirmed.":"Your approval is saved.",swap:snapshot()}});
     }
-    if(u.pathname==="/api/swaps/flex")return route.fulfill({json:{...snapshot(),confirmationEligibility:{eligible:state.status==="CONFIRMED"&&!!state.a&&!!state.b&&(state.caller==="a"?state.mine:state.theirs)<state.sessions,reason:"Confirm only actual participation; scheduling is optional."}}});
+    if(u.pathname==="/api/swaps/flex"){state.detailReads++;return route.fulfill({json:{...snapshot(),sessionConfirmations:state.confirmations,confirmationEligibility:{eligible:state.status==="CONFIRMED"&&!!state.a&&!!state.b&&(state.caller==="a"?state.mine:state.theirs)<state.sessions,reason:"Confirm only actual participation; scheduling is optional."}}});}
     if(u.pathname==="/api/swaps/flex/log-session"){const body=route.request().postDataJSON();state.logPosts.push(body);if(state.caller==="a")state.mine++;else state.theirs++;return route.fulfill({json:snapshot()});}
     if(u.pathname==="/api/swaps")return route.fulfill({json:[snapshot()]});
     if(u.pathname==="/api/sessions"){
@@ -56,8 +61,9 @@ test("exchange headers stay in flow at all UAT widths in light and dark", async 
       const header = page.locator("header.knoxite-student-header");
       const partner = page.getByText("Your swap partner", { exact: true });
       await expect(partner).toBeVisible();
-      for (const width of [320, 360, 375, 390, 430, 768, 1280]) {
-        await page.setViewportSize({ width, height: 600 });
+      const zoomedOutWidth = Math.round(1280 / .67);
+      for (const width of [320, 360, 375, 390, 430, 768, 1280, zoomedOutWidth]) {
+        await page.setViewportSize({ width, height: width === zoomedOutWidth ? Math.round(600 / .67) : 600 });
         const headerBox = (await header.boundingBox())!, detailBox = (await partner.boundingBox())!;
         expect(detailBox.y).toBeGreaterThanOrEqual(headerBox.y + headerBox.height);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -76,9 +82,57 @@ test("total-only agreement supports both approvals and stays responsive without 
   for(const width of [320,375,390,430,1280]){await page.setViewportSize({width,height:900});for(const dark of [false,true]){await page.evaluate(d=>document.documentElement.classList.toggle("dark",d),dark);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);await expect(page.getByLabel("Total Sessions",{exact:true})).toBeVisible();}}
   await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByRole("checkbox").check();await page.getByRole("button",{name:"Sign Agreement",exact:true}).click();
   await expect.poll(()=>state.posts.length).toBe(1);expect(state.posts[0]).toEqual({sessions:5,agreementVersion:1,agreedToTerms:true});expect(state.b).toBeNull();
+  await expect(page.getByRole("dialog", { name: "Approval Saved" })).toContainText("approval is pending");
   state.caller="b";await page.reload();await page.getByRole("button",{name:"Continue",exact:true}).click();await expect(page.getByLabel("Total Sessions",{exact:true})).toHaveValue("5");await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByRole("checkbox").check();await page.getByRole("button",{name:"Sign Agreement",exact:true}).click();
   await page.getByRole("dialog").getByRole("button",{name:"Close",exact:true}).click();
   await expect(page.getByText("Agreement confirmed. Your exchange is active—head to Chat to coordinate your sessions.",{exact:true})).toBeVisible();expect(state.posts[1]).not.toHaveProperty("duration");
+});
+
+test("a partner approval updates the open agreement dialog after automatic synchronization", async ({ page }, info) => {
+  const state = await fixture(page);
+  await page.goto("/swap-agreement/flex");
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  await next.click();
+  await expect(page.getByRole("button", { name: "Open Chat", exact: true })).toBeVisible();
+  await next.click();
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Sign Agreement", exact: true }).click();
+  const saved = page.getByRole("dialog", { name: "Approval Saved" });
+  await expect(saved.getByRole("button", { name: "Back to Dashboard" })).toBeVisible();
+  state.b = "2030-04-10T02:00:00Z";
+  state.status = "CONFIRMED";
+  await page.clock.fastForward(10000);
+  const confirmed = page.getByRole("dialog", { name: "Agreement Confirmed" });
+  await expect(confirmed.getByRole("button", { name: "View Swap Tracking" })).toBeVisible();
+  await expect(confirmed.getByRole("button", { name: "Open Chat" })).toBeVisible();
+  await expect(confirmed).not.toContainText("pending");
+  await page.screenshot({ path: info.outputPath("agreement-confirmed-live.png") });
+});
+
+test("an incoming session proposal preserves an unsaved draft and coalesces foreground refreshes", async ({ page }) => {
+  const state = await fixture(page);
+  await page.goto("/swap-agreement/flex");
+  await page.getByRole("button", { name: "Continue", exact: true }).click();
+  const count = page.getByLabel("Total Sessions", { exact: true });
+  await count.fill("5");
+  const before = state.detailReads;
+  Object.assign(state, { sessions: 3, version: 2, proposalBy: "b", proposalAt: "2030-04-10T02:00:00Z" });
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("focus"));
+    window.dispatchEvent(new Event("pageshow"));
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await expect(page.getByRole("status").filter({ hasText: "Your draft uses a different session count" })).toBeVisible();
+  expect(state.detailReads - before).toBe(1);
+  await expect(count).toHaveValue("5");
+  await page.getByRole("button", { name: "Use proposed count" }).click();
+  await expect(count).toHaveValue("3");
+  expect(state.posts).toHaveLength(0);
+  await count.fill("4");
+  await page.getByRole("button", { name: "Propose session count" }).click();
+  await expect(page.getByText("Session proposal saved. Each partner still needs to approve the agreement.")).toBeVisible();
+  expect(state.proposalPosts).toEqual([{ sessions: 4, agreementVersion: 2 }]);
+  expect(state.posts).toHaveLength(0);
 });
 
 test("compact session plan supports keyboard editing, step navigation and the selected approval payload",async({page})=>{
@@ -148,10 +202,21 @@ test("calendar saves different individual ranges, rejects invalid ends and retai
   state.rows.push({id:"missing-time",swapId:"flex",sessionNumber:3,scheduledAt:null,endsAt:null,partner:{name:"Synthetic Partner"},exchangeStatus:"CONFIRMED"});
   await page.reload();await expect(page.getByText("Not scheduled yet",{exact:true})).toBeVisible();await expect(page.getByText("Invalid Date",{exact:false})).toHaveCount(0);
 });
-test("three of five bilateral confirmations display sixty percent without completing the exchange",async({page})=>{
+test("three of five bilateral confirmations display sixty percent without completing the exchange",async({page},info)=>{
   const state=await fixture(page);state.status="CONFIRMED";state.sessions=5;state.mine=state.theirs=3;state.a=state.b="2030-04-10T02:00:00Z";
+  state.confirmations = ["a", "b"].flatMap(participantId => [1, 2, 3].map(sessionNumber => ({ participantId, sessionNumber, actualCompletedAt: null })));
   await page.goto("/swap-details/flex");await expect(page.getByRole("progressbar")).toHaveCount(2);for(const bar of await page.getByRole("progressbar").all())await expect(bar).toHaveAttribute("aria-valuenow","60");
   await expect(page.getByRole("heading",{name:"Exchange in progress",exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"Confirm Session 4",exact:true})).toBeEnabled();
+  await expect(page.getByText("3 of 5 sessions confirmed by both students")).toBeVisible();
+  const history = page.getByText("Recorded confirmations (6)", { exact: true });
+  const historyRows = page.getByText(/Historical confirmation; actual completion time was not recorded/);
+  await expect(historyRows.first()).toBeHidden();
+  await history.focus();
+  await page.keyboard.press("Enter");
+  await expect(historyRows.last()).toBeVisible();
+  await page.screenshot({ path: info.outputPath("tracking-confirmation-history.png"), fullPage: true });
+  await page.keyboard.press("Enter");
+  await expect(historyRows.first()).toBeHidden();
 });
 test("historical closed agreements keep saved fixed terms and have no editing controls",async({page})=>{
   const state=await fixture(page);state.status="COMPLETED";state.duration=2;state.a=state.b="2030-04-10T02:00:00Z";
@@ -218,13 +283,13 @@ test("completion dialog has branded actions and a usable close target in both th
   await expect(page.getByRole("button",{name:"Confirm Session 1",exact:true})).toBeFocused();
 });
 
-test("last session confirmation restores focus to refresh when its opener disappears",async({page})=>{
+test("last session confirmation restores focus to its section heading when its opener disappears",async({page})=>{
   const state=await fixture(page);state.status="CONFIRMED";state.sessions=1;state.a=state.b="2030-04-10T02:00:00Z";
   await page.goto("/swap-details/flex");await page.getByRole("button",{name:"Confirm Session 1",exact:true}).click();
   await page.getByRole("dialog").getByRole("button",{name:"Confirm Session",exact:true}).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Confirm Session 1",exact:true})).toHaveCount(0);
-  await expect(page.getByRole("button",{name:"Refresh status",exact:true})).toBeFocused();
+  await expect(page.getByRole("heading",{name:"Session confirmations",exact:true})).toBeFocused();
   expect(state.logPosts).toEqual([{sessionNumber:1,completedNow:true}]);expect(state.mine).toBe(1);expect(state.theirs).toBe(0);expect(state.status).toBe("CONFIRMED");
 });
 
