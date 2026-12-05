@@ -782,28 +782,66 @@ for (const format of ["seconds", "date", "malformed"]) test("Google challenge ho
 });
 
 test("Google challenge linking preserves password proof and blocks repeated submissions during cooldown", async ({ page }) => {
-  await page.clock.install();
+  const time = new Date("2030-04-10T02:00:00Z");
+  await page.clock.install({ time });
+  await page.clock.pauseAt(new Date(time.getTime() + 1000));
   const f = await fixture(page, { security: true });
-  let requests = 0;
-  await page.route("**/api/auth/google/link/challenge", route => {
-    requests++;
-    return requests === 1 ? route.fulfill({ status: 429, headers: { "Access-Control-Expose-Headers": "Retry-After", "Retry-After": "3" }, json: { error: "Too many attempts. Try again later." } }) : route.fallback();
+  const challengePath = "/api/auth/google/link/challenge";
+  const currentPassword = "synthetic-local-password";
+  const submittedPasswords: string[] = [];
+  let releaseSdk!: () => void;
+  const sdkGate = new Promise<void>(resolve => releaseSdk = resolve);
+  await page.route("https://accounts.google.com/gsi/client", async route => {
+    await sdkGate;
+    await route.fallback();
   });
-  await page.goto("/security");
-  await page.getByLabel("Current Knoxite password", { exact: true }).fill("synthetic-local-password");
-  const confirm = page.getByRole("button", { name: "Confirm password to link Google", exact: true });
-  await confirm.click();
-  await expect(confirm).toBeDisabled();
-  await page.getByLabel("Current Knoxite password", { exact: true }).press("Enter");
-  expect(requests).toBe(1);
-  await page.clock.fastForward(3000);
-  await expect(confirm).toBeEnabled();
-  expect(requests).toBe(1);
-  await confirm.click();
-  await page.locator('[data-google-ready="true"]').getByRole("button", { name: "Sign in with Google", exact: true }).click();
-  await expect(page.getByRole("status")).toContainText("existing account and history are preserved");
-  expect(requests).toBe(2);
-  expect(f.calls.find(c => c.path.endsWith("/link/challenge"))?.body.currentPassword).toBe("synthetic-local-password");
+  await page.route("**/api/auth/google/link/challenge", route => {
+    submittedPasswords.push(route.request().postDataJSON().currentPassword);
+    return submittedPasswords.length === 1 ? route.fulfill({ status: 429, headers: { "Access-Control-Expose-Headers": "Retry-After", "Retry-After": "3" }, json: { error: "Too many attempts. Try again later." } }) : route.fallback();
+  });
+  try {
+    await page.goto("/security");
+    const password = page.getByLabel("Current Knoxite password", { exact: true });
+    const confirm = page.getByRole("button", { name: "Confirm password to link Google", exact: true });
+    const cooldown = page.getByRole("status").filter({ hasText: "cooling down" });
+    await password.fill(currentPassword);
+    const sdkRequest = page.waitForRequest("https://accounts.google.com/gsi/client");
+    await confirm.click();
+    await sdkRequest;
+    await expect(confirm).toBeDisabled();
+    await expect(page.getByRole("status").filter({ hasText: "Checking Google sign-in" })).toBeVisible();
+    await password.press("Enter");
+    await password.evaluate(input => (input as HTMLInputElement).form!.requestSubmit());
+    expect(submittedPasswords).toEqual([]);
+
+    const challengeRequest = page.waitForRequest(request => request.method() === "POST" && request.url().endsWith(challengePath));
+    const challengeResponse = page.waitForResponse(response => response.url().endsWith(challengePath) && response.status() === 429);
+    releaseSdk();
+    await challengeRequest;
+    expect(await (await challengeResponse).finished()).toBeNull();
+    await expect(cooldown).toContainText("Try again in 3 seconds");
+    expect(submittedPasswords).toEqual([currentPassword]);
+
+    await expect(confirm).toBeDisabled();
+    await password.press("Enter");
+    await password.evaluate(input => (input as HTMLInputElement).form!.requestSubmit());
+    await page.clock.fastForward(2000);
+    await expect(cooldown).toContainText("Try again in 1 seconds");
+    await expect(confirm).toBeDisabled();
+    await expect(password).toHaveValue(currentPassword);
+    expect(submittedPasswords).toEqual([currentPassword]);
+
+    await page.clock.fastForward(1000);
+    await expect(cooldown).toHaveCount(0);
+    await expect(confirm).toBeEnabled();
+    expect(submittedPasswords).toEqual([currentPassword]);
+    await confirm.click();
+    await page.locator('[data-google-ready="true"]').getByRole("button", { name: "Sign in with Google", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("existing account and history are preserved");
+    expect(submittedPasswords).toEqual([currentPassword, currentPassword]);
+    expect(f.calls.filter(c => c.path === "/api/auth/google/link")).toHaveLength(1);
+    expect(await page.evaluate(() => localStorage.getItem("knoxite_token"))).toBe("synthetic-session");
+  } finally { releaseSdk(); }
 });
 
 test("Google challenge response after navigation cannot initialize a stale SDK button", async ({ page }) => {
