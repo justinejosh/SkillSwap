@@ -1,16 +1,30 @@
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { CircleHelp } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/app/components/ui/dialog";
 import { AssessmentLegend } from "./AssessmentBadge";
+import { SkillSwapPractice } from "./SkillSwapPractice";
 
 export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } = {}) {
   const [open, setOpen] = useState(false);
+  const [practicing, setPracticing] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const practiceButton = useRef<HTMLButtonElement>(null);
+  const returningToHelp = useRef(false);
   const replay = useRef(false);
 
+  useLayoutEffect(() => {
+    if (!practicing && returningToHelp.current) {
+      returningToHelp.current = false;
+      practiceButton.current?.focus();
+    }
+  }, [practicing]);
+
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={next => {
+      if (next) setPracticing(false);
+      setOpen(next);
+    }}>
       <DialogTrigger asChild>
         <Button ref={triggerRef} data-knoxite-help-trigger type="button" variant="ghost" size="icon" title="How Knoxite Works" aria-label="How Knoxite Works" className="size-9 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
           <CircleHelp className="size-5" />
@@ -40,11 +54,22 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
         if (!replacement?.getClientRects().length) return;
         event.preventDefault();
         replacement.focus();
-      }} className="max-h-[85dvh] max-w-md overflow-y-auto rounded-3xl border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+      }} className="max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+        {open && practicing ? <SkillSwapPractice onExit={() => {
+          returningToHelp.current = true;
+          setPracticing(false);
+        }} /> : !practicing && <>
         <DialogHeader>
           <DialogTitle className="text-lg font-black">How Knoxite Works</DialogTitle>
           <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">Quick guide to matching, badges, and rankings.</DialogDescription>
         </DialogHeader>
+        <div className="flex flex-wrap gap-2">
+          {onReplayTour && <Button type="button" variant="outline" onClick={() => {
+            replay.current = true;
+            setOpen(false);
+          }}>Replay onboarding tour</Button>}
+          <Button ref={practiceButton} type="button" onClick={() => setPracticing(true)}>Practice a skill swap</Button>
+        </div>
         <div className="space-y-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
           <div>
             <p className="font-bold text-slate-900 dark:text-white">Matching</p>
@@ -75,10 +100,7 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
             </ol>
           </details>
         </div>
-        {onReplayTour && <Button type="button" variant="outline" onClick={() => {
-          replay.current = true;
-          setOpen(false);
-        }}>Replay onboarding tour</Button>}
+        </>}
       </DialogContent>
     </Dialog>
   );

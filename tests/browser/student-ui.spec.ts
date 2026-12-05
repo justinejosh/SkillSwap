@@ -313,6 +313,94 @@ test("Help explains the reciprocal swap lifecycle and bilateral confirmations", 
   await expect(help).toBeFocused();
 });
 
+test("practice swap completes a bilateral two-session exchange without mutation requests", async ({ page }) => {
+  await fixture(page);
+  await page.goto("/dashboard");
+  const mutations: string[] = [];
+  page.on("request", request => {
+    if (new URL(request.url()).pathname.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(request.method()))
+      mutations.push(request.url());
+  });
+  await page.getByRole("button", { name: "How Knoxite Works" }).click();
+  await page.getByRole("button", { name: "Practice a skill swap" }).click();
+  const dialog = page.getByRole("dialog");
+  const click = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
+  const next = dialog.getByRole("button", { name: "Next", exact: true });
+  await expect(dialog.getByRole("heading", { name: "Find a compatible student" })).toBeFocused();
+  await expect(dialog.getByText("Practice Mode", { exact: true })).toBeVisible();
+  await expect(next).toBeDisabled();
+  await click("Choose Mika as practice partner");
+  await next.click();
+  await click("Send practice request");
+  await expect(dialog.getByRole("status")).toContainText("Waiting for Mika");
+  await next.click();
+  await click("Simulate Mika accepting");
+  await next.click();
+  await dialog.getByRole("combobox", { name: "Total sessions" }).selectOption("2");
+  await click("Approve practice agreement");
+  await expect(next).toBeDisabled();
+  await click("Simulate Mika approving");
+  await expect(dialog.getByRole("status")).toContainText("Both students approved");
+  await next.click();
+  await click("Send sample message");
+  await expect(dialog.getByRole("status")).toContainText("Tuesday works");
+  await next.click();
+  await click("Practice teaching and learning");
+  await next.click();
+  for (const session of [1, 2]) {
+    await click(`Confirm practice session ${session}`);
+    await expect(next).toBeDisabled();
+    await click(`Simulate Mika confirming session ${session}`);
+    await expect(dialog.getByRole("status")).toContainText(`${session} of 2 sessions confirmed by both`);
+  }
+  await next.click();
+  const submit = dialog.getByRole("button", { name: "Submit practice rating" });
+  await expect(submit).toBeDisabled();
+  await dialog.getByRole("combobox", { name: "Practice rating" }).selectOption("4");
+  await submit.click();
+  await expect(dialog.getByRole("status")).toContainText("Waiting for Mika’s evaluation");
+  await expect(dialog.getByRole("button", { name: "Finish" })).toHaveCount(0);
+  await click("Simulate Mika submitting an evaluation");
+  await expect(dialog.getByRole("heading", { name: "Practice exchange complete" })).toBeFocused();
+  await click("Finish");
+  await expect(dialog.getByRole("button", { name: "Practice a skill swap" })).toBeFocused();
+  expect(mutations).toEqual([]);
+});
+
+test("practice swap resets on restart, skip and keyboard exit", async ({ page }) => {
+  await fixture(page, "CONFIRMED", "dark");
+  await page.setViewportSize({ width: 320, height: 560 });
+  await page.goto("/dashboard");
+  const help = page.getByRole("button", { name: "How Knoxite Works" });
+  const practice = page.getByRole("button", { name: "Practice a skill swap" });
+  const dialog = page.getByRole("dialog");
+  const next = dialog.getByRole("button", { name: "Next", exact: true });
+  const choose = dialog.getByRole("button", { name: "Choose Mika as practice partner" });
+  await help.press("Enter");
+  await practice.press("Enter");
+  await expect(dialog.getByRole("heading", { name: "Find a compatible student" })).toBeFocused();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await choose.press("Enter");
+  await next.press("Enter");
+  await dialog.getByRole("button", { name: "Previous", exact: true }).press("Enter");
+  await expect(next).toBeEnabled();
+  await dialog.getByRole("button", { name: "Restart", exact: true }).press("Enter");
+  await expect(next).toBeDisabled();
+  await choose.press("Enter");
+  await dialog.getByRole("button", { name: "Skip practice", exact: true }).press("Enter");
+  await expect(practice).toBeFocused();
+  await practice.press("Enter");
+  await expect(next).toBeDisabled();
+  await choose.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(help).toBeFocused();
+  await help.press("Enter");
+  await practice.press("Enter");
+  await expect(next).toBeDisabled();
+});
+
 for(const path of ["/dashboard","/knox-hub"]){
   for(const theme of ["light","dark"] as const){
     test(`reciprocal exchange panels at ${path} in ${theme} keep both students' perspectives`,async({page},info)=>{
