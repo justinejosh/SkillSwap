@@ -35,7 +35,7 @@ import {
 } from "@/app/components/ui/tabs";
 import { ArrowLeft, Trash2, History } from "lucide-react";
 import { api } from "@/app/lib/api";
-import { AssessmentBadge, AssessmentLegend } from "@/app/components/AssessmentBadge";
+import { AssessmentBadge, AssessmentLegend, assessmentAvailabilityNote } from "@/app/components/AssessmentBadge";
 import { AssessmentPrompt } from "@/app/components/AssessmentPrompt";
 import { SkillPresetInput } from "@/app/components/SkillPresetInput";
 
@@ -53,6 +53,7 @@ export default function MySkillsPage() {
   const [offeredSkills, setOfferedSkills] = useState<any[]>([]);
   const [wantedSkills, setWantedSkills] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [skillsLoaded, setSkillsLoaded] = useState(false);
   const [newSkillName, setNewSkillName] = useState("");
   const [newSkillCategory, setNewSkillCategory] = useState("technology");
   const [selectedPresetKey, setSelectedPresetKey] = useState<string>();
@@ -66,6 +67,8 @@ export default function MySkillsPage() {
   const [removalError, setRemovalError] = useState("");
   const removalTriggerRef = useRef<HTMLElement | null>(null);
   const skillsTitleRef = useRef<HTMLHeadingElement>(null);
+  const publishedBasicSkills = skillsLoaded ? offeredSkills.filter(skill => skill.basicAvailable === true) : [];
+  const availabilityUnknown = !skillsLoaded || offeredSkills.some(skill => typeof skill.basicAvailable !== "boolean");
 
   useEffect(() => {
     fetchMySkills();
@@ -84,7 +87,9 @@ export default function MySkillsPage() {
       const data = await api("/profile");
       setOfferedSkills(data.offeredSkills);
       setWantedSkills(data.wantedSkills);
+      setSkillsLoaded(true);
     } catch (e: any) {
+      setSkillsLoaded(false);
       setError(e.message);
     } finally {
       setIsLoading(false);
@@ -145,7 +150,7 @@ export default function MySkillsPage() {
         !saved.offering.basicPromptDismissed
       ) {
         setPrompt({ offeringId: saved.offering.id });
-      } else if (skillType === "offer" && !saved.offering?.basicAvailable) {
+      } else if (skillType === "offer" && saved.offering?.basicAvailable === false) {
         setNotice(
           "Teaching skill saved. Assessment is unavailable for this skill. You can still teach and participate in swaps.",
         );
@@ -442,8 +447,27 @@ export default function MySkillsPage() {
                 <summary className="cursor-pointer font-medium text-slate-700 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
                   About skill badges
                 </summary>
-                <div className="mt-2"><AssessmentLegend /></div>
+                <div className="mt-2"><AssessmentLegend showAvailability={false} /></div>
               </details>
+
+              <div className="max-w-2xl space-y-1 text-sm text-slate-600 dark:text-slate-300">
+                <p>{assessmentAvailabilityNote}</p>
+                <details>
+                  <summary className="w-fit cursor-pointer rounded-sm font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-blue-300">
+                    View available assessments
+                  </summary>
+                  <div className="space-y-1 pt-2">
+                    <p>Published Basic assessments for skills you offer. Availability for other skills is not shown here.</p>
+                    {publishedBasicSkills.length > 0 && (
+                      <ul aria-label="Available Basic assessments" className="list-disc space-y-1 pl-5">
+                        {publishedBasicSkills.map(skill => <li key={skill.id} className="break-words">{skill.name}</li>)}
+                      </ul>
+                    )}
+                    {availabilityUnknown ? <p role="status">Some assessment availability could not be checked.</p> :
+                      !publishedBasicSkills.length && <p>No published Basic assessments are shown for your offered skills.</p>}
+                  </div>
+                </details>
+              </div>
 
               <TabsContent value="offered" className="mt-0">
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -625,7 +649,7 @@ function SkillCard({
           ) : (
             skill.tier === "NOT_ASSESSED" && (
               <span className="text-xs text-slate-600 dark:text-slate-400">
-                Assessment Unavailable
+                {skill.basicAvailable === false ? "Assessment not yet available." : "Assessment availability could not be checked."}
               </span>
             )
           )}

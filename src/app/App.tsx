@@ -1,12 +1,10 @@
 import { RouterProvider } from "react-router";
 import { router } from "@/app/routes";
 import { IS_SYNTHETIC_SANDBOX, SYNTHETIC_SANDBOX_PROFILE } from "@/config";
-import { ThemeSync } from "@/app/lib/theme";
 
 export default function App() {
   return (
     <>
-      <ThemeSync />
       {IS_SYNTHETIC_SANDBOX && (
         <div
           role="note"

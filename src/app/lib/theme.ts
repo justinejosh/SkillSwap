@@ -1,4 +1,7 @@
 import { useLayoutEffect, useState } from "react";
+import { useLocation } from "react-router";
+
+export const publicPaths = new Set(["/", "/login", "/signup", "/verify-email", "/recover-account", "/reset-password", "/privacy"]);
 
 // Preserve Knoxite's existing per-account keys. The dashboard's default is
 // light; an OS/global preference must not override an account on other routes.
@@ -11,7 +14,8 @@ export function storedTheme(): "light" | "dark" {
   catch { return "light"; }
 }
 export function applyStoredTheme() {
-  const theme=storedTheme();
+  const path = window.location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
+  const theme = publicPaths.has(path) ? "light" : storedTheme();
   document.documentElement.classList.toggle("dark",theme==="dark");
   document.documentElement.style.colorScheme=theme;
   return theme;
@@ -24,10 +28,15 @@ export function useAccountTheme() {
   const [theme,setTheme]=useState(storedTheme);
   useLayoutEffect(()=>{
     const sync=()=>setTheme(applyStoredTheme());
-    const events=["storage","knoxite-theme-changed","knoxite-session-ended","pageshow","popstate"];
+    const events=["storage","knoxite-theme-changed","knoxite-session-changed","knoxite-session-ended","pageshow","popstate"];
     events.forEach(event=>window.addEventListener(event,sync));sync();
     return()=>events.forEach(event=>window.removeEventListener(event,sync));
   },[]);
   return [theme==="dark",()=>setAccountTheme(storedTheme()==="dark"?"light":"dark")] as const;
 }
-export function ThemeSync(){useAccountTheme();return null;}
+export function ThemeSync() {
+  const { pathname } = useLocation();
+  useAccountTheme();
+  useLayoutEffect(() => { applyStoredTheme(); }, [pathname]);
+  return null;
+}

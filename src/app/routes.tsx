@@ -8,6 +8,7 @@ import ResetPasswordPage from "@/app/pages/ResetPasswordPage";
 import IntegrityAdminPage from "@/app/pages/IntegrityAdminPage";
 import { Outlet, createBrowserRouter } from "react-router";
 import { StudentNotifications } from "./components/StudentNotifications";
+import { publicPaths, ThemeSync } from "./lib/theme";
 
 import PreviewPage from "@/app/pages/PreviewPage";
 import LoginPage from "@/app/pages/LoginPage";
@@ -261,8 +262,7 @@ const routes = [
 
 // Keep authentication/session monitoring mounted across all protected children.
 // Existing child guards enforce their original roles using this verified context.
-const publicPaths = new Set(["/", "/login", "/signup", "/verify-email", "/recover-account", "/reset-password", "/privacy"]);
-export const router = createBrowserRouter([
+export const router = createBrowserRouter([{ element: <><ThemeSync /><Outlet /></>, children: [
   ...routes.filter(route => publicPaths.has(route.path)),
   { element: <AuthGuard><StudentNotifications><Outlet /></StudentNotifications></AuthGuard>, children: routes.filter(route => !publicPaths.has(route.path)) },
-]);
+] }]);

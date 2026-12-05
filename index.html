@@ -6,8 +6,11 @@
     <title>Knoxite</title>
     <script>
       try {
+        // Match publicPaths in src/app/lib/theme.ts before the first paint.
+        const path = location.pathname.toLowerCase().replace(/\/+$/, "") || "/";
+        const isPublic = ["/", "/login", "/signup", "/verify-email", "/recover-account", "/reset-password", "/privacy"].includes(path);
         const user = JSON.parse(localStorage.getItem("knoxite_user") || "{}");
-        const dark = !!(user && user.id && localStorage.getItem(`theme_${user.id}`) === "dark");
+        const dark = !isPublic && !!(user && user.id && localStorage.getItem(`theme_${user.id}`) === "dark");
         document.documentElement.classList.toggle("dark", dark);
         document.documentElement.style.colorScheme = dark ? "dark" : "light";
       } catch (e) {

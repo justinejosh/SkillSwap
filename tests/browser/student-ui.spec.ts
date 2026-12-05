@@ -135,6 +135,69 @@ test("profile toggle syncs two tabs and keeps separate account preferences after
   expect(await page.evaluate(()=>({a:localStorage.getItem("theme_student-a"),b:localStorage.getItem("theme_student-b")}))).toEqual({a:"dark",b:"light"});
 });
 
+test("public pages stay light and the same student regains dark mode after signing in", async ({ page }) => {
+  const state = await fixture(page, "COMPLETED", "dark");
+  await page.route("**/api/auth/login", route => route.fulfill({ json: { token: "synthetic-same-account", user: state.activeUser } }));
+  const root = page.locator("html");
+  for (const path of ["/", "/login", "/signup", "/recover-account", "/reset-password"]) {
+    await page.goto(path);
+    await expect(root).toHaveCSS("color-scheme", "light");
+    await page.reload();
+    await expect(root).toHaveCSS("color-scheme", "light");
+    await expect(root).not.toHaveClass(/\bdark\b/);
+  }
+  await page.goto("/dashboard");
+  await expect(root).toHaveCSS("color-scheme", "dark");
+  await page.getByTitle("Account Menu", { exact: true }).click();
+  const toggle = page.getByRole("button", { name: "Dark Mode", exact: true });
+  await toggle.click();
+  await expect(root).toHaveCSS("color-scheme", "light");
+  await toggle.click();
+  await expect(root).toHaveCSS("color-scheme", "dark");
+  page.once("dialog", dialog => dialog.accept());
+  await page.getByRole("button", { name: "Log Out", exact: true }).click();
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(root).toHaveCSS("color-scheme", "light");
+  expect(await page.evaluate(() => localStorage.getItem("theme_student-a"))).toBe("dark");
+  await page.getByLabel("Email Address", { exact: true }).fill("fixturelag@fixture.test");
+  await page.getByLabel("Password", { exact: true }).fill("synthetic-password-not-a-real-credential");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(root).toHaveCSS("color-scheme", "dark");
+});
+
+test("My Skills lists verified Basic availability without treating missing data as unsupported", async ({ page }) => {
+  const state = await fixture(page, "COMPLETED", "dark");
+  state.activeUser.offeredSkills = [
+    { id: "python", offeringId: "a", name: "Python", tier: "NOT_ASSESSED", basicAvailable: true },
+    { id: "drawing", offeringId: "b", name: "Drawing", tier: "NOT_ASSESSED", basicAvailable: false },
+    { id: "writing", offeringId: "c", name: "Writing", tier: "NOT_ASSESSED" },
+  ].map(skill => ({ ...skill, category: "technology" }));
+  const extraLookups: string[] = [];
+  page.on("request", request => {
+    if (/\/api\/(assessments|profile\/skill-catalog)(?:\/|$)/.test(new URL(request.url()).pathname)) extraLookups.push(request.url());
+  });
+  await page.goto("/my-skills");
+  await expect(page.getByText(/Basic assessments are optional/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Take Assessment", exact: true })).toHaveCount(1);
+  await expect(page.getByText("Assessment not yet available.", { exact: true })).toHaveCount(1);
+  await expect(page.getByText("Assessment availability could not be checked.", { exact: true })).toHaveCount(1);
+  const disclosure = page.getByText("View available assessments", { exact: true });
+  await disclosure.press("Enter");
+  await expect(page.getByRole("list", { name: "Available Basic assessments" }).getByRole("listitem")).toHaveText(["Python"]);
+  await expect(page.getByText("Some assessment availability could not be checked.")).toBeVisible();
+  expect(extraLookups).toEqual([]);
+
+  let profileReads = 0;
+  await page.route("**/api/profile", route => ++profileReads === 1 ? route.fallback() :
+    route.fulfill({ status: 503, json: { error: "Synthetic profile unavailable" } }));
+  await page.reload();
+  await expect(page.getByRole("alert")).toContainText("Synthetic profile unavailable");
+  await disclosure.press("Enter");
+  await expect(page.getByText("Some assessment availability could not be checked.")).toBeVisible();
+  await expect(page.getByText("Assessment not yet available.", { exact: true })).toHaveCount(0);
+});
+
 test("long match lists retain complete reciprocal skills and accessible evidence in the portfolio",async({page})=>{
   const state=await fixture(page);const skills=Array.from({length:12},(_,i)=>({id:`skill-${i}`,name:`Synthetic skill ${i}`,tier:"NOT_ASSESSED"}));
   state.matches=[{id:"student-b",name:"Synthetic Partner With A Very Long Name For Responsive Testing",avatarUrl:null,matchScore:85,offeredSkills:skills,wantedSkills:skills,matchingOfferedSkills:[skills[11]],matchingWantedSkills:[skills[10]],matchDetails:{averageRating:4.5,ratingCount:1,uniqueRatingPartners:1,completionRate:1,proximity:{value:.5,reason:"Synthetic academic fixture"},missing:[]}}];

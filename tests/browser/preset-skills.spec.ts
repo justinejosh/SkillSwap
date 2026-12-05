@@ -76,7 +76,7 @@ test("every category supplies ten presets, with case-insensitive keyboard select
   expect(state.submits).toEqual([{ presetKey: "python-programming-fundamentals" }]);
   expect(state.offered[0].id).toBe("canonical-python-programming-fundamentals");
   await expect(page.getByText("Not Assessed", { exact: true })).toBeVisible();
-  await expect(page.getByText("Assessment Unavailable", { exact: true })).toBeVisible();
+  await expect(page.getByText("Assessment not yet available.", { exact: true })).toBeVisible();
 });
 test("wanted skills select the same catalog reference by touch or mouse", async ({ page }) => {
   const state = await fixture(page);

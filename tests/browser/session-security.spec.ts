@@ -54,10 +54,14 @@ for (const role of ["USER", "ADMIN"]) {
 
 test("chat polling handles expired authentication, removes private UI and stops polling", async ({ page }) => {
   const state = await fixture(page);
+  await page.addInitScript(() => localStorage.setItem("theme_owner", "dark"));
   await page.goto("/chat"); if ((page.viewportSize()?.width ?? 1280) < 768) await page.getByText("Synthetic Partner", { exact: true }).click();
   await expect(page.getByText("Synthetic private message")).toBeVisible();
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "dark");
   state.expired = true;
   await expect(page).toHaveURL(/\/login$/, { timeout: 8000 });
+  await expect(page.locator("html")).toHaveCSS("color-scheme", "light");
+  expect(await page.evaluate(() => localStorage.getItem("theme_owner"))).toBe("dark");
   await expect(page.getByText("Synthetic private message")).toHaveCount(0);
   const count = state.messages;
   await page.waitForTimeout(3300);
