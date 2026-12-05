@@ -15,6 +15,7 @@ async function fixture(page: Page, role = "USER", enabled = true) {
     const u = new URL(route.request().url()), path = u.pathname, method = route.request().method();
     if (u.origin === "http://127.0.0.1:5174") return route.continue(); if (u.origin !== "http://127.0.0.1:5009") return route.abort(); state.requests.push(`${method} ${path}`);
     if (path === "/api/profile") return route.fulfill({ json: { id: "viewer", role, name: "Synthetic Viewer", offeredSkills: [], wantedSkills: [] } });
+    if (path === "/api/users/peer/profile") return route.fulfill({ json: { ...report.target, avatarUrl: null } });
     if (path === "/api/auth/session-status") return route.fulfill({ json: { enabled: false } });
     if (path === "/api/reports/capabilities") return route.fulfill({ json: { imageEvidenceEnabled: enabled } });
     if (path === "/api/reports") {

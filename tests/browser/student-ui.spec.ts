@@ -71,8 +71,16 @@ test("closed agreement has no finalize wizard or signing controls",async({page})
 });
 
 test("peer reporting remains visible while direct self-report is disabled",async({page})=>{
-  await fixture(page);await page.goto("/students/student-b");await expect(page.getByRole("link",{name:"Report a concern about this student"})).toBeVisible();
+  await fixture(page);
+  await page.route("**/api/users/student-b/profile", route => route.fulfill({ json: {
+    id: "student-b", name: "Synthetic Peer", avatarUrl: null, offeredSkills: [], wantedSkills: [],
+    metrics: { averageRating: null, ratingCount: 0, completedSwaps: 0 },
+  } }));
+  await page.goto("/students/student-b");
+  await page.getByRole("link",{name:"Report a concern about this student"}).click();
+  await expect(page.getByRole("region", { name: "Reported student" })).toContainText("Synthetic Peer");
   await page.goto("/report?userId=STUDENT-A");await expect(page.getByRole("button",{name:"Submit Report",exact:false})).toBeDisabled();
+  await expect(page.getByText(/You cannot report your own account/)).toBeVisible();
 });
 
 for(const status of ["CANCELLED","REJECTED","WITHDRAWN","CONFIRMED"]){

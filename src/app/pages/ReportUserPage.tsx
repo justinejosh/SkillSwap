@@ -3,13 +3,29 @@ import { ArrowLeft } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { API_BASE_URL } from "@/config";
-import { api, authenticatedFetch } from "@/app/lib/api";
+import { api, ApiError, authenticatedFetch } from "@/app/lib/api";
 import { Button } from "@/app/components/ui/button";
-import { currentAccountId } from "@/app/lib/theme";
+import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar";
+import { useVerifiedUser } from "@/app/components/AuthGuard";
+import type { PublicProfile } from "./PublicProfilePage";
+
+type ReportTarget = Pick<PublicProfile, "id" | "name" | "avatarUrl" | "program" | "yearLevel" | "department">;
+type TargetLookup = { kind: "loading" | "invalid" | "unavailable" } | { kind: "ready"; profile: ReportTarget };
 
 export default function ReportUserPage() {
   const [params] = useSearchParams();
-  const [targetId, setTargetId] = useState(params.get("userId") || "");
+  const ids = params.getAll("userId");
+  const targetId = ids.length === 1 ? ids[0].trim() : "";
+  return <ReportForm key={JSON.stringify(ids)} targetId={targetId} hasTarget={ids.length > 0} />;
+}
+
+function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: boolean }) {
+  const student = useVerifiedUser();
+  const isSelf = !!student && targetId.toLowerCase() === student.id.toLowerCase();
+  const validTargetId = !!targetId && targetId.length <= 191 && targetId !== "." && targetId !== "..";
+  const [lookup, setLookup] = useState<TargetLookup>({ kind: "loading" });
+  const [lookupAttempt, setLookupAttempt] = useState(0);
+  const target = lookup.kind === "ready" && validTargetId && !isSelf && student?.role === "USER" ? lookup.profile : null;
   const [reason, setReason] = useState("NO_SHOW");
   const [description, setDescription] = useState("");
   const [reports, setReports] = useState<any[]>([]);
@@ -24,6 +40,25 @@ export default function ReportUserPage() {
 
   const imageSequence = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!validTargetId || isSelf || student?.role !== "USER") return;
+    const controller = new AbortController();
+    api<ReportTarget>(`/users/${encodeURIComponent(targetId)}/profile`, { signal: controller.signal })
+      .then(profile => {
+        if (controller.signal.aborted) return;
+        if (typeof profile?.id !== "string" || profile.id.toLowerCase() !== targetId.toLowerCase() ||
+            typeof profile.name !== "string" || !profile.name.trim()) {
+          setLookup({ kind: "unavailable" });
+          return;
+        }
+        setLookup({ kind: "ready", profile });
+      })
+      .catch(error => {
+        if (!controller.signal.aborted) setLookup({ kind: error instanceof ApiError && error.status === 404 ? "invalid" : "unavailable" });
+      });
+    return () => controller.abort();
+  }, [targetId, validTargetId, isSelf, student?.role, lookupAttempt]);
 
   useEffect(() => {
     let live = true;
@@ -96,8 +131,6 @@ export default function ReportUserPage() {
     if (fileInput.current) fileInput.current.value = "";
   }
 
-  const isSelf =
-    targetId.trim().toLowerCase() === currentAccountId()?.toLowerCase();
   const load = () => api<any[]>("/reports").then(setReports);
 
   useEffect(() => {
@@ -106,18 +139,14 @@ export default function ReportUserPage() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (busy || checkingImage || imageError) return;
-    if (isSelf) {
-      setError("You cannot report yourself. Choose another student's profile.");
-      return;
-    }
+    if (!target || busy || checkingImage || imageError) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
       if (image) {
         const form = new FormData();
-        form.set("targetId", targetId);
+        form.set("targetId", target.id);
         form.set("reason", reason);
         form.set("description", description);
         form.set("evidence", image);
@@ -134,7 +163,7 @@ export default function ReportUserPage() {
       } else {
         await api("/reports", {
           method: "POST",
-          body: JSON.stringify({ targetId, reason, description }),
+          body: JSON.stringify({ targetId: target.id, reason, description }),
         });
       }
       setNotice("Report saved for administrator review.");
@@ -147,6 +176,8 @@ export default function ReportUserPage() {
       setBusy(false);
     }
   }
+
+  const targetAcademic = target && [target.program?.label, target.yearLevel?.name, target.department?.name].filter(Boolean).join(" · ");
 
   return (
     <main className="knoxite-surface min-h-screen text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
@@ -207,32 +238,37 @@ export default function ReportUserPage() {
             {notice}
           </p>
         )}
-        {isSelf && (
-          <p
-            role="status"
-            className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-xs sm:text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300"
-          >
-            You cannot report your own account. Your earlier reports remain available below.
-          </p>
-        )}
-
         <form
           onSubmit={submit}
           className="space-y-4 rounded-3xl border border-slate-200/90 bg-white p-5 sm:p-7 shadow-xs dark:border-slate-800 dark:bg-slate-900"
         >
-          <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-            Student ID
-            <input
-              required
-              value={targetId}
-              onChange={(e) => setTargetId(e.target.value)}
-              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white p-2.5 text-sm font-normal text-slate-900 focus:outline-none focus:ring-2 focus:ring-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-            />
-          </label>
-
-          <p className="text-xs text-slate-500 dark:text-slate-400">
-            Open a student&apos;s public profile and select Report a concern to fill this automatically.
-          </p>
+          <section aria-label="Reported student" className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Reported student</h2>
+            {target ? <div className="flex items-center gap-3">
+              <Avatar className="size-11 rounded-xl">
+                <AvatarImage src={target.avatarUrl ?? undefined} alt="" referrerPolicy="no-referrer" className="object-cover" />
+                <AvatarFallback aria-hidden="true" className="rounded-xl bg-blue-100 font-bold text-blue-800 dark:bg-blue-950 dark:text-blue-200">
+                  {target.name.trim()[0].toUpperCase()}
+                </AvatarFallback>
+              </Avatar>
+              <div className="min-w-0 break-words">
+                <p className="text-sm font-semibold">{target.name}</p>
+                {targetAcademic && <p className="text-xs text-slate-600 dark:text-slate-300">{targetAcademic}</p>}
+              </div>
+            </div> : <p role="status" className="text-sm text-slate-600 dark:text-slate-300">
+              {!hasTarget ? "Open the student's profile and select Report a concern to start a report." :
+                isSelf ? "You cannot report your own account. Your earlier reports remain available below." :
+                !validTargetId || lookup.kind === "invalid" ? "This report link does not identify a student you can report. Start again from the student's profile." :
+                student?.role !== "USER" ? "Only signed-in students can file a report." :
+                lookup.kind === "unavailable" ? "We couldn't load this student's profile." : "Loading student profile…"}
+            </p>}
+            {lookup.kind === "unavailable" && (
+              <Button type="button" variant="outline" size="sm" onClick={() => {
+                setLookup({ kind: "loading" });
+                setLookupAttempt(attempt => attempt + 1);
+              }}>Retry profile lookup</Button>
+            )}
+          </section>
 
           <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
             Reason
@@ -329,7 +365,7 @@ export default function ReportUserPage() {
           )}
 
           <Button
-            disabled={busy || isSelf || checkingImage || !!imageError}
+            disabled={busy || !target || checkingImage || !!imageError}
             className="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-xs"
           >
             {busy ? "Saving..." : "Submit Report"}

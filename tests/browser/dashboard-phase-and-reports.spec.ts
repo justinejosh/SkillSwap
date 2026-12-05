@@ -6,6 +6,8 @@ async function fixture(page:Page){
   await page.route("**/*",async route=>{
     const u=new URL(route.request().url());if(u.origin==="http://127.0.0.1:5174")return route.continue();if(u.origin!=="http://127.0.0.1:5009")return route.abort();const p=u.pathname;
     if(p==="/api/profile")return route.fulfill({json:{id:"viewer",name:"Synthetic Viewer",role:"USER",offeredSkills:[],wantedSkills:[]}});
+    if(p==="/api/users/peer/profile")return route.fulfill({json:{id:"peer",name:"Synthetic Reported Student",avatarUrl:null,
+      program:{label:"Computer Science"},yearLevel:{name:"Second Year"},department:{name:"College of Computing"}}});
     if(p==="/api/auth/session-status")return route.fulfill({json:{enabled:false}});
     if(p==="/api/swaps")return route.fulfill({json:state.swaps});
     if(p==="/api/sessions")return route.fulfill(state.calendarFails?{status:503,json:{error:"Calendar unavailable"}}:{json:state.calendar});
@@ -38,8 +40,40 @@ test("Active Swaps reports agreement, planning, confirmation and review phases i
 
 test("report form explains unavailable private image storage and still submits text only",async({page})=>{
   const state=await fixture(page);await page.goto("/report?userId=peer");await expect(page.getByLabel("Supporting Evidence (Optional)",{exact:true})).toHaveCount(0);await expect(page.getByText("Image attachments are not available yet",{exact:false})).toBeVisible();
+  const target = page.getByRole("region", { name: "Reported student" });
+  await expect(target).toContainText("Synthetic Reported Student");
+  await expect(target).toContainText("Computer Science · Second Year · College of Computing");
+  await expect(target.locator('[data-slot="avatar-fallback"]')).toHaveText("S");
+  await expect(page.getByLabel("Student ID", { exact: true })).toHaveCount(0);
   await page.getByLabel("Description",{exact:true}).fill("Synthetic testing concern only.");await page.getByRole("button",{name:"Submit Report",exact:true}).click();await expect(page.getByRole("status").filter({hasText:"Report saved"})).toBeVisible();expect(state.posts).toEqual([{targetId:"peer",reason:"NO_SHOW",description:"Synthetic testing concern only."}]);
   for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
+});
+
+test("report target stays locked until a valid profile is resolved", async ({ page }) => {
+  const state = await fixture(page);
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  let lookupStatus = 503;
+  await page.route("**/api/users/peer/profile", async route => {
+    await pending;
+    if (lookupStatus === 200) return route.fallback();
+    await route.fulfill({ status: lookupStatus, json: { error: "Synthetic lookup error" } });
+  });
+  const submit = page.getByRole("button", { name: "Submit Report" });
+  await page.goto("/report");
+  await expect(page.getByText(/Open the student's profile/)).toBeVisible();
+  await expect(submit).toBeDisabled();
+  await page.goto("/report?userId=peer");
+  await expect(page.getByText("Loading student profile…")).toBeVisible();
+  await expect(submit).toBeDisabled();
+  release();
+  await expect(page.getByText("We couldn't load this student's profile.")).toBeVisible();
+  await expect(submit).toBeDisabled();
+  lookupStatus = 404;
+  await page.getByRole("button", { name: "Retry profile lookup" }).click();
+  await expect(page.getByText(/This report link does not identify a student/)).toBeVisible();
+  await expect(submit).toBeDisabled();
+  expect(state.posts).toEqual([]);
 });
 
 for(const dark of [false,true])test(`report surface and compact back navigation match Dashboard in ${dark?"dark":"light"} mode`,async({page},info)=>{
