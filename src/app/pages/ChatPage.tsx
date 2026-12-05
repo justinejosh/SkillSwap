@@ -517,7 +517,7 @@ export default function ChatPage() {
                 {selectedPartner.active && <div className="min-h-0 max-h-[24%] shrink overflow-y-auto px-3 pt-2 [&>aside]:p-2 [&>aside]:text-xs [&>aside]:leading-4">
                   <ExchangeGuide userId={currentUser.id} candidates={[{ id: "chat:" + threadId, text: "Plan sessions here. After each session, confirm in Swap Tracking. Your partner confirms independently.", href: "/swap-details/" + encodeURIComponent(threadId), action: "View Swap Tracking" }]} />
                 </div>}
-                <CardContent className="flex-1 overflow-hidden p-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
+                <CardContent className="flex-1 overflow-hidden p-0 [&:last-child]:pb-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
                   <div key={threadId} ref={scrollRef} role="region" aria-label="Conversation messages" tabIndex={0} onScroll={rememberScroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [overflow-anchor:none]">
                     <div className="p-4 sm:p-5 space-y-2.5">
                       {(messages || []).map((m) => {

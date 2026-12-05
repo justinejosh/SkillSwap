@@ -1,19 +1,26 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { CircleHelp } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/app/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/app/components/ui/dialog";
 import { AssessmentLegend } from "./AssessmentBadge";
 
 export function HelpGuideDialog() {
-  const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
-  return <>
-    <Button ref={triggerRef} type="button" variant="ghost" size="icon" onClick={() => setOpen(true)} title="How Knoxite Works" aria-label="How Knoxite Works" className="size-9 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
-      <CircleHelp className="size-5" />
-    </Button>
-    <Dialog open={open} onOpenChange={setOpen}>
-      <DialogContent onCloseAutoFocus={event => { event.preventDefault(); triggerRef.current?.focus(); }} className="max-h-[85dvh] max-w-md overflow-y-auto rounded-3xl border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+  return (
+    <Dialog>
+      <DialogTrigger asChild>
+        <Button ref={triggerRef} data-knoxite-help-trigger type="button" variant="ghost" size="icon" title="How Knoxite Works" aria-label="How Knoxite Works" className="size-9 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
+          <CircleHelp className="size-5" />
+        </Button>
+      </DialogTrigger>
+      <DialogContent onCloseAutoFocus={event => {
+        if (triggerRef.current?.isConnected) return;
+        const replacement = document.querySelector<HTMLButtonElement>("button[data-knoxite-help-trigger]:enabled");
+        if (!replacement?.getClientRects().length) return;
+        event.preventDefault();
+        replacement.focus();
+      }} className="max-h-[85dvh] max-w-md overflow-y-auto rounded-3xl border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
         <DialogHeader>
           <DialogTitle className="text-lg font-black">How Knoxite Works</DialogTitle>
           <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">Quick guide to matching, badges, and rankings.</DialogDescription>
@@ -37,5 +44,5 @@ export function HelpGuideDialog() {
         </div>
       </DialogContent>
     </Dialog>
-  </>;
+  );
 }

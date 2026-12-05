@@ -20,7 +20,7 @@ async function fixture(context: BrowserContext, role: "USER" | "ADMIN" = "USER")
     if (u.origin !== "http://127.0.0.1:5009") return route.abort();
     const path = u.pathname;
     if (path.startsWith("/api/auth/") && ["/api/auth/providers", "/api/auth/recovery-options"].includes(path)) return route.fulfill({ json: path.endsWith("providers") ? { google: { enabled: false } } : { emailDeliveryAvailable: false } });
-    if (path === "/api/auth/session-status" && state.unavailable) return route.abort();
+    if (state.unavailable) return route.abort();
     if (expired()) return route.fulfill({ status: 401, json: { error: "Synthetic session expired" } });
     if (path === "/api/profile") return route.fulfill({ json: { id: "owner", role, name: "Synthetic Owner", email: "ownerlag@fixture.test", avatarUrl: null, offeredSkills: [], wantedSkills: [], metrics: {} } });
     if (path === "/api/auth/session-status") { state.status++; return route.fulfill({ json: timing() }); }
@@ -135,11 +135,15 @@ test("expired or tampered assessment drafts cannot restore invalid answers or ex
 });
 
 test("an unreachable expiry check hides private UI without claiming server revocation", async ({ page, context }) => {
-  const f = await fixture(context); await page.clock.install(); await page.goto("/dashboard");
+  const f = await fixture(context);
+  f.state.last = f.state.now - (f.idle - 299_000);
+  await page.clock.install(); await page.goto("/dashboard");
   await expect.poll(() => f.state.status).toBeGreaterThan(0);
+  await expect(page.getByRole("button", { name: "Stay signed in" })).toBeVisible();
   f.state.unavailable = true;
-  await f.advance(page, f.idle + 1000);
+  await f.advance(page, 300_000);
   await expect(page.getByRole("alertdialog")).toBeVisible();
+  await expect(page.getByRole("alertdialog")).toContainText("Unable to confirm your session");
   await expect(page.getByTitle("Account Menu")).not.toBeVisible();
   await expect(page.getByRole("link", { name: "Return to sign in" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("knoxite_token"))).toBe("synthetic-policy-session");

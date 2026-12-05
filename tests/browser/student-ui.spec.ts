@@ -239,12 +239,34 @@ for (const path of ["/dashboard", "/knox-hub"]) {
       await expect(page.getByText("How matching works", { exact: true })).toHaveCount(0);
       const help = page.getByRole("button", { name: "How Knoxite Works", exact: true });
       await help.focus(); await page.keyboard.press("Enter");
-      await expect(page.getByRole("dialog")).toContainText("WRMR match scores");
+      const helpDialog = page.getByRole("dialog", { name: "How Knoxite Works", exact: true });
+      await expect(helpDialog).toContainText("WRMR match scores");
+      await expect(helpDialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
       await page.keyboard.press("Escape");
+      await expect(helpDialog).toBeHidden();
       await expect(help).toBeFocused();
     });
   }
 }
+
+test("closing Help restores focus to a replacement Help button", async ({ page }) => {
+  await fixture(page);
+  await page.goto("/dashboard");
+  const help = page.getByRole("button", { name: "How Knoxite Works", exact: true });
+  await help.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "How Knoxite Works", exact: true });
+  await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+  await page.locator("button[data-knoxite-help-trigger]").evaluate(trigger => {
+    const replacement = trigger.cloneNode(true) as HTMLButtonElement;
+    replacement.dataset.replacement = "true";
+    trigger.replaceWith(replacement);
+  });
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(help).toHaveAttribute("data-replacement", "true");
+  await expect(help).toBeFocused();
+});
 
 for(const path of ["/dashboard","/knox-hub"]){
   for(const theme of ["light","dark"] as const){
