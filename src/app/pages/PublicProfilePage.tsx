@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { ReciprocalExchange } from "@/app/components/ReciprocalExchange";
 import type { PeerMatch } from "@/app/components/MatchCard";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
@@ -337,9 +338,7 @@ export default function PublicProfilePage() {
               aria-label="Knoxite dashboard"
               className="flex items-center gap-2.5 rounded-lg"
             >
-              <div className="knoxite-student-logo">
-                K
-              </div>
+              <KnoxiteLogo className="size-9" />
               <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
                 Student Portfolio
               </span>

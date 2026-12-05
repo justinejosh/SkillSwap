@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import LegalNoticeDialog from "@/app/components/LegalNoticeDialog";
 import { authenticatedFetch } from "@/app/lib/api";
@@ -226,9 +227,7 @@ export default function ProfilePage() {
               aria-label="Knoxite dashboard"
               className="flex min-w-0 items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300"
             >
-              <div className="knoxite-student-logo">
-                K
-              </div>
+              <KnoxiteLogo className="size-9" />
               <span className="text-lg font-black text-slate-900 dark:text-white tracking-tight">
                 Account Settings
               </span>

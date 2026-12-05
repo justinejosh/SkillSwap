@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
 
@@ -56,9 +57,7 @@ export default function PreviewPage() {
             onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
             className="flex items-center gap-2.5 cursor-pointer"
           >
-            <div className="size-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-xs shadow-blue-600/20">
-              K
-            </div>
+            <KnoxiteLogo className="size-9" />
             <span className="text-xl font-black text-slate-900 tracking-tight">
               Knoxite
             </span>
@@ -203,9 +202,7 @@ export default function PreviewPage() {
 
       <footer className="relative z-10 pb-12 pt-8 px-6 max-w-5xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
         <div className="flex items-center gap-2">
-          <div className="size-6 bg-blue-600 rounded-lg flex items-center justify-center text-white font-black text-xs">
-            K
-          </div>
+          <KnoxiteLogo className="size-6" />
           <span className="font-bold text-slate-800">Knoxite</span>
           <span>Knowledge Exchange Site</span>
         </div>

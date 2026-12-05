@@ -391,6 +391,9 @@ test("practice swap completes a bilateral two-session exchange without mutation 
   const next = dialog.getByRole("button", { name: "Next", exact: true });
   await expect(dialog.getByRole("heading", { name: "Find a compatible student" })).toBeFocused();
   await expect(dialog.getByText("Practice Mode", { exact: true })).toBeVisible();
+  await expect(dialog.locator("[data-practice-target]")).toContainText("Mika Santos");
+  await expect(dialog.locator(".knoxite-practice-popover")).toContainText("can teach what you want");
+  await expect(page.locator(".driver-overlay")).toHaveCount(0);
   await expect(next).toBeDisabled();
   await click("Choose Mika as practice partner");
   await next.click();
@@ -419,7 +422,8 @@ test("practice swap completes a bilateral two-session exchange without mutation 
   await next.click();
   const submit = dialog.getByRole("button", { name: "Submit practice rating" });
   await expect(submit).toBeDisabled();
-  await dialog.getByRole("combobox", { name: "Practice rating" }).selectOption("4");
+  await dialog.getByRole("radio", { name: "4 out of 5 stars" }).press("Space");
+  await expect(dialog.getByRole("radio", { name: "4 out of 5 stars" })).toBeChecked();
   await submit.click();
   await expect(dialog.getByRole("status")).toContainText("Waiting for Mika’s evaluation");
   await expect(dialog.getByRole("button", { name: "Finish" })).toHaveCount(0);
@@ -432,6 +436,7 @@ test("practice swap completes a bilateral two-session exchange without mutation 
 
 test("practice swap resets on restart, skip and keyboard exit", async ({ page }) => {
   await fixture(page, "CONFIRMED", "dark");
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 320, height: 560 });
   await page.goto("/dashboard");
   const help = page.getByRole("button", { name: "How Knoxite Works" });
@@ -443,6 +448,7 @@ test("practice swap resets on restart, skip and keyboard exit", async ({ page })
   await practice.press("Enter");
   await expect(dialog.getByRole("heading", { name: "Find a compatible student" })).toBeFocused();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+  await expect(dialog.locator(".knoxite-practice-popover")).toHaveCSS("animation-name", "none");
   expect(await dialog.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   await choose.press("Enter");
   await next.press("Enter");
@@ -462,6 +468,31 @@ test("practice swap resets on restart, skip and keyboard exit", async ({ page })
   await help.press("Enter");
   await practice.press("Enter");
   await expect(next).toBeDisabled();
+});
+
+test("official Knoxite logo loads in public, student and administrator shells", async ({ page }) => {
+  const state = await fixture(page, "COMPLETED", "dark");
+  state.swaps = [{ id: "swap-a", status: "CONFIRMED", requesterId: "student-a", receiverId: "student-b",
+    requester: state.activeUser, receiver: { id: "student-b", name: "Synthetic Partner" },
+    offeredSkill: { name: "Python" }, wantedSkill: { name: "SQL" } }];
+  const logo = page.locator("img[data-knoxite-logo]");
+  async function expectLogo(path: string) {
+    await expect(logo.first(), `Visible logo at ${path}`).toBeVisible();
+    await expect.poll(() => logo.evaluateAll(images => images.every(node => {
+      if (!(node instanceof HTMLImageElement) || !node.complete || node.naturalWidth === 0) return false;
+      const { width, height } = node.getBoundingClientRect();
+      return width > 0 && width === height;
+    })), { message: `Loaded square logo at ${path}` }).toBe(true);
+  }
+  for (const path of ["/", "/login", "/signup", "/recover-account", "/reset-password", "/dashboard", "/knox-hub", "/chat"]) {
+    await page.goto(path);
+    await expect(page.locator('link[rel="icon"]')).toHaveAttribute("href", "/knoxite.svg");
+    await expectLogo(path);
+  }
+  state.activeUser.role = "ADMIN";
+  await page.goto("/admin-dashboard");
+  await expect(page.getByRole("link", { name: "Knoxite administration" }).locator("img")).toHaveAttribute("src", "/knoxite.svg");
+  await expectLogo("/admin-dashboard");
 });
 
 for(const path of ["/dashboard","/knox-hub"]){

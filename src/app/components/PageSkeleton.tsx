@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Skeleton } from "@/app/components/ui/skeleton";
 import { cn } from "@/app/components/ui/utils";
+import { KnoxiteLogo } from "./KnoxiteLogo";
 
 type Layout = "neutral" | "dashboard" | "cards" | "profile" | "messages" | "list" | "form" | "table";
 function Bar({ className }: { className?: string }) {
@@ -38,7 +39,7 @@ export function LoadingContent({ layout = "cards", label, className }: { layout?
 
 export function PageSkeleton({ layout = "neutral", label }: { layout?: Layout; label: string }) {
   return <div className="min-h-dvh knoxite-surface p-4 sm:p-6"><div className="mx-auto max-w-7xl space-y-6">
-    <div aria-hidden="true" className="flex h-16 items-center justify-between rounded-2xl border border-slate-200 bg-white px-5 dark:border-slate-800 dark:bg-slate-900"><Bar className="h-8 w-28" /><Bar className="h-8 w-20" /></div>
+    <div aria-hidden="true" className="flex h-16 items-center justify-between rounded-2xl border border-slate-200 bg-white px-5 dark:border-slate-800 dark:bg-slate-900"><div className="flex min-w-0 items-center gap-2"><KnoxiteLogo /><Bar className="h-6 w-20" /></div><Bar className="h-8 w-20" /></div>
     <LoadingContent layout={layout} label={label} />
   </div></div>;
 }

@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { DeleteReplyButton } from "@/app/components/DeleteReplyButton";
 import { PageSkeleton } from "@/app/components/PageSkeleton";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
@@ -173,9 +174,7 @@ export default function PostDetailsPage() {
               aria-label="Knoxite dashboard"
               className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300"
             >
-              <div className="size-9 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-600/25">
-                K
-              </div>
+              <KnoxiteLogo className="size-9" />
               <div className="flex items-baseline gap-2">
                 <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
                   Thread Details

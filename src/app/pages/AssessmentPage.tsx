@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { ArrowLeft, Clock3 } from "lucide-react";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { AdvancedAssessmentScope } from "@/app/components/AdvancedAssessmentScope";
@@ -203,7 +204,7 @@ export default function AssessmentPage() {
             <Button asChild variant="ghost" size="icon" className="knoxite-student-back">
               <Link to="/my-skills" aria-label="Back to My Skills"><ArrowLeft className="size-5" aria-hidden="true" /></Link>
             </Button>
-            <span className="knoxite-student-logo" aria-hidden="true">K</span>
+            <KnoxiteLogo className="size-9" />
             <span className="min-w-0 text-xl font-black tracking-tight">Skill Assessment</span>
           </div>
         </header>

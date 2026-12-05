@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { VerifyEmailDialog } from "@/app/components/VerifyEmailDialog";
 import { passwordGuidance, passwordPolicyError } from "@/app/lib/passwordPolicy";
 import { PasswordInput } from "@/app/components/PasswordInput";
@@ -189,9 +190,7 @@ export default function SignupPage() {
               aria-label="Back to Knoxite home"
               className="mx-auto inline-flex items-center gap-2 group cursor-pointer"
             >
-              <div className="size-8 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-base shadow-xs shadow-blue-600/20 group-hover:bg-blue-700 transition-colors">
-                K
-              </div>
+              <KnoxiteLogo className="size-8" />
             </button>
 
             <CardTitle className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-slate-100 tracking-tight">

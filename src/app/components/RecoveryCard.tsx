@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { Card, CardContent, CardHeader } from "./ui/card";
@@ -33,9 +34,7 @@ export function RecoveryCard({
             aria-label="Back to Knoxite home"
             className="mx-auto inline-flex items-center gap-2 group"
           >
-            <div className="size-8 rounded-xl bg-blue-600 flex items-center justify-center text-white font-black text-base shadow-xs shadow-blue-600/20 group-hover:bg-blue-700 transition-colors">
-              K
-            </div>
+            <KnoxiteLogo className="size-8" />
           </Link>
           <h1 className="text-3xl sm:text-4xl font-black tracking-tight text-slate-900 dark:text-slate-100">
             {title}

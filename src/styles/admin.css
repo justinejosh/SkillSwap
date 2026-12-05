@@ -49,11 +49,6 @@
   padding: 1.5rem 1rem;
 }
 .admin-console .admin-brand { letter-spacing: -.035em; font-size: 1.4rem; }
-.admin-console .admin-brand-mark {
-  display: grid; place-items: center; width: 42px; height: 42px; padding: 0;
-  background: linear-gradient(145deg, #2563eb, #1d4ed8); border-radius: 14px;
-  box-shadow: 0 4px 10px rgb(37 99 235 / 16%); font-size: 1.3rem;
-}
 .admin-console .admin-sidebar > p { margin: 1.8rem .8rem 1rem; letter-spacing: .12em; font-size: .6875rem; color: var(--admin-muted); }
 .admin-console .admin-nav-link { position: relative; min-height: 46px; padding: .7rem .8rem; font-size: .875rem; font-weight: 550; letter-spacing: -.01em; }
 .admin-console .admin-nav-link:not([aria-current]) { color: var(--admin-muted); }

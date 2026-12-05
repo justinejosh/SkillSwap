@@ -84,6 +84,9 @@ test("onboarding follows the verified student in a shared browser and can be rep
   await fixture(page);
   await page.goto("/dashboard");
   await expectTarget(page, "tour-knoxhub");
+  const help = page.getByRole("button", { name: "How Knoxite Works" });
+  await help.dispatchEvent("click");
+  await expect(page.getByRole("dialog", { name: "How Knoxite Works" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.locator(".driver-overlay")).toHaveCount(0);
   await page.evaluate(() => {

@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { ReactNode, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { Menu, Moon, Sun, LogOut, LayoutDashboard, ChartNoAxesCombined, Star, Users, BookOpenCheck, MessagesSquare, Flag, Trophy, ShieldCheck, GraduationCap, ChevronRight } from "lucide-react";
@@ -22,7 +23,7 @@ export function AdminShell({title,children}:{title:string;children:ReactNode}) {
   return <div className="admin-console knoxite-surface min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
     <div className="mx-auto grid max-w-[1600px] md:grid-cols-[250px_minmax(0,1fr)]">
       <aside className="admin-sidebar border-b border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:sticky md:top-0 md:h-screen md:overflow-y-auto md:border-b-0 md:border-r">
-        <div className="flex items-center justify-between gap-3"><Link to="/admin-dashboard" className="admin-brand flex items-center gap-3 text-lg font-bold"><span className="admin-brand-mark rounded-xl bg-blue-600 px-3 py-2 text-white">K</span>Knoxite<span className="sr-only"> administration</span></Link><Button variant="outline" size="icon" className="size-11 md:hidden" aria-label="Administrator navigation" aria-expanded={open} aria-controls="admin-navigation" onClick={()=>setOpen(!open)}><Menu className="size-4"/></Button></div>
+        <div className="flex items-center justify-between gap-3"><Link to="/admin-dashboard" className="admin-brand flex items-center gap-3 text-lg font-bold"><KnoxiteLogo className="size-[42px]" />Knoxite<span className="sr-only"> administration</span></Link><Button variant="outline" size="icon" className="size-11 md:hidden" aria-label="Administrator navigation" aria-expanded={open} aria-controls="admin-navigation" onClick={()=>setOpen(!open)}><Menu className="size-4"/></Button></div>
         <p className="mt-3 text-xs font-semibold text-slate-600 dark:text-slate-300">ADMINISTRATION</p>
         <nav id="admin-navigation" aria-label="Admin navigation" className={`${open?"block":"hidden"} mt-4 space-y-1 md:block`}>
           {adminNavigation.map(([label,href],index)=>{const Icon=navigationIcons[index];const target=new URL(href,"http://admin.local"),active=location.pathname===target.pathname&&((section||"")===(target.searchParams.get("section")||"")||(href==="/admin/assessments"&&section==="import"));return <Link key={href} to={href} onClick={()=>setOpen(false)} aria-current={active?"page":undefined} className="admin-nav-link flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-blue-600"><Icon className="size-[18px] shrink-0" aria-hidden="true"/><span>{label}</span></Link>;})}

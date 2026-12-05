@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { SessionHistoryLink } from "@/app/components/SessionHistoryLink";
 import { PageSkeleton } from "@/app/components/PageSkeleton";
 import { ExchangeSummary } from "@/app/components/ExchangeSummary";
@@ -291,9 +292,7 @@ export default function SwapAgreementPage() {
                 onClick={() => navigate("/dashboard")}
                 className="flex min-w-0 cursor-pointer items-center gap-2.5"
               >
-                <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-lg font-black text-white shadow-md shadow-blue-600/25">
-                  K
-                </div>
+                <KnoxiteLogo className="size-9" />
                 <h1 className="truncate text-lg font-black tracking-tight text-slate-900 dark:text-white sm:text-xl">
                   Skill Swap Agreement
                 </h1>
@@ -434,9 +433,7 @@ export default function SwapAgreementPage() {
               onClick={() => navigate("/dashboard")}
               className="flex items-center gap-2.5 cursor-pointer"
             >
-              <div className="knoxite-student-logo">
-                K
-              </div>
+              <KnoxiteLogo className="size-9" />
               <div className="flex items-baseline gap-2">
                 <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
                   Review Agreement

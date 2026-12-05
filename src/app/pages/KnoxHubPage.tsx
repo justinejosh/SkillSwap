@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
@@ -240,9 +241,7 @@ export default function KnoxHubPage() {
               aria-label="Knoxite dashboard"
               className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300"
             >
-              <div className="knoxite-student-logo">
-                K
-              </div>
+              <KnoxiteLogo className="size-9" />
               <div className="flex items-baseline gap-2">
                 <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
                   KnoxHub

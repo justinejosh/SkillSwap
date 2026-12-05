@@ -4,6 +4,7 @@ import { Button } from "@/app/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/app/components/ui/dialog";
 import { AssessmentLegend } from "./AssessmentBadge";
 import { SkillSwapPractice } from "./SkillSwapPractice";
+import { KnoxiteLogo } from "./KnoxiteLogo";
 
 export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } = {}) {
   const [open, setOpen] = useState(false);
@@ -22,6 +23,7 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
 
   return (
     <Dialog open={open} onOpenChange={next => {
+      if (next && document.querySelector(".driver-overlay")) return;
       if (next) setPracticing(false);
       setOpen(next);
     }}>
@@ -54,13 +56,13 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
         if (!replacement?.getClientRects().length) return;
         event.preventDefault();
         replacement.focus();
-      }} className="max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+      }} className={`max-h-[85dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-3xl border-slate-200 bg-white p-4 text-slate-900 sm:p-6 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 ${practicing ? "max-w-lg sm:max-w-lg" : "max-w-md sm:max-w-md"}`}>
         {open && practicing ? <SkillSwapPractice onExit={() => {
           returningToHelp.current = true;
           setPracticing(false);
         }} /> : !practicing && <>
         <DialogHeader>
-          <DialogTitle className="text-lg font-black">How Knoxite Works</DialogTitle>
+          <DialogTitle className="flex items-center justify-center gap-2 text-lg font-black sm:justify-start"><KnoxiteLogo className="size-7" />How Knoxite Works</DialogTitle>
           <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">Quick guide to matching, badges, and rankings.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap gap-2">
@@ -68,7 +70,8 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
             replay.current = true;
             setOpen(false);
           }}>Replay onboarding tour</Button>}
-          <Button ref={practiceButton} type="button" onClick={() => setPracticing(true)}>Practice a skill swap</Button>
+          <Button ref={practiceButton} type="button" className="rounded-lg bg-blue-600 text-white hover:bg-blue-700"
+            onClick={() => setPracticing(true)}>Practice a skill swap</Button>
         </div>
         <div className="space-y-3 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
           <div>

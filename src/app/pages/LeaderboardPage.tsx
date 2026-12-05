@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
 import { PageSkeleton } from "@/app/components/PageSkeleton";
 import { useState, useEffect } from "react";
@@ -81,9 +82,7 @@ export default function LeaderboardPage() {
               onClick={() => navigate("/dashboard")}
               className="flex min-w-0 items-center gap-2.5 cursor-pointer"
             >
-              <div className="size-9 shrink-0 bg-blue-600 rounded-xl flex items-center justify-center text-white font-black text-lg shadow-md shadow-blue-600/25">
-                K
-              </div>
+              <KnoxiteLogo className="size-9" />
               <div className="flex min-w-0 items-baseline gap-2">
                 <h1 className="truncate text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-tight">
                   Leaderboard

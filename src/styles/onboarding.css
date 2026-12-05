@@ -22,6 +22,24 @@
   --tour-border: #475569;
   --tour-focus: #60a5fa;
 }
+
+/* Practice stays inside the dialog so its highlighted controls share the
+   dialog's keyboard focus and never compete with Driver's page overlay. */
+.knoxite-practice-target {
+  box-shadow: 0 0 0 2px var(--color-blue-500), 0 0 0 100vmax color-mix(in srgb, var(--color-slate-950) 28%, transparent);
+}
+.knoxite-practice-popover {
+  @apply relative rounded-2xl border border-slate-300 bg-white px-4 py-3 leading-relaxed text-slate-600 shadow-sm dark:border-slate-600 dark:bg-slate-900 dark:text-slate-300;
+}
+.knoxite-practice-popover::before {
+  content: "";
+  @apply absolute -top-1.5 left-6 size-3 rotate-45 border-l border-t border-inherit bg-inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .knoxite-practice-popover {
+    animation: knoxite-tour-enter 200ms ease-out both;
+  }
+}
 .knoxite-tour-popover .driver-popover-title {
   padding-right: 44px;
   color: var(--tour-text);

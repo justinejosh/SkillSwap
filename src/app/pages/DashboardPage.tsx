@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { DashboardInbox, type InboxPanel } from "@/app/components/DashboardInbox";
 import { useStudentNotices } from "@/app/components/StudentNotifications";
 import { ExchangeGuide } from "@/app/components/ExchangeGuide";
@@ -225,9 +226,7 @@ export default function DashboardPage() {
             onClick={() => navigate("/dashboard")}
             className="flex items-center gap-2.5 cursor-pointer"
           >
-            <div className="knoxite-student-logo">
-              K
-            </div>
+            <KnoxiteLogo className="size-9" />
             <div className="flex items-baseline gap-2">
               <span className="hidden min-[360px]:inline text-xl font-black text-slate-900 dark:text-white tracking-tight">
                 Knoxite

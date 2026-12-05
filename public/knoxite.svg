@@ -1,0 +1,32 @@
+<svg viewBox="0 0 320 320" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Knoxite Logo">
+  <defs>
+
+    <linearGradient id="knoxiteBg" x1="0" y1="0" x2="320" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3370FF"></stop>
+      <stop offset="100%" stop-color="#0D42D9"></stop>
+    </linearGradient>
+
+
+    <linearGradient id="glassRim" x1="0" y1="0" x2="320" y2="320" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.45"></stop>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.05"></stop>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"></stop>
+    </linearGradient>
+
+
+    <filter id="monoShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#06227A" flood-opacity="0.35"></feDropShadow>
+    </filter>
+  </defs>
+
+
+  <rect width="320" height="320" rx="76" fill="url(#knoxiteBg)"></rect>
+
+
+  <rect x="3" y="3" width="314" height="314" rx="73" stroke="url(#glassRim)" stroke-width="6"></rect>
+
+
+  <g filter="url(#monoShadow)">
+    <path transform="translate(33 45) scale(0.73)" d="M148 86C150 54 154 25 162 0H218C207 35 201 74 201 112C201 131.7 203.3 151.1 205.3 170L289 91H349L249 203L349 315H289L201 229C199 261 195 290 187 315H131C142 280 148 241 148 203C148 183.3 145.7 163.9 143.7 145L60 224H0L100 112L0 0H60L148 86Z" fill="#FFFFFF"></path>
+  </g>
+</svg>

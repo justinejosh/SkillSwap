@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { FormEvent, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -39,7 +40,7 @@ export default function ReputationPage() {
           <Button asChild variant="ghost" size="icon" className="knoxite-student-back text-blue-600 dark:text-blue-300">
             <Link to={swapId ? `/swap-details/${encodeURIComponent(swapId)}` : "/dashboard"} aria-label="Back to Exchange"><ArrowLeft aria-hidden="true" className="size-5" /></Link>
           </Button>
-          <span className="knoxite-student-logo" aria-hidden="true">K</span>
+          <KnoxiteLogo className="size-9" />
           <h1 className="text-lg font-black sm:text-xl">Rate Your Swap Partner</h1>
         </div>
       </header>

@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { ChatMessageText } from "@/app/components/ChatMessageText";
 import { ExchangeGuide } from "@/app/components/ExchangeGuide";
 import { useStudentNotices } from "@/app/components/StudentNotifications";
@@ -375,9 +376,7 @@ export default function ChatPage() {
             onClick={() => navigate("/dashboard")}
             className="flex items-center gap-2.5 cursor-pointer"
           >
-            <div className="knoxite-student-logo">
-              K
-            </div>
+            <KnoxiteLogo className="size-9" />
             <div className="flex items-baseline gap-2">
               <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
                 Chat

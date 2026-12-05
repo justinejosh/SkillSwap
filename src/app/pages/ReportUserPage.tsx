@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { ArrowLeft } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -171,9 +172,7 @@ export default function ReportUserPage() {
               aria-label="Knoxite dashboard"
               className="flex items-center gap-2.5 rounded-lg"
             >
-              <div className="knoxite-student-logo">
-                K
-              </div>
+              <KnoxiteLogo className="size-9" />
               <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
                 Report Concern
               </span>

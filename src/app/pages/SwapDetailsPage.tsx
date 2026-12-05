@@ -1,3 +1,4 @@
+import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { SessionHistoryLink } from "@/app/components/SessionHistoryLink";
 import { ExchangeSummary } from "@/app/components/ExchangeSummary";
 import { authenticatedFetch, api } from "@/app/lib/api";
@@ -196,9 +197,7 @@ export default function SwapDetailsPage() {
               onClick={() => navigate("/dashboard")}
               className="flex min-w-0 cursor-pointer items-center gap-2.5"
             >
-              <div className="hidden size-9 shrink-0 items-center justify-center rounded-xl bg-blue-600 text-lg font-black text-white shadow-md shadow-blue-600/25 min-[400px]:flex">
-                K
-              </div>
+              <KnoxiteLogo className="hidden min-[400px]:block size-9" />
               <h1 className="truncate text-lg font-black tracking-tight text-slate-900 dark:text-white sm:text-xl">
                 Swap Tracking
               </h1>
