@@ -526,6 +526,8 @@ for (const path of ["/dashboard", "/knox-hub"]) {
       exact: true,
     });
     await expect(group).toBeVisible();
+    const heading = group.getByRole("heading", { name: "New & Unranked Students (1)", exact: true });
+    expect((await heading.boundingBox())!.height).toBeGreaterThan(10);
     await expect(group.getByText("Unranked", { exact: true })).toBeVisible();
     await group.getByRole("button", { name: "Show", exact: true }).click();
     await expect(group.getByText("Match Details", { exact: true })).toHaveCount(0);
@@ -1081,3 +1083,138 @@ test("supported assessment navigation keeps its destination and shows the empty 
   await expect(page.getByRole("heading",{name:"Your assessment history",exact:true})).toBeVisible();await expect(page.getByText("No attempts yet.",{exact:true})).toBeVisible();
   const back=page.getByRole("link",{name:"Back to My Skills",exact:true});await expect(back).toHaveAttribute("data-slot","button");await back.focus();await page.keyboard.press("Enter");await expect(page).toHaveURL(/my-skills$/);
 });
+for (const path of ["/dashboard", "/knox-hub"]) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`expandable match cards pack independently on ${path} in ${theme}`, async ({ page }, info) => {
+      const state = await fixture(page);
+      await page.addInitScript(theme => {
+        localStorage.setItem("knoxite:onboarding:v1:owner", "true");
+        localStorage.setItem("theme_owner", theme);
+      }, theme);
+      const longSkill = "Foundations of Applied Data Visualization and Interactive Programming ".repeat(2).trim();
+      const unranked = Array.from({ length: 3 }, (_, i) => unrankedPeer(
+        `unranked-${i}`, i === 2 ? "Synthetic Student With an Unusually Long Name for Narrow Cards" : `Unranked Student ${i + 1}`,
+      ));
+      const ranked = [99, 94, 88, 80].map((score, i) => ({
+        ...unrankedPeer(`ranked-${i}`, `Ranked Student ${i + 1}`), matchScore: score,
+      }));
+      const general = Array.from({ length: 4 }, (_, i) => ({
+        ...unrankedPeer(`listing-${i}`, `Listing Student ${i + 1}`),
+        isReciprocal: false,
+      }));
+      for (const peer of [...unranked, ...ranked, ...general]) {
+        peer.offeredSkills[0].name = longSkill;
+        peer.matchingOfferedSkills[0].name = longSkill;
+      }
+      state.matches.push(...ranked, ...unranked, ...(path === "/knox-hub" ? general : []));
+      await page.goto(path);
+      if (path === "/knox-hub") {
+        await page.getByRole("region", { name: "Skill Supply and Demand" }).getByRole("button").filter({ has: page.getByText(longSkill, { exact: true }) }).click();
+      }
+      await expect(page.locator("html")).toHaveClass(theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b).*$/);
+      const sections = [
+        { label: "New & Unranked Students (3)", peers: unranked, match: true },
+        { label: "Ranked Student Matches (4)", peers: ranked, match: true },
+        ...(path === "/knox-hub" ? [{ label: "Student Skills (4)", peers: general, match: false }] : []),
+      ];
+      const mobile = info.project.name === "mobile";
+      for (const { label, peers, match } of sections) {
+        const group = page.getByRole("region", { name: label, exact: true });
+        if (peers === unranked) {
+          const heading = group.getByRole("heading", { name: label, exact: true });
+          await expect(heading).toBeVisible();
+          expect((await heading.boundingBox())!.height).toBeGreaterThan(10);
+          await expect(group.getByText("These students are not ranked yet — you can still request a skill swap.", { exact: true })).toBeVisible();
+          await expect(group.getByTitle("Teaches: " + longSkill)).toHaveCount(unranked.length);
+        }
+        const cards = group.getByRole("article");
+        expect(await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label"))))
+          .toEqual(peers.map(peer => `${peer.name} ${match ? "compatible match" : "student profile"}`));
+        if (peers === ranked) {
+          expect(await cards.getByText("% Match Score", { exact: false }).allTextContents())
+            .toEqual(["99.0% Match Score", "94.0% Match Score", "88.0% Match Score", "80.0% Match Score"]);
+        }
+        const toggles = cards.getByRole("button", { name: /^(Show|Hide)$/ });
+        const first = toggles.nth(0);
+        const second = toggles.nth(1);
+        const positions = () => cards.evaluateAll(nodes => nodes.map(node => {
+          const { top, bottom, left, right, width, height } = node.getBoundingClientRect();
+          return { top, bottom, left, right, width, height };
+        }));
+        const checkPacking = async (columns: number) => {
+          await expect.poll(async () => {
+            const bounds = await positions();
+            const validOrder = peers !== ranked || bounds.every((card, i) => {
+              if (i === 0) return true;
+              const previous = bounds[i - 1];
+              return card.top > previous.top || (Math.abs(card.top - previous.top) < 1 && card.left > previous.left);
+            });
+            const validGaps = bounds.every((card, i) => {
+              const above = bounds.slice(0, i).reverse().find(candidate => Math.abs(candidate.left - card.left) < 1);
+              if (above) return Math.abs(card.top - above.bottom - 16) < 1;
+              return i === 0 || (columns > 1 && card.left >= bounds[0].right && Math.abs(card.top - bounds[0].top) < 1);
+            });
+            return { validOrder, validGaps };
+          }).toEqual({ validOrder: true, validGaps: true });
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+        };
+        const columns = mobile ? 1 : 2;
+        await expect(group.getByRole("button", { name: "Show", exact: true })).toHaveCount(peers.length);
+        await checkPacking(columns);
+        const collapsed = await positions();
+        if (peers === unranked) await group.screenshot({ path: info.outputPath("collapsed.png"), animations: "disabled" });
+
+        await first.focus();
+        await page.keyboard.press("Enter");
+        await expect(first).toHaveAttribute("aria-expanded", "true");
+        await expect(first).toBeFocused();
+        await checkPacking(columns);
+        const firstExpanded = await positions();
+        expect(firstExpanded[0].height).toBeGreaterThan(collapsed[0].height);
+        expect(firstExpanded[1].height).toBe(collapsed[1].height);
+        if (!mobile && peers !== ranked && peers.length > 3) {
+          expect(firstExpanded[3].top - firstExpanded[1].top).toBe(collapsed[3].top - collapsed[1].top);
+        }
+        if (peers === unranked || peers === ranked || peers === general) {
+          const file = peers === ranked ? "ranked-first-expanded.png" : peers === general ? "listings-first-expanded.png" : "first-expanded.png";
+          await group.screenshot({ path: info.outputPath(file), animations: "disabled" });
+        }
+
+        await first.focus();
+        await page.keyboard.press("Tab");
+        await expect(cards.nth(0).getByRole("link", { name: "View Profile to See Skills" })).toBeFocused();
+        if (match) {
+          await page.keyboard.press("Tab");
+          await expect(cards.nth(0).getByRole("button", { name: "Request Swap" })).toBeFocused();
+        } else {
+          await expect(cards.getByRole("button", { name: "Request Swap" })).toHaveCount(0);
+        }
+        await page.keyboard.press("Tab");
+        await expect(second).toBeFocused();
+        await page.keyboard.press("Space");
+        await expect(second).toHaveAttribute("aria-expanded", "true");
+        await checkPacking(columns);
+        if (peers === unranked) await group.screenshot({ path: info.outputPath("both-expanded.png"), animations: "disabled" });
+
+        await first.press("Enter");
+        await expect(first).toHaveAttribute("aria-expanded", "false");
+        await expect(second).toHaveAttribute("aria-expanded", "true");
+        await checkPacking(columns);
+        if (peers === unranked) await group.screenshot({ path: info.outputPath("second-expanded.png"), animations: "disabled" });
+        await second.press("Enter");
+        await expect(second).toHaveAttribute("aria-expanded", "false");
+        await expect.poll(async () => (await positions()).map(card => card.height)).toEqual(collapsed.map(card => card.height));
+        if (peers === unranked) {
+          const original = page.viewportSize()!;
+          await first.press("Enter");
+          await page.setViewportSize({ width: mobile ? 1280 : 320, height: original.height });
+          await checkPacking(mobile ? 2 : 1);
+          await expect(first).toHaveAttribute("aria-expanded", "true");
+          await page.setViewportSize(original);
+          await first.press("Enter");
+          await checkPacking(columns);
+        }
+      }
+    });
+  }
+}
