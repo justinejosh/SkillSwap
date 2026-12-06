@@ -6,6 +6,9 @@ async function fixture(page: Page, method: "password" | "google" | "off" = "pass
     offeredSkills: [], wantedSkills: [], metrics: { uniqueRatingPartners: 0, ratingCount: 0, averageRating: null, completedSwaps: null } };
   let cancelled = false;
   let photoAttempts = 0;
+  const createdAt = "2026-01-01T10:30:00Z";
+  const expiresAt = "2026-01-02T10:30:00Z";
+  const edgeUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/130.0 Safari/537.36 Edg/130.0";
   await page.addInitScript(() => {
     if (!sessionStorage.getItem("account-fixture")) {
       localStorage.setItem("knoxite_token", "synthetic-student-token");
@@ -36,6 +39,11 @@ async function fixture(page: Page, method: "password" | "google" | "off" = "pass
     if (methodName === "POST") requests.push({ path, body: route.request().postDataJSON() });
     if (path === "/profile" || path === "/profile/") return route.fulfill({ json: student });
     if (path === "/academic-options") return route.fulfill({ json: { programs: [], yearLevels: [] } });
+    if (path === "/auth/sessions") return route.fulfill({ json: [
+      { id: "edge", userAgent: edgeUserAgent, current: true, createdAt, expiresAt },
+      { id: "firefox", userAgent: "Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/133.0", current: false, createdAt, expiresAt },
+      { id: "unknown", userAgent: "Synthetic custom client", current: false, createdAt, expiresAt },
+    ] });
     if (path === "/auth/session-status") return route.fulfill({ json: { enabled: false } });
     if (path === "/account/deletion" && methodName === "GET") return route.fulfill({
       json: method === "off" ? { enabled: false } : { enabled: true, method, clientId: "synthetic-client" },
@@ -62,7 +70,7 @@ async function fixture(page: Page, method: "password" | "google" | "off" = "pass
 
 test("account deletion requires explicit password proof and clears local session only after success", async ({ page }) => {
   const requests = await fixture(page);
-  await page.goto("/profile");
+  await page.goto("/security");
   await page.getByRole("button", { name: "Delete Account", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Permanently delete your account?" });
   const submit = dialog.getByRole("button", { name: "Permanently Delete Account" });
@@ -71,7 +79,7 @@ test("account deletion requires explicit password proof and clears local session
   await dialog.getByLabel("Current password").fill("wrong");
   await submit.click();
   await expect(dialog.getByRole("alert")).toHaveText("Current password is incorrect.");
-  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page).toHaveURL(/\/security$/);
   await dialog.getByLabel("Current password").fill("correct-synthetic-password");
   await submit.click();
   await expect(page).toHaveURL(/\/login$/);
@@ -85,7 +93,7 @@ test("account deletion requires explicit password proof and clears local session
 
 test("Google-only deletion requests a separate challenge only after explicit confirmation", async ({ page }) => {
   const requests = await fixture(page, "google");
-  await page.goto("/profile");
+  await page.goto("/security");
   await page.getByRole("button", { name: "Delete Account", exact: true }).click();
   await expect(page.getByRole("button", { name: "Verify with Google" })).toBeDisabled();
   expect(requests.filter(request => request.path.startsWith("/account/deletion"))).toHaveLength(0);
@@ -134,13 +142,47 @@ test("account security opens from the dark Dashboard menu using the keyboard and
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/security$/);
   await expect(page.locator("html")).toHaveClass(/dark/);
-  await expect(page.getByRole("heading", { name: "Account security", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Account Security", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Danger Zone" })).toHaveCount(0);
   await page.getByRole("link", { name: "Back to Dashboard" }).click();
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
   await trigger.click();
   await settings.click();
   await expect(page).toHaveURL(/\/profile$/);
   await expect(page.getByRole("button", { name: "Delete Account", exact: true })).toHaveCount(0);
+});
+
+test("Profile links to the only deletion workflow and Security describes sessions without raw user agents", async ({ page }) => {
+  await fixture(page);
+  await page.setViewportSize({ width: 320, height: 760 });
+  await page.goto("/profile");
+  const securityLink = page.getByRole("link", { name: "Account Security", exact: true });
+  await expect(securityLink).toBeVisible();
+  await expect(page.getByRole("button", { name: "Delete Account", exact: true })).toHaveCount(0);
+  await securityLink.click();
+  const sessions = page.getByRole("region", { name: "Active sessions" });
+  await expect(sessions.getByText("Microsoft Edge on Windows")).toBeVisible();
+  await expect(sessions.getByText("Firefox on Linux")).toBeVisible();
+  await expect(sessions.getByText("Unknown device")).toBeVisible();
+  await expect(sessions.getByRole("listitem").filter({ hasText: "Microsoft Edge on Windows" })).toContainText("Current session");
+  await expect(sessions.locator("time").first()).toHaveAttribute("datetime", "2026-01-01T10:30:00Z");
+  await expect(sessions).not.toContainText("Mozilla/5.0");
+  await expect(sessions).not.toContainText("Synthetic custom client");
+  const password = page.getByLabel("Current password", { exact: true });
+  const reveal = page.getByRole("button", { name: "Show current password" });
+  await expect(password).toHaveAttribute("type", "password");
+  await reveal.focus();
+  await page.keyboard.press("Space");
+  await expect(password).toHaveAttribute("type", "text");
+  const sound = page.getByRole("switch", { name: "Notification sound" });
+  const checked = await sound.getAttribute("aria-checked");
+  await sound.focus();
+  await page.keyboard.press("Space");
+  await expect(sound).toHaveAttribute("aria-checked", checked === "true" ? "false" : "true");
+  await expect(page.getByRole("button", { name: "Delete Account", exact: true })).toHaveCount(1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole("link", { name: "Back to Profile" }).click();
+  await expect(page).toHaveURL(/\/profile$/);
 });
 
 test("safety photo upload can be retried after cancellation without cancelling twice", async ({ page }) => {

@@ -684,9 +684,9 @@ function ActiveSwapCard({ swap, currentUserId }: any) {
   const phase = !agreed
     ? "Waiting for both parties to agree"
     : mySessions >= totalSessions && partnerSessions >= totalSessions
-      ? "Sessions confirmed â€” reviews pending"
+      ? "Sessions confirmed — reviews pending"
       : mySessions >= totalSessions
-        ? "Waiting for your partnerâ€™s confirmation"
+        ? "Waiting for your partner’s confirmation"
         : partnerSessions >= totalSessions
           ? "Waiting for your confirmation"
           : progressApplies
@@ -729,7 +729,7 @@ function ActiveSwapCard({ swap, currentUserId }: any) {
               {mySkill}
             </span>
             <span className="text-slate-400 dark:text-slate-500 font-black shrink-0">
-              â‡„
+              ⇄
             </span>
             <span className="text-emerald-600 dark:text-emerald-400 truncate">
               {partnerSkill}

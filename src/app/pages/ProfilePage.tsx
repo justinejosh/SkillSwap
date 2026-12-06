@@ -1,4 +1,3 @@
-import { AccountDeletion } from "@/app/components/AccountDeletion";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import LegalNoticeDialog from "@/app/components/LegalNoticeDialog";
@@ -496,6 +495,11 @@ export default function ProfilePage() {
                         <FileText className="size-3.5" />
                         <span>View Terms of Service & Privacy Policy</span>
                       </button>
+                      {profile?.role === "USER" && (
+                        <Link to="/security" className="rounded text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400">
+                          Account Security
+                        </Link>
+                      )}
                     </div>
                   </div>
                 </form>
@@ -523,7 +527,7 @@ export default function ProfilePage() {
                 </div>
               </div>
             )}
-            {profile && profile.role !== "ADMIN" && <AccountDeletion key={profile.id} />}
+
           </>
         )}
       </main>

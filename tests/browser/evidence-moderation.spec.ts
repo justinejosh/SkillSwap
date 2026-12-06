@@ -20,7 +20,7 @@ async function fixture(page: Page, role = "USER", enabled = true) {
     if (path === "/api/reports/capabilities") return route.fulfill({ json: { imageEvidenceEnabled: enabled } });
     if (path === "/api/reports") {
       if (method === "POST") {
-        if ((route.request().headers()["content-type"] || "").startsWith("multipart/form-data")) { state.uploads++; expect(route.request().postDataBuffer()!.includes(png)).toBe(true); if (state.failUpload) return route.fulfill({ status: 503, json: { error: "Synthetic upload failed. No report was created." } }); }
+        if ((route.request().headers()["content-type"] || "").startsWith("multipart/form-data")) { state.uploads++; expect(route.request().postDataBuffer()!.includes(png)).toBe(true); if (state.uploadGate) await state.uploadGate; if (state.failUpload) return route.fulfill({ status: 503, json: { error: "Synthetic upload failed. No report was created." } }); }
         else state.json.push(route.request().postDataJSON());
         return route.fulfill({ status: 201, json: { id: "new", status: "PENDING" } });
       }
@@ -84,15 +84,46 @@ test("account directory opens an accessible avatar preview and restores keyboard
   await expect(inspect).toBeFocused();
 });
 test("enabled image selection previews, replaces and removes without persisting files in browser storage", async ({ page }) => {
-  await fixture(page); await page.goto("/report?userId=peer"); const input = page.getByLabel("Supporting Evidence (Optional)", { exact: true });
-  await input.setInputFiles({ name: "first.png", mimeType: "image/png", buffer: png }); const preview = page.getByAltText("Selected supporting evidence preview"); await expect(preview).toBeVisible(); const old = await preview.getAttribute("src");
-  await input.setInputFiles({ name: "replacement.png", mimeType: "image/png", buffer: png }); await expect.poll(() => preview.getAttribute("src")).not.toBe(old); expect(await page.evaluate(value => (window as any).revokedImages.includes(value), old)).toBe(true);
+  await fixture(page);
+  await page.goto("/report?userId=peer");
+  const input = page.getByLabel("Supporting Evidence (Optional)", { exact: true });
+  const attach = page.getByRole("button", { name: "Attach photo" });
+  await attach.focus();
+  const chooser = page.waitForEvent("filechooser");
+  await page.keyboard.press("Enter");
+  await (await chooser).setFiles({ name: "first.png", mimeType: "image/png", buffer: png });
+  const preview = page.getByAltText("Selected supporting evidence preview");
+  await expect(preview).toBeVisible();
+  await expect(page.getByText("first.png", { exact: true })).toBeVisible();
+  await expect(page.getByText(`${png.byteLength} bytes`, { exact: true })).toBeVisible();
+  const old = await preview.getAttribute("src");
+  const replace = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Replace Image" }).click();
+  await (await replace).setFiles({ name: "replacement.png", mimeType: "image/png", buffer: png });
+  await expect(page.getByText("replacement.png", { exact: true })).toBeVisible();
+  await expect.poll(() => preview.getAttribute("src")).not.toBe(old);
+  expect(await page.evaluate(value => (window as any).revokedImages.includes(value), old)).toBe(true);
   for (const width of [320, 375, 390, 430, 1280]) { await page.setViewportSize({ width, height: 900 }); for (const dark of [false, true]) { await page.evaluate(d => document.documentElement.classList.toggle("dark", d), dark); expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true); } }
-  await page.getByRole("button", { name: "Remove Image", exact: true }).click(); await expect(preview).toHaveCount(0); expect(await page.evaluate(() => Object.values(localStorage).some(value => value.includes("first.png") || value.startsWith("data:image")))).toBe(false);
+  await page.getByRole("button", { name: "Remove Image", exact: true }).click();
+  await expect(preview).toHaveCount(0);
+  await expect(attach).toBeFocused();
+  await input.setInputFiles({ name: "replacement.png", mimeType: "image/png", buffer: png });
+  await expect(preview).toBeVisible();
+  expect(await page.evaluate(() => Object.values(localStorage).some(value => value.includes("first.png") || value.startsWith("data:image")))).toBe(false);
 });
 test("upload failure retains the chosen image and description; successful retry submits multipart exactly once", async ({ page }) => {
   const state = await fixture(page); state.failUpload = true; await page.goto("/report?userId=peer"); await page.getByLabel("Description", { exact: true }).fill("Synthetic description to retain"); await page.getByLabel("Supporting Evidence (Optional)", { exact: true }).setInputFiles({ name: "evidence.png", mimeType: "image/png", buffer: png }); await expect(page.getByAltText("Selected supporting evidence preview")).toBeVisible();
-  await page.getByRole("button", { name: "Submit Report", exact: true }).click(); await expect(page.getByRole("alert")).toContainText("No report was created"); await expect(page.getByAltText("Selected supporting evidence preview")).toBeVisible(); await expect(page.getByLabel("Description", { exact: true })).toHaveValue("Synthetic description to retain"); expect(state.json).toHaveLength(0);
+  let releaseUpload!: () => void;
+  state.uploadGate = new Promise<void>(resolve => { releaseUpload = resolve; });
+  try {
+    await page.getByRole("button", { name: "Submit Report", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Saving...", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "Replace Image" })).toBeDisabled();
+  } finally { releaseUpload(); }
+  await expect(page.getByRole("alert")).toContainText("No report was created");
+  await expect(page.getByAltText("Selected supporting evidence preview")).toBeVisible();
+  await expect(page.getByLabel("Description", { exact: true })).toHaveValue("Synthetic description to retain");
+  expect(state.json).toHaveLength(0);
   state.failUpload = false; await page.getByRole("button", { name: "Submit Report", exact: true }).click(); await expect(page.getByRole("status").filter({ hasText: "Report saved" })).toBeVisible(); await expect(page.getByAltText("Selected supporting evidence preview")).toHaveCount(0); expect(state.uploads).toBe(2);
 });
 test("invalid and oversized selections block submission until explicitly removed or replaced", async ({ page }) => {

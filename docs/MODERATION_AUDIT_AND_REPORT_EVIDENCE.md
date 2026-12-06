@@ -50,7 +50,7 @@ The later operator must independently verify the actual target history and separ
 
 Disposable migration evidence and full regression totals are recorded below. Historical migration checkpoints compare against their exact earlier models before applying this new additive migration; historical swaps/schedules/confirmations/reviews remain unchanged.
 
-## Storage configuration â€” server only
+## Storage configuration — server only
 
 There are no storage credentials or active flags added to any environment file. Never prefix these variables with `VITE_` or configure them on the frontend.
 
@@ -64,7 +64,7 @@ There are no storage credentials or active flags added to any environment file. 
 | `REPORT_EVIDENCE_S3_SECRET_ACCESS_KEY` | Server secret store only; never chat, source, CLI arguments or logs. |
 | `REPORT_EVIDENCE_S3_FORCE_PATH_STYLE` | Optional `true` for loopback/disposable S3 services or providers requiring it. |
 | `REPORT_EVIDENCE_PRIVACY_REVIEW_REFERENCE` | Actual accountable review/document reference; no placeholder approval. |
-| `REPORT_EVIDENCE_RETENTION_DAYS` | Explicit reviewed whole days (technical range 1â€“3650), no default. Test-only seven-day values do not establish policy. |
+| `REPORT_EVIDENCE_RETENTION_DAYS` | Explicit reviewed whole days (technical range 1–3650), no default. Test-only seven-day values do not establish policy. |
 
 Private bucket prerequisites before any live activation:
 
@@ -163,11 +163,11 @@ Normal startup checks storage ownership and anonymous access. Test approval
 references and retention settings apply only to recovery-3.
 
 For manual acceptance, use a synthetic student on the Dashboard. Open **Account
-Menu â†’ Account Settings â†’ Danger Zone â†’ Delete Account** to inspect the
-confirmation. For a report, use **Student profile â†’ Report a concern â†’
-Supporting Evidence (Optional)**. For safety, use **Swap Tracking â†’ Cancel
-Exchange â†’ Cancel for safety and send a confidential report**. An authorized
-administrator can open **Reports â†’ View Evidence** on the filed report.
+Menu → Account Security → Danger Zone → Delete Account** to inspect the
+confirmation. For a report, use **Student profile → Report a concern →
+Supporting Evidence (Optional)**. For safety, use **Swap Tracking → Cancel
+Exchange → Cancel for safety and send a confidential report**. An authorized
+administrator can open **Reports → View Evidence** on the filed report.
 
 Hosted evidence activation still requires an approved private bucket and
 authorization, approved retention and cleanup procedures, and hosted

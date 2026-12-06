@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
+import { TriangleAlert } from "lucide-react";
 import { useNavigate } from "react-router";
 import { api, ApiError, clearConfirmedSession } from "@/app/lib/api";
 import { browserSecret, loadSdk, proofHash } from "@/app/components/GoogleSignIn";
@@ -84,10 +85,19 @@ export function AccountDeletion() {
       submitting.current = false; setBusy(false);
     }
   }
-  return <section className="mx-auto mt-6 max-w-4xl space-y-3 px-1 pb-6">
-    <h2 className="text-lg font-bold">Danger Zone</h2>
+  return <section aria-labelledby="account-deletion-heading" className="space-y-3 rounded-3xl border border-red-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-red-900/60 dark:bg-slate-900">
+    <h2 id="account-deletion-heading" className="flex items-center gap-2.5 text-base font-bold text-red-800 sm:text-lg dark:text-red-300">
+      <TriangleAlert className="size-4" aria-hidden="true" /> Danger Zone
+    </h2>
+    <p className="text-sm text-slate-600 dark:text-slate-300">
+      Permanently delete your account and end any active exchanges. Some exchange history and moderation records are retained.
+    </p>
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogTrigger asChild><Button variant="destructive">Delete Account</Button></DialogTrigger>
+      <DialogTrigger asChild>
+        <Button type="button" variant="outline" className="h-10 w-full rounded-xl border-red-300 text-red-700 hover:bg-red-50 hover:text-red-800 sm:w-auto dark:border-red-800 dark:text-red-300 dark:hover:bg-red-950/50 dark:hover:text-red-200">
+          Delete Account
+        </Button>
+      </DialogTrigger>
       <DialogContent className="max-h-[90dvh] w-[calc(100%-2rem)] overflow-y-auto rounded-2xl border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"
         onEscapeKeyDown={event => { if (busy) event.preventDefault(); }} onInteractOutside={event => { if (busy) event.preventDefault(); }}>
         <DialogHeader>

@@ -90,7 +90,7 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
     }
   }
 
-  const targetAcademic = target && [target.program?.label, target.yearLevel?.name, target.department?.name].filter(Boolean).join(" Â· ");
+  const targetAcademic = target && [target.program?.label, target.yearLevel?.name, target.department?.name].filter(Boolean).join(" · ");
 
   return (
     <main className="knoxite-surface min-h-screen text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
@@ -173,7 +173,7 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
                 isSelf ? "You cannot report your own account. Your earlier reports remain available below." :
                 !validTargetId || lookup.kind === "invalid" ? "This report link does not identify a student you can report. Start again from the student's profile." :
                 student?.role !== "USER" ? "Only signed-in students can file a report." :
-                lookup.kind === "unavailable" ? "We couldn't load this student's profile." : "Loading student profileâ€¦"}
+                lookup.kind === "unavailable" ? "We couldn't load this student's profile." : "Loading student profile…"}
             </p>}
             {lookup.kind === "unavailable" && (
               <Button type="button" variant="outline" size="sm" onClick={() => {
@@ -244,7 +244,7 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
               className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900 space-y-1"
             >
               <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                {r.target.name} Â· {r.reason.replaceAll("_", " ")} Â· {r.status}
+                {r.target.name} · {r.reason.replaceAll("_", " ")} · {r.status}
               </p>
               <p className="whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-200">
                 {r.description}
