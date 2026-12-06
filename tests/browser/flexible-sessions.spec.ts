@@ -69,7 +69,19 @@ test("exchange headers stay in flow at all UAT widths in light and dark", async 
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
         if (width === 390) await page.screenshot({ path: info.outputPath(path.split("/")[1] + "-" + theme + ".png") });
       }
-      await page.evaluate(() => window.scrollTo(0, 150));
+      // The document owns the scroll. At the preceding zoomed-out size the entire
+      // saved agreement can fit, so verify scrolling in a short, scrollable viewport.
+      await page.setViewportSize({ width: 390, height: 420 });
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      const initialY = (await header.boundingBox())!.y;
+      const scrollRange = await page.evaluate(() => {
+        const documentScroller = document.scrollingElement!;
+        return documentScroller.scrollHeight - documentScroller.clientHeight;
+      });
+      expect(scrollRange).toBeGreaterThan(initialY);
+      const distance = Math.min(150, scrollRange);
+      await page.evaluate(top => window.scrollTo({ top, behavior: "instant" }), distance);
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(initialY);
       await expect.poll(async () => (await header.boundingBox())!.y).toBeLessThan(0);
     }
   }

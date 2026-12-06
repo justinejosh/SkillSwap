@@ -300,7 +300,7 @@ export default function ProfilePage() {
                         <span
                           className={`${
                             profile?.metrics?.averageRating == null
-                              ? "text-xs font-semibold"
+                              ? "text-xs font-semibold leading-normal"
                               : "text-lg font-black"
                           } text-slate-900 dark:text-white`}
                         >

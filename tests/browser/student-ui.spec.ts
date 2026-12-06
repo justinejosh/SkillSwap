@@ -719,10 +719,19 @@ test("practice swap resets on restart and cleans up on skip, Escape, Back and se
   await enter();
   await expect(next).toBeDisabled();
   await choose.press("Enter");
-  await expect(request).toBeVisible();
+  // Radix renders the portal before activating its focus scope and dismissal layer.
+  const note = request.getByRole("textbox", { name: "Introductory note" });
+  const practiceHeading = workspace.getByRole("heading", { level: 1 });
+  await expect(note).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(request).toBeHidden();
   await expect(workspace).toBeVisible();
+  await expect(practiceHeading).toBeFocused();
+  await choose.press("Enter");
+  await expect(note).toBeFocused();
+  await request.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(request).toBeHidden();
+  await expect(practiceHeading).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(workspace).toBeHidden();
   await expect(page.locator(".driver-overlay")).toHaveCount(0);

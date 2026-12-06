@@ -59,17 +59,23 @@ for (const role of ["USER", "ADMIN"] as const) {
 }
 test("chat/status polling and reload do not renew idle time; expiry clears chat and stops polling", async ({ page, context }) => {
   const f = await fixture(context); await page.clock.install(); await page.goto("/chat");
+  const conversation = page.getByRole("button").filter({ has: page.getByRole("heading", { name: "Synthetic Partner", exact: true }) });
+  const messages = page.getByRole("region", { name: "Conversation messages" });
   const mobile=(page.viewportSize()?.width ?? 1280)<768;
-  if(mobile) await page.getByText("Synthetic Partner",{exact:true}).click();
+  if(mobile) await conversation.click();
   await expect(page.getByText("Synthetic private message")).toBeVisible();
   await expect.poll(()=>f.state.activity).toBe(mobile?1:0);
   const beforePolling=f.state.activity;
   await f.advance(page,60_000);expect(f.state.activity).toBe(beforePolling);
   await page.reload();
-  if(mobile) await expect(page.getByText("Synthetic Partner",{exact:true})).toBeVisible();
-  else await expect(page.getByText("Synthetic private message")).toBeVisible();
+  await expect(messages.getByText("Synthetic private message")).toBeVisible();
   expect(f.state.activity).toBe(beforePolling); // Reload and server reads do not renew idle time.
-  if(mobile) await page.getByText("Synthetic Partner",{exact:true}).click();
+  if (mobile) {
+    await page.goBack(); // Return to the conversation list without generating page input.
+    await expect(conversation).toBeVisible();
+    expect(f.state.activity).toBe(beforePolling);
+    await conversation.click();
+  }
   await expect(page.getByText("Synthetic private message")).toBeVisible();
   // Explicit conversation selection is genuine user activity, unlike polling.
   await expect.poll(()=>f.state.activity).toBe(beforePolling+(mobile?1:0));

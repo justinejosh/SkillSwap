@@ -7,6 +7,7 @@ import sharp from "sharp";
 import { createApp } from "../../app";
 import { loadConfig } from "../../lib/config";
 import { issueSession } from "../../services/authSessions";
+import { deletedAccountEmail, lockLiveStudent } from "../../services/deletedAccounts";
 import { assertRuntimeSchema } from "../../services/schemaReadiness";
 import { requireOwnedFixtureDatabase } from "./fixtureDatabase";
 import { presetSkills } from "../../services/skillCatalog";
@@ -127,6 +128,20 @@ test("moderation and private evidence on independently owned disposable MySQL", 
       await call("DELETE", `/forum/posts/${post.id}/comments/${held.id}`, 409, 2, { reason: "PRIVACY" }); assert.ok(await db.comment.findUnique({ where: { id: held.id } }));
       await call("GET", "/admin/moderation-audit", 401); await call("GET", "/admin/moderation-audit", 403, 0); const records = await (await call("GET", `/admin/moderation-audit?threadId=${post.id}`, 200, 2)).json() as any; assert.equal(records.total, 2);
       await db.post.delete({ where: { id: post.id } }); assert.equal(await db.adminAudit.count({ where: { threadId: post.id } }), 2);
+    });
+    await t.test("forum account lock rejects missing and deleted users and holds the live row until commit", async () => {
+      const deletedId = randomUUID();
+      await db.user.create({ data: { id: deletedId, name: "SYNTHETIC deleted", email: deletedAccountEmail(deletedId) } });
+      for (const id of [randomUUID(), deletedId]) {
+        await assert.rejects(db.$transaction(tx => lockLiveStudent(tx, id)), { status: 409 });
+      }
+      await db.$transaction(async tx => {
+        await lockLiveStudent(tx, users[0].id);
+        await assert.rejects(db.$transaction(contender => contender.$queryRaw
+          `SELECT id FROM User WHERE id = ${users[0].id} FOR UPDATE NOWAIT`),
+          (error: any) => error.meta?.code === "3572");
+      });
+      await db.$transaction(tx => lockLiveStudent(tx, users[0].id));
     });
     await t.test("a deletion failure rolls back its successful audit insert in real MySQL", async () => {
       const infrastructure=require("../../../development/fourBlockersEnvironment.cjs");const owned=infrastructure.open(process.env.KNOXITE_CI_FIXTURE_MANIFEST);infrastructure.verify(owned);

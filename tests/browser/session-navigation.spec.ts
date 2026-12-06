@@ -56,7 +56,7 @@ async function navigation(page: Page, context: BrowserContext) {
   await expect.poll(() => f.state.statuses).toBe(1);
   expect(f.state.profiles).toBe(1);
   await observeChecking(page);
-  await page.getByRole("button", { name: "My Skills", exact: true }).click(); await expect(page.getByRole("button", { name: "+ Add Skill", exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "My Skills", exact: true }).click(); await expect(page.getByRole("button", { name: "Add Skill", exact: true })).toBeVisible();
   expect(f.state.profiles).toBe(2); // One actual skills-page data read, no guard read.
   await page.getByTitle("Back to Dashboard").click(); await page.getByRole("button", { name: "KnoxHub", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Explore Active Student Skills" })).toBeVisible();
