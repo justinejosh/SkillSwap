@@ -1,3 +1,4 @@
+import { studentMessage } from "@/app/lib/studentCopy";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
 import { PageSkeleton } from "@/app/components/PageSkeleton";
@@ -108,7 +109,7 @@ export default function LeaderboardPage() {
             role="status"
             className="rounded-2xl bg-slate-50/90 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800 px-4 py-3 text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed"
           >
-            {[...new Set<string>(viewer.reasons ?? [])].join(" ")} You can still browse matches and request swaps in the meantime.
+            {[...new Set<string>(viewer.reasons ?? [])].map(studentMessage).join(" ")} You can still browse matches and request swaps in the meantime.
           </p>
         )}
         <Tabs
@@ -211,7 +212,7 @@ export default function LeaderboardPage() {
                         </div>
                         <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
                           {mentor.reviews} reviews from{" "}
-                          {mentor.uniqueRatingPartners} distinct partners
+                          {mentor.uniqueRatingPartners} different swap partners
                         </span>
                       </div>
                     </div>
@@ -229,7 +230,7 @@ export default function LeaderboardPage() {
                   Most Active Swappers
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Ranked by distinct swap partners, followed by completion rate.
+                  Ranked by number of different swap partners, then by completion rate.
                 </p>
               </div>
 
@@ -286,7 +287,7 @@ export default function LeaderboardPage() {
                               </span>
                             </div>
                             <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
-                              {swapper.uniqueCompletedPartners} distinct{" "}
+                              {swapper.uniqueCompletedPartners} different{" "}
                               {swapper.uniqueCompletedPartners === 1
                                 ? "student"
                                 : "students"}{" "}

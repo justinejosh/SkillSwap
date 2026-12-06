@@ -48,7 +48,7 @@ async function fixture(page: Page, role = "USER", enabled = true) {
   }); return state;
 }
 test("disabled evidence shows only a neutral note while text reporting works", async ({ page }) => {
-  const state = await fixture(page, "USER", false); await page.goto("/report?userId=peer"); await expect(page.locator('input[type="file"]')).toHaveCount(0); await expect(page.getByText("Image attachments are not available yet.", { exact: false })).toBeVisible();
+  const state = await fixture(page, "USER", false); await page.goto("/report?userId=peer"); await expect(page.locator('input[type="file"]')).toHaveCount(0); await expect(page.getByText("Photo attachments are turned off.", { exact: false })).toBeVisible();
   await page.getByLabel("Description", { exact: true }).fill("Synthetic text-only concern"); await page.getByRole("button", { name: "Submit Report", exact: true }).click(); await expect.poll(() => state.json.length).toBe(1); expect(state.uploads).toBe(0);
 });
 

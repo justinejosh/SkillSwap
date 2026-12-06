@@ -1,4 +1,5 @@
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
+import { studentMessage, unrankedExplanation } from "@/app/lib/studentCopy";
 import { ReciprocalExchange } from "@/app/components/ReciprocalExchange";
 import type { PeerMatch } from "@/app/components/MatchCard";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
@@ -262,12 +263,12 @@ function ProfileMatchEvidence({ peer }: { peer: Pick<PeerMatch, "id" | "matchSco
           <div className="space-y-3 pt-2">
         {!!peer.matchingOfferedSkills?.length && !!peer.matchingWantedSkills?.length && <ReciprocalExchange learn={peer.matchingOfferedSkills} teach={peer.matchingWantedSkills} />}
         {detail && <div className="space-y-2 text-xs leading-relaxed">
-          {detail.uniqueRatingPartners === undefined ? <p>Distinct rating partners: Unavailable</p> : <p>Peer feedback from {detail.uniqueRatingPartners} distinct {detail.uniqueRatingPartners === 1 ? "partner" : "partners"}</p>}
-          <p>Peer rating: {detail.averageRating === null ? "No validated ratings" : `${detail.averageRating.toFixed(1)}/5 (${detail.ratingCount} reviews)`}</p>
-          <p>Exchange completion: {detail.completionRate === null ? "Insufficient reliable history" : `${(detail.completionRate * 100).toFixed(1)}%`}</p>
+          {detail.uniqueRatingPartners === undefined ? <p>Number of rating partners unavailable</p> : <p>Peer feedback from {detail.uniqueRatingPartners} {detail.uniqueRatingPartners === 1 ? "swap partner" : "different swap partners"}</p>}
+          <p>Peer rating: {detail.averageRating === null ? "No ratings from verified exchanges yet" : `${detail.averageRating.toFixed(1)}/5 (${detail.ratingCount} reviews)`}</p>
+          <p>Exchange completion: {detail.completionRate === null ? "Not enough exchange history yet" : `${(detail.completionRate * 100).toFixed(1)}%`}</p>
           <p>Academic similarity: {detail.proximity.value === null ? "Unavailable" : `${Math.round(detail.proximity.value * 100)}%`}. {detail.proximity.reason}</p>
-          {detail.uniqueRatingPartners === 1 && <p>Limited evidence: peer feedback comes from one partner. The score can change as more validated exchanges are recorded.</p>}
-          {peer.matchScore === null && <div className="space-y-1"><p>Reciprocal match; ranking awaits: {detail.missing.join("; ")}.</p><p>You can request a swap while this score is unavailable.</p></div>}
+          {detail.uniqueRatingPartners === 1 && <p>Peer feedback comes from one swap partner so far. The score can change as more verified exchanges are recorded.</p>}
+          {peer.matchScore === null && <div className="space-y-1"><p>{unrankedExplanation}</p>{detail.missing.length > 0 && <ul className="list-disc pl-4">{detail.missing.map(reason => <li key={reason}>{studentMessage(reason)}</li>)}</ul>}</div>}
         </div>}
         {!detail && <p>Match evidence is currently unavailable.</p>}
           </div>

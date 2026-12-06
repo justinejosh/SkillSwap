@@ -20,6 +20,7 @@ async function studentFixture(page: Page, theme: "light" | "dark") {
     if (url.pathname === "/api/auth/session-status") return route.fulfill({ json: { enabled: false } });
     if (url.pathname === "/api/auth/methods") return route.fulfill({ json: { hasPassword: true, googleLinked: false } });
     if (url.pathname === "/api/profile/skill-catalog") return route.fulfill({ json: { presets: [] } });
+    if (url.pathname === "/api/reports/capabilities") return route.fulfill({ json: { imageEvidenceEnabled: false } });
     if (url.pathname === "/api/account/deletion") return route.fulfill({ json: { enabled: false } });
     return route.fulfill({ json: [] });
   });
@@ -53,7 +54,20 @@ for (const theme of ["light", "dark"] as const) {
     await expect(allTopics).toHaveAttribute("aria-selected", "true");
     await expect(assistant.getByRole("region", { name: "Getting started" })).toBeVisible();
     expect(await assistant.boundingBox()).toEqual(bounds);
+    await expect(assistant.getByRole("region", { name: "Skill Matching and Rankings" })).toBeVisible();
+    await expect(assistant).not.toContainText(/\bWRMR\b/i);
     await capture("all-topics");
+    await search.fill("wrmr");
+    await assistant.getByRole("button", { name: "How is my match score calculated?" }).click();
+    await expect(assistant.getByText(/student ratings \(50%\).*exchange completion \(30%\).*academic similarity \(20%\)/)).toBeVisible();
+    await expect(assistant.getByText(/giving each partner equal weight/)).toBeVisible();
+    await expect(assistant.getByText(/does not predict whether a swap will succeed/)).toBeVisible();
+    await expect(assistant).not.toContainText(/\bWRMR uses\b/i);
+    await capture("match-score");
+    await search.fill("walang rank");
+    await assistant.getByRole("button", { name: "Why am I unranked?" }).click();
+    await expect(assistant.getByText(/not enough information to calculate a match score/)).toBeVisible();
+    await capture("unranked");
 
     await search.fill("  PaAnO MaG i-CONFIRM? ");
     const confirmation = assistant.getByRole("button", { name: "How do I confirm a session?" });
@@ -80,14 +94,15 @@ for (const theme of ["light", "dark"] as const) {
 
     await search.fill("EBIDENSYA");
     await assistant.getByRole("button", { name: "How do I report a student?" }).click();
-    await expect(assistant.getByText(/If Supporting Evidence is available/)).toBeVisible();
+    await expect(assistant.getByText(/Photo attachments are turned off/)).toBeVisible();
     await expect(assistant.getByText(/text-only report/)).toBeVisible();
+    await capture("reporting-disabled");
     await search.fill("tanggalin ang account");
     await assistant.getByRole("button", { name: "How do I delete my account?" }).click();
-    await expect(assistant.getByText(/If it is absent, self-service deletion is unavailable/)).toBeVisible();
+    await expect(assistant.getByText(/Self-service account deletion is turned off/)).toBeVisible();
     await expect(assistant.getByRole("link", { name: "Read the Privacy Notice" })).toHaveAttribute("href", "/privacy");
     expect(await assistant.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await capture("search-results");
+    await capture("deletion-disabled");
 
     await search.fill("zzzunknownxyz");
     await expect(assistant.getByRole("status")).toContainText("No matching questions");
@@ -108,9 +123,14 @@ for (const theme of ["light", "dark"] as const) {
     await expect(guide.getByRole("button", { name: "Skill matching" })).toHaveAttribute("aria-expanded", "false");
     await expect(guide.getByRole("button", { name: "How to complete a skill swap" })).toHaveAttribute("aria-expanded", "false");
     await guide.screenshot({ path: info.outputPath("guide-collapsed.png"), animations: "disabled" });
+    await guide.getByRole("button", { name: "Skill matching" }).click();
+    await expect(guide).toContainText("Match scores consider student ratings (50%)");
+    await expect(guide).not.toContainText(/\bWRMR\b/i);
+    await guide.screenshot({ path: info.outputPath("guide-matching.png"), animations: "disabled" });
     await page.keyboard.press("Escape");
     await expect(helpTrigger(page)).toBeFocused();
-    expect(requests.filter(request => /^(?!GET )|auth\/methods|account\/deletion|chat\/conversation|\/api\/reports/.test(request))).toEqual([]);
+    expect(requests.filter(request => /^(?!GET )|auth\/methods|chat\/conversation|GET \/api\/reports$/.test(request))).toEqual([]);
+    expect(requests.filter(request => /\/reports\/capabilities|\/account\/deletion/.test(request))).toEqual(["GET /api/reports/capabilities", "GET /api/account/deletion"]);
 
     await helpTrigger(page).click();
     await entry.click();
@@ -186,3 +206,38 @@ test("short viewport scrolls only Help content and keeps controls in bounds", as
   expect(await guide.boundingBox()).toEqual(initial.at(-1));
   await expect(guide.getByRole("button", { name: "Open Knoxite Assistant" })).toBeInViewport();
 });
+for (const theme of ["light", "dark"] as const) {
+  test(`assistant reflects enabled and unavailable capabilities in ${theme}`, async ({ page }, info) => {
+    await studentFixture(page, theme);
+    let photoAvailable = true;
+    let deletionMethod = "password";
+    await page.route("**/api/reports/capabilities", route => photoAvailable
+      ? route.fulfill({ json: { imageEvidenceEnabled: true } })
+      : route.fulfill({ status: 503, json: { error: "Synthetic capability interruption" } }));
+    await page.route("**/api/account/deletion", route => route.fulfill({ json: {
+      enabled: true, method: deletionMethod,
+    } }));
+    await page.goto("/dashboard");
+    await helpTrigger(page).click();
+    await assistantEntry(page).click();
+    const panel = page.getByRole("dialog", { name: "Knoxite Assistant" });
+    const report = panel.getByRole("button", { name: "How do I report a student?" });
+    const deletion = panel.getByRole("button", { name: "How do I delete my account?" });
+    await report.click();
+    await expect(panel.getByText(/optionally attach one JPEG, PNG, or WebP image up to 5 MiB/)).toBeVisible();
+    await panel.screenshot({ path: info.outputPath("reporting-enabled.png"), animations: "disabled" });
+    await deletion.click();
+    await expect(panel.getByText(/select Delete Account under the Danger Zone/)).toBeVisible();
+    await expect(panel.getByText(/Some historical exchange and moderation records may be kept/)).toBeVisible();
+    await panel.screenshot({ path: info.outputPath("deletion-enabled.png"), animations: "disabled" });
+    deletionMethod = "unavailable";
+    await deletion.click();
+    await deletion.click();
+    await expect(panel.getByText(/cannot verify your identity for self-service deletion/)).toBeVisible();
+    photoAvailable = false;
+    await report.click();
+    await expect(panel.getByText(/could not check whether photo attachments are available/)).toBeVisible();
+    await expect(panel.getByText(/You can submit a text-only report/)).toBeVisible();
+    await expect(panel.getByText(/Photo attachments are turned off/)).toHaveCount(0);
+  });
+}

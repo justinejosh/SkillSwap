@@ -4,6 +4,7 @@ import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
 import { peerIsReciprocal } from "@/app/components/MatchCard";
+import { studentMessage } from "@/app/lib/studentCopy";
 import { MatchResults } from "@/app/components/MatchResults";
 import {
   KnoxHubSupplyDemand,
@@ -80,7 +81,7 @@ export default function KnoxHubPage() {
 
   const [selectedMatch, setSelectedMatch] = useState<any | null>(null);
   const [swapMessage, setSwapMessage] = useState(
-    "Hi! I saw your listing on KnoxHub. Would you be interested in a bilateral skill swap?",
+    "Hi! I saw your listing on KnoxHub. Would you be interested in a skill swap?",
   );
   const [isRequesting, setIsRequesting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
@@ -202,7 +203,7 @@ export default function KnoxHubPage() {
     } catch (error: unknown) {
       setRequestError(
         error instanceof Error
-          ? error.message
+          ? studentMessage(error.message)
           : "Unable to send this swap request. Please retry.",
       );
     } finally {

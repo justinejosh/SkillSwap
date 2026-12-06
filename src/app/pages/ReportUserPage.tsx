@@ -219,7 +219,9 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
             <ReportImageInput selection={evidence} disabled={busy} />
           ) : (
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Image attachments are not available yet. You can still submit a text-only report.
+              {evidence.capability === "checking" ? "Checking whether you can attach a photo."
+                : evidence.capability === "disabled" ? "Photo attachments are turned off."
+                : "We could not check whether you can attach a photo."} You can still submit a text-only report.
             </p>
           )}
 

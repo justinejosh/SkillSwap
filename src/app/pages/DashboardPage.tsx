@@ -8,6 +8,7 @@ import { ExchangeGuide } from "@/app/components/ExchangeGuide";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { useAccountTheme } from "@/app/lib/theme";
 import { authenticatedFetch } from "@/app/lib/api";
+import { studentMessage } from "@/app/lib/studentCopy";
 import { MatchResults } from "@/app/components/MatchResults";
 import { HelpGuideDialog, useLaunchPractice } from "@/app/components/HelpGuideDialog";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
@@ -242,7 +243,7 @@ export default function DashboardPage() {
         fetchDashboardData();
       } else {
         const data = await response.json();
-        setDashboardError(data.error || "Unable to send this swap request.");
+        setDashboardError(studentMessage(data.error || "Unable to send this swap request."));
       }
     } catch (error: any) {
       setDashboardError(

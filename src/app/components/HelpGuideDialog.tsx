@@ -5,6 +5,7 @@ import { Button } from "./ui/button";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "./ui/accordion";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import { leaderboardEligibility, matchScoreFactors, matchScoreMeaning, partnerAveraging, unrankedExplanation } from "@/app/lib/studentCopy";
 import { AssessmentLegend } from "./AssessmentBadge";
 import { KnoxiteLogo } from "./KnoxiteLogo";
 import { KnoxiteAssistant } from "./KnoxiteAssistant";
@@ -159,8 +160,8 @@ function HelpTopics({ openSteps, canPractice, onPractice, onAssistant }: {
           <AccordionTrigger className={trigger}><span className="flex items-center gap-2"><UsersRound aria-hidden="true" className="size-4 text-blue-600 dark:text-blue-300" />Skill matching</span></AccordionTrigger>
           <AccordionContent className={answer}>
             <p>Compatible students teach a skill you want and want a skill you teach.</p>
-            <p>WRMR match scores combine peer ratings (50%), completion (30%), and academic similarity (20%). A score is a share of the maximum 100-point ranking score, not a probability of swap success. Assessment badges do not affect scores.</p>
-            <p>Unranked peers lack one or more required metrics and can still match and swap. Open a matched student’s portfolio to see their match evidence.</p>
+            <p>{matchScoreFactors} {matchScoreMeaning} Assessment badges do not affect scores.</p>
+            <p>{unrankedExplanation} A compatible student’s profile explains their match score.</p>
           </AccordionContent>
         </AccordionItem>
         <AccordionItem value="badges" className="border-none">
@@ -170,8 +171,8 @@ function HelpTopics({ openSteps, canPractice, onPractice, onAssistant }: {
         <AccordionItem value="ratings" className="border-none">
           <AccordionTrigger className={trigger}><span className="flex items-center gap-2"><Award aria-hidden="true" className="size-4 text-blue-600 dark:text-blue-300" />Ratings and leaderboards</span></AccordionTrigger>
           <AccordionContent className={answer}>
-            <p>Ratings and completion rates are averaged for each partner first, then equally across partners. Repeat exchanges do not add weight; new outcomes can change a partner’s average. This reduces boosting but does not prevent all manipulation.</p>
-            <p>Leaderboards require validated completed exchanges with at least two distinct partners and reliable rating and completion evidence. Top Mentors ranks partner-balanced ratings; Most Active ranks distinct partners, then completion. This eligibility does not restrict reciprocal matching or swaps.</p>
+            <p>{partnerAveraging} Repeat exchanges can change that partner’s average. Giving each partner equal weight reduces the effect of repeated swaps on rankings.</p>
+            <p>{leaderboardEligibility} Top Mentors compares ratings. Most Active counts different swap partners first, then compares completion rates. You can swap even if you do not qualify for a leaderboard.</p>
           </AccordionContent>
         </AccordionItem>
         <AccordionItem value="steps" className="border-none">
@@ -184,8 +185,8 @@ function HelpTopics({ openSteps, canPractice, onPractice, onAssistant }: {
               <li>Use Chat to coordinate the sessions and share materials.</li>
               <li>Meet and take turns teaching and learning the agreed skills.</li>
               <li>In Swap Tracking, each partner independently confirms each finished session in order.</li>
-              <li>When all sessions are confirmed by both partners, submit your peer evaluation.</li>
-              <li>The exchange is complete once both peer evaluations are recorded.</li>
+              <li>When all sessions are confirmed by both partners, rate your swap partner.</li>
+              <li>The exchange is complete once both students have submitted their reviews.</li>
             </ol>
           </AccordionContent>
         </AccordionItem>

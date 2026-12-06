@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { TriangleAlert } from "lucide-react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api, ApiError, clearConfirmedSession } from "@/app/lib/api";
 import { browserSecret, loadSdk, proofHash } from "@/app/components/GoogleSignIn";
 import { Button } from "@/app/components/ui/button";
@@ -109,7 +109,7 @@ export function AccountDeletion() {
           </DialogDescription>
         </DialogHeader>
         {availability.method === "unavailable" ? (
-          <p role="status" className="text-sm">Reauthentication is unavailable. Contact Knoxite support for help with account deletion.</p>
+          <p role="status" className="text-sm">Knoxite cannot verify your identity for self-service deletion on this account. Read the <Link className="underline" to="/privacy">Privacy Notice</Link> for privacy-request guidance.</p>
         ) : (
           <form className="space-y-4" onSubmit={event => {
             event.preventDefault();

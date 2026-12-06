@@ -1,3 +1,4 @@
+import { studentMessage } from "@/app/lib/studentCopy";
 import { ExchangePartner, ExchangeSkills } from "@/app/components/ExchangeSummary";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { NotificationActivity } from "@/app/components/NotificationActivity";
@@ -145,7 +146,7 @@ export default function NotificationPage() {
         }
       } else {
         const data = await res.json().catch(() => null);
-        setError(data?.error || "Request could not be updated.");
+        setError(studentMessage(data?.error || "Request could not be updated."));
       }
     } catch {
       setError("Unable to update this request. Please retry.");

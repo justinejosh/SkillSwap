@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronDown, GraduationCap, Search } from "lucide-react";
 import { Link } from "react-router";
+import { useStudentFeatureAvailability, type StudentFeature } from "@/app/lib/studentFeatureAvailability";
 import { faqCategories, faqQuestions, searchFaq } from "@/app/lib/knoxiteFaq";
 import { Button } from "./ui/button";
 import { Input } from "./ui/input";
@@ -52,7 +53,8 @@ export function KnoxiteAssistant({ scrollClass, onGuide, onPractice, onNavigate 
       <div id={answerId} hidden={!expanded} aria-labelledby={answerId + "-button"}
         className="mb-2 space-y-2 rounded-xl bg-slate-50 px-3 py-3 text-sm leading-relaxed text-slate-700 dark:bg-slate-800/60 dark:text-slate-200">
         {expanded && <>
-          <p>{question.answer}</p>
+          {question.answer && <p>{question.answer}</p>}
+          {question.capability && <FeatureGuidance feature={question.capability} />}
           {question.links?.map(link => <Link key={link.to} to={link.to} onClick={onNavigate}
             className={textLink + " mr-3 inline-block py-1"}>{link.label}</Link>)}
           {!!question.related?.length && <div>
@@ -118,4 +120,23 @@ export function KnoxiteAssistant({ scrollClass, onGuide, onPractice, onNavigate 
       </Button>
     </footer>
   </>;
+}
+
+function FeatureGuidance({ feature }: { feature: StudentFeature }) {
+  const availability = useStudentFeatureAvailability(feature);
+  if (availability === "checking") {
+    return <p role="status">Checking {feature === "evidence" ? "photo attachments" : "self-service deletion"}…</p>;
+  }
+  if (feature === "evidence") {
+    if (availability === "enabled") {
+      return <p>You can optionally attach one JPEG, PNG, or WebP image up to 5 MiB. Only authorized administrators can review the attachment.</p>;
+    }
+    return <p>{availability === "disabled" ? "Photo attachments are turned off." : "Knoxite could not check whether photo attachments are available."}</p>;
+  }
+  if (availability === "enabled") {
+    return <p>Open Account Security and select Delete Account under the Danger Zone. Type DELETE and verify your identity to confirm permanent account deletion. Some historical exchange and moderation records may be kept.</p>;
+  }
+  if (availability === "disabled") return <p>Self-service account deletion is turned off. Read the Privacy Notice for privacy-request guidance.</p>;
+  if (availability === "cannotVerifyIdentity") return <p>Knoxite cannot verify your identity for self-service deletion on this account. Read the Privacy Notice for privacy-request guidance.</p>;
+  return <p>Knoxite could not check self-service deletion for your account. Try again later or read the Privacy Notice for privacy-request guidance.</p>;
 }

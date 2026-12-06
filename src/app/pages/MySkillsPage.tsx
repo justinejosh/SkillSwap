@@ -37,6 +37,7 @@ import {
 } from "@/app/components/ui/tabs";
 import { ArrowLeft, ChevronDown, History, Info, Plus, Trash2 } from "lucide-react";
 import { api } from "@/app/lib/api";
+import { noPublishedAssessment } from "@/app/lib/studentCopy";
 import { AssessmentBadge, AssessmentLegend, assessmentAvailabilityNote, badgeDescriptions, type AssessmentTier } from "@/app/components/AssessmentBadge";
 import { AssessmentPrompt } from "@/app/components/AssessmentPrompt";
 import { SkillPresetInput } from "@/app/components/SkillPresetInput";
@@ -171,7 +172,7 @@ export default function MySkillsPage() {
         setPrompt({ offeringId: saved.offering.id });
       } else if (skillType === "offer" && saved.offering?.basicAvailable === false) {
         setNotice(
-          "Teaching skill saved. Assessment is unavailable for this skill. You can still teach and participate in swaps.",
+          `Teaching skill saved. ${noPublishedAssessment} You can still teach and swap.`,
         );
       } else {
         setNotice("Skill saved.");
@@ -628,7 +629,7 @@ function SkillCard({
   const showHistory = available && hasHistory && !!historyPath;
   const showBadge = earned || available || hasHistory || !!attemptId;
   const actionPath = attemptId ? `/assessments/${encodeURIComponent(attemptId)}` : canStart ? historyPath : null;
-  const availabilityMessage = skill.basicAvailable === false ? "Assessment not yet available."
+  const availabilityMessage = skill.basicAvailable === false ? noPublishedAssessment
     : !available || (!earned && skill.basicStartEligible !== true && !skill.basicNextEligibleAt)
       ? "Assessment availability could not be checked."
       : skill.basicNextEligibleAt ? `Available again ${new Date(skill.basicNextEligibleAt).toLocaleString()}.` : "";

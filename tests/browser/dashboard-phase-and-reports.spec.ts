@@ -11,6 +11,7 @@ async function fixture(page:Page){
     if(p==="/api/auth/session-status")return route.fulfill({json:{enabled:false}});
     if(p==="/api/swaps")return route.fulfill({json:state.swaps});
     if(p==="/api/sessions")return route.fulfill(state.calendarFails?{status:503,json:{error:"Calendar unavailable"}}:{json:state.calendar});
+    if(p==="/api/reports/capabilities")return route.fulfill({json:{imageEvidenceEnabled:false}});
     if(p==="/api/reports"){
       if(route.request().method()==="POST"){state.posts.push(route.request().postDataJSON());return route.fulfill({status:201,json:{id:"saved",status:"PENDING"}});}
       return route.fulfill({json:state.reports});
@@ -45,7 +46,7 @@ test("Active Swaps reports agreement, planning, confirmation and review phases i
 });
 
 test("report form explains unavailable private image storage and still submits text only",async({page})=>{
-  const state=await fixture(page);await page.goto("/report?userId=peer");await expect(page.getByLabel("Supporting Evidence (Optional)",{exact:true})).toHaveCount(0);await expect(page.getByText("Image attachments are not available yet",{exact:false})).toBeVisible();
+  const state=await fixture(page);await page.goto("/report?userId=peer");await expect(page.getByLabel("Supporting Evidence (Optional)",{exact:true})).toHaveCount(0);await expect(page.getByText("Photo attachments are turned off. You can still submit a text-only report.",{exact:true})).toBeVisible();
   const target = page.getByRole("region", { name: "Reported student" });
   await expect(target).toContainText("Synthetic Reported Student");
   await expect(target).toContainText("Computer Science · Second Year · College of Computing");

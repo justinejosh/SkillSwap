@@ -68,7 +68,7 @@ export function MatchResults({
         <section aria-label={`Student Skills (${listings.length})`} className="space-y-3">
           <h3 className="text-sm font-semibold">Student Skills</h3>
           <p className="text-xs text-slate-600 dark:text-slate-300">
-            These profiles do not currently form a reciprocal skill match. No compatibility score is calculated.
+            These students are listed for browsing. A match score is only calculated for compatible students.
           </p>
           {renderCards(listings, "hub")}
         </section>

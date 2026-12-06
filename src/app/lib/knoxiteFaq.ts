@@ -1,3 +1,6 @@
+import { leaderboardEligibility, matchScoreFactors, matchScoreMeaning, partnerAveraging, unrankedExplanation } from "./studentCopy";
+import type { StudentFeature } from "./studentFeatureAvailability";
+
 type FaqPage = "/" | "/my-skills" | "/knox-hub" | "/notification" | "/chat" | "/leaderboard" | "/security" | "/privacy" | "/dashboard";
 type Faq = {
   id: string;
@@ -7,6 +10,7 @@ type Faq = {
   links?: { label: string; to: FaqPage }[];
   related?: string[];
   suggested?: boolean;
+  capability?: StudentFeature;
 };
 
 export const faqCategories: { title: string; questions: Faq[] }[] = [
@@ -22,20 +26,20 @@ export const faqCategories: { title: string; questions: Faq[] }[] = [
       aliases: ["edit skills", "remove skill", "magdagdag ng kasanayan", "dagdag skill", "gusto matutunan"],
       links: [{ label: "Open My Skills", to: "/my-skills" }], related: ["matching", "assessment"] },
     { id: "assessment", question: "Are skill assessments required?", suggested: true,
-      answer: "Basic assessments are optional and available for selected teaching skills. In My Skills, open About skills and View available assessments to check the list. Missing assessments do not affect your ability to exchange skills, your match score, or leaderboard eligibility.",
+      answer: "Basic assessments are optional and available for selected teaching skills. In My Skills, open About skills and View available assessments to check the list. Assessments do not affect your ability to teach, learn, or swap, your match score, or your leaderboard eligibility.",
       aliases: ["basic assessment", "skill badge", "amateur", "verified badge", "pagsusulit", "kailangan ba ng exam", "wala assessment"],
       links: [{ label: "Open My Skills", to: "/my-skills" }], related: ["matching", "leaderboard"] },
   ] },
-  { title: "Matching and WRMR", questions: [
+  { title: "Skill Matching and Rankings", questions: [
     { id: "matching", question: "What makes a student compatible?",
       answer: "A compatible student teaches something you want to learn and wants to learn something you can teach. General student listings are for browsing. Look for Compatible match before requesting a swap.",
-      aliases: ["reciprocal matching", "matchmaking", "hanap ka swap", "magkatugmang kasanayan", "walang match"],
+      aliases: ["compatible skill matching", "reciprocal matching", "matchmaking", "hanap ka swap", "magkatugmang kasanayan", "walang match"],
       links: [{ label: "Open KnoxHub", to: "/knox-hub" }], related: ["unranked", "score"] },
     { id: "unranked", question: "Why am I unranked?", suggested: true,
-      answer: "A match is unranked when some of the evidence needed for a match score is missing. You can still appear as a compatible match and request or accept a swap.",
+      answer: unrankedExplanation,
       aliases: ["no ranking", "no match score", "bakit unranked", "walang rank", "hindi ranked"], related: ["score", "leaderboard"] },
     { id: "score", question: "How is my match score calculated?",
-      answer: "WRMR uses peer ratings (50%), exchange completion (30%), and academic similarity (20%). Ratings and completion are averaged per partner first, then across partners. The score is a share of the maximum possible score.",
+      answer: [matchScoreFactors, partnerAveraging, matchScoreMeaning].join(" "),
       aliases: ["wrmr", "score weights", "academic proximity", "match percent", "paano kinukuwenta ang score"], related: ["unranked", "leaderboard"] },
   ] },
   { title: "Requests and agreements", questions: [
@@ -64,18 +68,19 @@ export const faqCategories: { title: string; questions: Faq[] }[] = [
       aliases: ["session tracking", "mark complete", "kumpirmahin ang session", "tapos na session", "paano i-confirm"],
       links: [{ label: "Open Dashboard", to: "/dashboard" }], related: ["review", "agreement"] },
     { id: "review", question: "When can I rate my partner and finish the exchange?",
-      answer: "Submit your peer evaluation once both students have confirmed every agreed session. If your review is recorded first, the exchange waits for your partner’s review. It is complete when both reviews are recorded.",
+      answer: "Rate your swap partner once both students have confirmed every agreed session. If your review is recorded first, the exchange waits for your partner’s review. It is complete when both reviews are recorded.",
       aliases: ["peer evaluation", "submit review", "rating stars", "give feedback", "magbigay ng rating", "kailan tapos ang swap"], related: ["confirm", "leaderboard"] },
   ] },
   { title: "Leaderboards", questions: [
     { id: "leaderboard", question: "How do I qualify for the leaderboard?",
-      answer: "Leaderboards require validated completed exchanges with at least two distinct partners and reliable rating and completion evidence. Top Mentors compares partner-balanced ratings. Most Active compares distinct partners, then completion. Repeat exchanges with one partner do not add a distinct partner.",
+      answer: leaderboardEligibility + " Top Mentors compares ratings averaged across partners. Most Active counts different swap partners first, then compares completion rates. Repeat exchanges with one partner do not increase the partner count.",
       aliases: ["top mentors", "most active", "leaderboard eligibility", "ranggo", "paano mapasama sa leaderboard"],
       links: [{ label: "Open Leaderboard", to: "/leaderboard" }], related: ["score", "review"] },
   ] },
   { title: "Safety and account security", questions: [
     { id: "report", question: "How do I report a student?", suggested: true,
-      answer: "Use Report Concern on the student’s profile or a supported exchange screen. Choose a reason and describe what happened. You can submit a text-only report. If Supporting Evidence is available, you can attach one JPEG, PNG, or WebP image up to 5 MiB for authorized administrators to review.",
+      answer: "Open Report Concern from the student’s profile. To report a safety concern while ending an exchange, start from Swap Tracking. Choose a reason and describe what happened. You can submit a text-only report.",
+      capability: "evidence",
       aliases: ["photo evidence", "screenshot attachment", "i report", "ireport", "magsumbong", "ulat", "ebidensya", "larawan"],
       related: ["safety"] },
     { id: "safety", question: "How do I leave an unsafe exchange?",
@@ -87,7 +92,8 @@ export const faqCategories: { title: string; questions: Faq[] }[] = [
       aliases: ["change password", "active sessions", "google sign in", "seguridad", "palitan password", "mga naka login"],
       links: [{ label: "Open Account Security", to: "/security" }], related: ["delete"] },
     { id: "delete", question: "How do I delete my account?", suggested: true,
-      answer: "Self-service deletion is available only if Account Security shows Delete Account in the Danger Zone. If it is absent, self-service deletion is unavailable. When available, it requires typing DELETE and confirming your identity. Historical exchange or moderation records may be retained.",
+      answer: "",
+      capability: "deletion",
       aliases: ["permanent deletion", "danger zone", "tanggalin ang account", "burahin account", "paano mag delete ng account"],
       links: [{ label: "Open Account Security", to: "/security" }, { label: "Read the Privacy Notice", to: "/privacy" }], related: ["security"] },
   ] },

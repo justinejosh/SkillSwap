@@ -1,13 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ImagePlus, LockKeyhole } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
-import { api, authenticatedFetch } from "@/app/lib/api";
+import { useStudentFeatureAvailability } from "@/app/lib/studentFeatureAvailability";
+import { authenticatedFetch } from "@/app/lib/api";
 import { API_BASE_URL } from "@/config";
 
 const accepted = ["image/jpeg", "image/png", "image/webp"];
 
 export function useReportImage(enabled = true) {
-  const [available, setAvailable] = useState(false);
+  const capability = useStudentFeatureAvailability("evidence", enabled);
+  const available = enabled && capability === "enabled";
   const [image, setImage] = useState<File | null>(null);
   const [preview, setPreview] = useState("");
   const [error, setError] = useState("");
@@ -15,15 +17,7 @@ export function useReportImage(enabled = true) {
   const sequence = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (!enabled) return;
-    let live = true;
-    const controller = new AbortController();
-    void api("/reports/capabilities", { signal: controller.signal })
-      .then(value => { if (live) setAvailable(value.imageEvidenceEnabled === true); })
-      .catch(() => { if (live) setAvailable(false); });
-    return () => { live = false; sequence.current++; controller.abort(); };
-  }, [enabled]);
+  useEffect(() => () => { sequence.current++; }, [enabled]);
 
   useEffect(() => {
     setPreview("");
@@ -67,7 +61,7 @@ export function useReportImage(enabled = true) {
       if (request === sequence.current) setChecking(false);
     }
   }
-  return { available, image, preview, error, checking, fileInput, select, remove };
+  return { available, capability, image, preview, error, checking, fileInput, select, remove };
 }
 
 function fileSize(bytes: number) {
