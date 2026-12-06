@@ -451,5 +451,5 @@ export default function KnoxHubPage() {
 }
 
 function KnoxHubSkeleton() {
-  return <LoadingContent layout="cards" label="Loading matches..." />;
+  return <LoadingContent layout="cards" twoColumns label="Loading matches..." />;
 }

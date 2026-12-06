@@ -22,7 +22,7 @@ export function MatchResults({
     <div className="space-y-6">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-slate-200 pb-3 dark:border-slate-800">
         <h3 className="font-semibold text-slate-900 dark:text-slate-100">
-          {isHub ? "Active student profiles" : "Compatible peers"}
+          {isHub ? "Active student profiles" : "Compatible Students"}
         </h3>
         <p role="status" className="text-sm text-slate-600 dark:text-slate-300">
           {isHub
@@ -40,10 +40,10 @@ export function MatchResults({
                 : "sr-only"
             }
           >
-            {`Matches awaiting enough evidence (${awaitingEvidence.length})`}
+            {`New & Unranked Students (${awaitingEvidence.length})`}
           </h3>
           <p className="text-xs text-slate-600 dark:text-slate-300">
-            Compatible students awaiting sufficient evidence for ranking.
+            These students are not ranked yet, but you can still request a skill swap.
           </p>
           <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
             {awaitingEvidence.map((peer) => (
@@ -68,7 +68,7 @@ export function MatchResults({
                 : "sr-only"
             }
           >
-            Peers with match scores ({scored.length})
+            Ranked Student Matches ({scored.length})
           </h3>
           <div className="grid grid-cols-1 items-start gap-4 sm:grid-cols-2">
             {scored.map((peer) => (

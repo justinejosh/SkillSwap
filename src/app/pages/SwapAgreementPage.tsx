@@ -1,11 +1,11 @@
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { SessionHistoryLink } from "@/app/components/SessionHistoryLink";
 import { PageSkeleton } from "@/app/components/PageSkeleton";
-import { ExchangeSummary } from "@/app/components/ExchangeSummary";
+import { bilateralApproval, exchangeNoticeClass, ExchangeSkills, ExchangeSummary, sessionLabel } from "@/app/components/ExchangeSummary";
 import { api } from "@/app/lib/api";
 import { useLiveSwap } from "@/app/lib/useLiveSwap";
 import { useState, useEffect, useRef } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
@@ -47,13 +47,10 @@ const primaryButtonClass =
 const secondaryButtonClass =
   "border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200";
 
-function formatSessionCount(count: number) {
-  return `${count} ${count === 1 ? "session" : "sessions"}`;
-}
-
 export default function SwapAgreementPage() {
   const navigate = useNavigate();
   const { swapId } = useParams();
+  const { state: navigationState } = useLocation();
   const [searchParams] = useSearchParams();
   const {
     swap,
@@ -245,9 +242,9 @@ export default function SwapAgreementPage() {
   };
 
   if (isLoading)
-    return <PageSkeleton layout="form" label="Loading swap agreement..." />;
+    return <PageSkeleton layout={navigationState?.savedAgreement ? "saved-agreement" : "agreement"} width="agreement" label="Loading swap agreement..." />;
 
-  const confirmed = swap?.status === "CONFIRMED";
+  const confirmed = swap?.status === "CONFIRMED" && bilateralApproval(swap);
   const closed = swap?.status === "CANCELLED" || swap?.status === "COMPLETED";
   const confirmationDialog = (
     <Dialog open={approvalOpen} onOpenChange={setApprovalOpen}>
@@ -294,7 +291,7 @@ export default function SwapAgreementPage() {
       <div className="knoxite-surface min-h-screen pb-12 text-slate-900 dark:text-slate-100 font-sans transition-colors duration-200">
         {confirmationDialog}
         <div className="relative z-30 pt-4 px-4 sm:px-6">
-          <header className="knoxite-student-header mx-auto max-w-[800px]">
+          <header className="knoxite-student-header mx-auto max-w-xl">
             <div className="flex min-w-0 items-center gap-2.5">
               <Button
                 variant="ghost"
@@ -324,15 +321,23 @@ export default function SwapAgreementPage() {
           </header>
         </div>
 
-        <main className="mx-auto max-w-[800px] space-y-5 px-4 pt-8 sm:px-6">
-          <Card className="overflow-hidden rounded-3xl border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-            <CardHeader className="border-b border-slate-200 dark:border-slate-700">
-              <h2 className="text-xl font-bold">Saved Terms & Approvals</h2>
+        <main className="mx-auto w-full max-w-xl space-y-4 px-4 pt-4">
+          {swap && <div role="status" className={`rounded-xl border p-3 text-sm ${confirmed ? exchangeNoticeClass.green : exchangeNoticeClass.slate}`}>
+            {confirmed ? <>
+              <CheckCircle2 className="mr-1.5 inline size-4" aria-hidden="true" />
+              Agreement confirmed. Your exchange is active—head to Chat to coordinate your sessions.
+            </> : swap.status === "COMPLETED" ? "Exchange completed. Your agreement and approvals are kept for your records."
+              : swap.status === "CANCELLED" ? "Exchange cancelled. The saved terms and approvals remain available."
+                : "This agreement is read-only. Contact an administrator if its status needs review."}
+          </div>}
+          <Card className="gap-3 overflow-hidden rounded-2xl border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+            <CardHeader className="px-4 pt-4 sm:px-5 sm:pt-5">
+              <h2 className="text-xl font-bold">Exchange Details</h2>
               <p className="text-sm text-slate-600 dark:text-slate-300">
-                Recorded exchange details and participant signatures
+                Saved terms and participant approvals
               </p>
             </CardHeader>
-            <CardContent className="space-y-6 pt-6">
+            <CardContent className="space-y-4 px-4 sm:px-5">
               {(syncError || debugError) && (
                 <p
                   role="alert"
@@ -345,39 +350,26 @@ export default function SwapAgreementPage() {
               {swap && (
                 <>
                   <ExchangeSummary swap={swap} />
-                  <p
-                    role="status"
-                    className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-950 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-100"
-                  >
-                    {swap.status === "CONFIRMED"
-                      ? "Agreement confirmed. Your exchange is active—head to Chat to coordinate your sessions."
-                      : swap.status === "COMPLETED"
-                        ? "Exchange completed. Your agreement and approvals are kept for your records."
-                        : swap.status === "CANCELLED"
-                          ? "Exchange cancelled. The saved terms and approvals remain available."
-                          : "This agreement is read-only. Contact an administrator if its status needs review."}
-                  </p>
-                  {swap.status === "CONFIRMED" && (
-                    <div className="flex flex-wrap gap-3">
+                  <div className="flex flex-wrap gap-3">
+                      {confirmed && (
                       <Button
                         className={primaryButtonClass}
                         onClick={() => navigate(getChatUrl())}
                       >
                         Open Chat
-                      </Button>
+                      </Button>)}
                       <Button
                         variant="outline"
                         className={secondaryButtonClass}
                         onClick={() => navigate(`/swap-details/${swap.id}`)}
                       >
-                        View Swap Tracking
+                        {confirmed ? "View Swap Tracking" : "View Exchange"}
                       </Button>
                     </div>
-                  )}
                   <SessionHistoryLink swapId={swap.id} />
                   <section
                     aria-label="Recorded agreement approvals"
-                    className="space-y-3"
+                    className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-700"
                   >
                     <h2 className="text-lg font-semibold">
                       Participant approvals
@@ -395,7 +387,7 @@ export default function SwapAgreementPage() {
                       ].map(({ person, at }, i) => (
                         <div
                           key={i}
-                          className="min-w-0 rounded-xl border border-slate-200 p-4 dark:border-slate-700"
+                          className={`min-w-0 rounded-xl border p-3 ${at ? exchangeNoticeClass.green : exchangeNoticeClass.slate}`}
                         >
                           <p className="break-words font-semibold">
                             {person?.name || "Participant"}
@@ -403,7 +395,7 @@ export default function SwapAgreementPage() {
                           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
                             {at ? (
                               <span>
-                                Approved{" "}
+                                <CheckCircle2 className="mr-1 inline size-4" aria-hidden="true" />Approved{" "}
                                 <time dateTime={at}>
                                   {new Date(at).toLocaleString()}
                                 </time>
@@ -629,24 +621,7 @@ export default function SwapAgreementPage() {
               </p>
             </CardHeader>
             <CardContent className="space-y-3 px-4 [&:last-child]:pb-4 sm:px-5 sm:[&:last-child]:pb-5">
-              <dl className="grid gap-2 min-[400px]:grid-cols-2">
-                <div className="min-w-0 rounded-xl bg-blue-50 px-3 py-2.5 dark:bg-blue-950/50">
-                  <dt className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
-                    You Teach
-                  </dt>
-                  <dd className="mt-0.5 break-words text-sm font-semibold text-blue-800 dark:text-blue-200">
-                    {agreement.skillA}
-                  </dd>
-                </div>
-                <div className="min-w-0 rounded-xl bg-emerald-50 px-3 py-2.5 dark:bg-emerald-950/40">
-                  <dt className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
-                    You Learn
-                  </dt>
-                  <dd className="mt-0.5 break-words text-sm font-semibold text-emerald-800 dark:text-emerald-400">
-                    {agreement.skillB}
-                  </dd>
-                </div>
-              </dl>
+              <ExchangeSkills teach={agreement.skillA} learn={agreement.skillB} />
 
               {hasProposal && (
                 <section aria-labelledby="session-proposal-title" className="rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-2.5 text-blue-900 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-100">
@@ -654,7 +629,7 @@ export default function SwapAgreementPage() {
                     <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
                     {proposalTitle}
                   </h5>
-                  <p className="mt-1 text-lg font-bold tabular-nums">{formatSessionCount(swap.sessions)}</p>
+                  <p className="mt-1 text-lg font-bold tabular-nums">{sessionLabel(swap.sessions)}</p>
                   <p className="text-xs leading-relaxed">This is the saved count for the current agreement.</p>
                 </section>
               )}
@@ -712,7 +687,7 @@ export default function SwapAgreementPage() {
                     aria-atomic="true"
                     className="text-xs font-medium text-slate-600 dark:text-slate-300"
                   >
-                    {validSessionCount ? `${formatSessionCount(sessionCount)} in your draft` : "Choose 1–30 sessions."}
+                    {validSessionCount ? `${sessionLabel(sessionCount)} in your draft` : "Choose 1–30 sessions."}
                   </p>
                 </div>
               </div>

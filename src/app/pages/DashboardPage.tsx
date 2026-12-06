@@ -1,3 +1,5 @@
+import { Progress } from "@/app/components/ui/progress";
+import { bilateralApproval, exchangeNoticeClass, ExchangePartner, ExchangeSkills, pendingAgreementMessage } from "@/app/components/ExchangeSummary";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { DashboardInbox, type InboxPanel } from "@/app/components/DashboardInbox";
 import { useStudentNotices } from "@/app/components/StudentNotifications";
@@ -102,6 +104,31 @@ export default function DashboardPage() {
     );
     fetchDashboardData();
   }, [navigate]);
+
+  useEffect(() => {
+    if (!currentUserId || isLoading) return;
+    const controller = new AbortController();
+    let refreshing = false;
+    const refreshSwaps = async () => {
+      if (refreshing || document.visibilityState === "hidden") return;
+      refreshing = true;
+      try {
+        const res = await authenticatedFetch(`${API_BASE_URL}/swaps`, { signal: controller.signal });
+        if (res.ok) {
+          const rows = await res.json();
+          if (!controller.signal.aborted && Array.isArray(rows)) setSwaps(rows);
+        }
+      } catch { /* Keep the last verified swap snapshot until the next refresh. */ }
+      finally { refreshing = false; }
+    };
+    const timer = window.setInterval(refreshSwaps, 10000);
+    window.addEventListener("focus", refreshSwaps);
+    return () => {
+      controller.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshSwaps);
+    };
+  }, [currentUserId, isLoading]);
 
   useEffect(() => {
     if (isLoading) return;
@@ -659,7 +686,7 @@ export default function DashboardPage() {
               disabled={isRequesting}
               className="flex-[2] bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl h-11 shadow-md shadow-blue-600/20"
             >
-              {isRequesting ? "Sending Handshake..." : "Send Swap Request"}
+              {isRequesting ? "Sending Request..." : "Send Swap Request"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -669,112 +696,50 @@ export default function DashboardPage() {
 }
 
 function ActiveSwapCard({ swap, currentUserId }: any) {
-  const isReq = swap.requesterId === currentUserId;
-  const partner = isReq ? swap.receiver : swap.requester;
-  const mySessions = isReq ? swap.requesterSessions : swap.receiverSessions;
-  const totalSessions = swap.sessions || 1;
-  const partnerSessions =
-    (isReq ? swap.receiverSessions : swap.requesterSessions) || 0;
-  const agreed =
-    swap.status === "CONFIRMED" &&
-    swap.integrityVerified &&
-    swap.requesterApprovedAt &&
-    swap.receiverApprovedAt;
-  const progressApplies = agreed && (mySessions > 0 || partnerSessions > 0);
-  const phase = !agreed
-    ? "Waiting for both parties to agree"
-    : mySessions >= totalSessions && partnerSessions >= totalSessions
-      ? "Sessions confirmed — reviews pending"
-      : mySessions >= totalSessions
-        ? "Waiting for your partner’s confirmation"
-        : partnerSessions >= totalSessions
-          ? "Waiting for your confirmation"
-          : progressApplies
-            ? "Exchange in progress"
-            : "Ready to coordinate in Chat";
+  const requester = swap.requesterId === currentUserId;
+  const partner = requester ? swap.receiver : swap.requester;
+  const myApproval = requester ? swap.requesterApprovedAt : swap.receiverApprovedAt;
+  const partnerApproval = requester ? swap.receiverApprovedAt : swap.requesterApprovedAt;
+  const pending = swap.status === "PENDING_AGREEMENT";
+  const approved = swap.status === "CONFIRMED" && bilateralApproval(swap);
+  const total = swap.sessions;
+  const mine = (requester ? swap.requesterSessions : swap.receiverSessions) ?? 0;
+  const theirs = (requester ? swap.receiverSessions : swap.requesterSessions) ?? 0;
+  const ownReview = swap.reviewSummary?.youSubmitted;
+  const theirReview = swap.reviewSummary?.partnerSubmitted;
+  const phase = pending
+    ? pendingAgreementMessage(myApproval, partnerApproval, partner?.name)
+    : !approved ? "Open the agreement to check its current status."
+      : total > 0 && mine >= total && theirs >= total
+        ? ownReview ? theirReview ? "Both reviews are recorded. Completion is awaiting confirmation."
+          : "Your review is saved. Waiting for your partner’s review."
+          : theirReview ? "Waiting for you to submit your review."
+            : "All sessions confirmed — ready for reviews."
+        : total > 0 && mine >= total ? "Waiting for your partner to confirm their sessions."
+          : total > 0 && theirs >= total ? "Waiting for you to confirm your sessions."
+            : mine || theirs ? "Exchange in progress."
+              : "Agreement approved. Ready to coordinate your sessions.";
+  const teach = requester ? swap.offeredSkill ?? swap.requesterSkill : swap.wantedSkill ?? swap.receiverSkill;
+  const learn = requester ? swap.wantedSkill ?? swap.receiverSkill : swap.offeredSkill ?? swap.requesterSkill;
 
-  const mySkill = isReq
-    ? swap.requesterSkill?.name || swap.offeredSkill?.name || "My Skill"
-    : swap.receiverSkill?.name || swap.wantedSkill?.name || "My Skill";
-
-  const partnerSkill = isReq
-    ? swap.receiverSkill?.name || swap.wantedSkill?.name || "Partner Skill"
-    : swap.requesterSkill?.name || swap.offeredSkill?.name || "Partner Skill";
-
-  return (
-    <Link
-      to={
-        swap.status === "PENDING_AGREEMENT"
-          ? `/swap-agreement/${swap.id}`
-          : `/swap-details/${swap.id}`
-      }
-      aria-label={`Open exchange with ${partner?.name || "your partner"}`}
-      className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs hover:shadow-md hover:border-blue-300 dark:hover:border-blue-500/50 transition-colors motion-safe:transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300 flex flex-col justify-between gap-4 group"
-    >
-      <div className="flex items-start gap-3.5 min-w-0">
-        <Avatar className="size-11 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700 shrink-0 mt-0.5">
-          <AvatarImage
-            src={
-              partner?.avatarUrl ||
-              `https://api.dicebear.com/7.x/avataaars/svg?seed=${partner?.name}`
-            }
-          />
-          <AvatarFallback className="bg-slate-900 dark:bg-slate-800 text-white font-black rounded-xl text-xs">
-            {partner?.name?.[0] || "U"}
-          </AvatarFallback>
-        </Avatar>
-        <div className="min-w-0 flex-1 space-y-1">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold min-w-0">
-            <span className="text-blue-600 dark:text-blue-400 truncate">
-              {mySkill}
-            </span>
-            <span className="text-slate-400 dark:text-slate-500 font-black shrink-0">
-              ⇄
-            </span>
-            <span className="text-emerald-600 dark:text-emerald-400 truncate">
-              {partnerSkill}
-            </span>
-          </div>
-          <h4 className="font-bold text-slate-900 dark:text-white text-base group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors break-words">
-            {partner?.name || "Partner"}
-          </h4>
-          <p className="text-xs text-slate-600 dark:text-slate-400 font-medium">
-            Open your exchange
-          </p>
-        </div>
-      </div>
-
-      <div className="pt-1 space-y-2.5">
-        <p className="text-xs font-semibold leading-relaxed text-slate-800 dark:text-slate-200">
-          {phase}
-        </p>
-        {progressApplies && (
-          <>
-            <p className="text-xs text-slate-600 dark:text-slate-300">
-              Your confirmations: {mySessions || 0} / {totalSessions}
-            </p>
-            <div
-              role="progressbar"
-              aria-label="Your session confirmations"
-              aria-valuemin={0}
-              aria-valuemax={totalSessions}
-              aria-valuenow={mySessions || 0}
-              className="flex items-center gap-1.5 w-full"
-            >
-              {Array.from({ length: totalSessions }).map((_, index) => (
-                <div
-                  key={index}
-                  className={`h-2 flex-1 rounded-full ${
-                    index < (mySessions || 0)
-                      ? "bg-blue-600"
-                      : "bg-slate-200 dark:bg-slate-700"
-                  }`}
-                />
-              ))}
-            </div>
-          </>
-        )}
-      </div>
-    </Link>
-  );
+  return <article aria-label={`Exchange with ${partner?.name || "your partner"}`} className="flex min-w-0 flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+    <ExchangePartner person={partner} />
+    <ExchangeSkills teach={teach?.name} learn={learn?.name} />
+    <dl className="grid grid-cols-2 gap-2 text-xs">
+      <div><dt className="font-semibold">Your approval</dt><dd>{myApproval ? "Approved" : "Pending"}</dd></div>
+      <div><dt className="font-semibold">Partner’s approval</dt><dd>{partnerApproval ? "Approved" : "Pending"}</dd></div>
+    </dl>
+    <p className={`rounded-lg border px-3 py-2 text-xs font-medium ${exchangeNoticeClass[approved ? "green" : "blue"]}`}>{phase}</p>
+    {approved && total > 0 && (mine > 0 || theirs > 0) &&
+      <div className="space-y-1.5">
+        <p className="text-xs text-slate-600 dark:text-slate-300">Your confirmations: {mine} / {total} · Partner: {theirs} / {total}</p>
+        <Progress aria-label="Your session confirmations" value={(mine / total) * 100}
+          className="h-2 bg-blue-100 dark:bg-slate-700 [&>div]:bg-blue-600 dark:[&>div]:bg-blue-400" />
+      </div>}
+    <Button asChild className="mt-auto min-h-10 bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500">
+      <Link to={pending ? `/swap-agreement/${swap.id}` : `/swap-details/${swap.id}`}>
+        {pending ? partnerApproval && !myApproval ? "Review Agreement" : "View Agreement" : "Track Exchange"}
+      </Link>
+    </Button>
+  </article>;
 }

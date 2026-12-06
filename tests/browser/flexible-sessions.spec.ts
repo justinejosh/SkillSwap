@@ -276,10 +276,10 @@ test("calendar saves different individual ranges, rejects invalid ends and retai
 test("three of five bilateral confirmations display sixty percent without completing the exchange",async({page},info)=>{
   const state=await fixture(page);state.status="CONFIRMED";state.sessions=5;state.mine=state.theirs=3;state.a=state.b="2030-04-10T02:00:00Z";
   state.confirmations = ["a", "b"].flatMap(participantId => [1, 2, 3].map(sessionNumber => ({ participantId, sessionNumber, actualCompletedAt: null })));
-  await page.goto("/swap-details/flex");await expect(page.getByRole("progressbar")).toHaveCount(2);for(const bar of await page.getByRole("progressbar").all())await expect(bar).toHaveAttribute("aria-valuenow","60");
+  await page.goto("/swap-details/flex");await expect(page.getByRole("progressbar")).toHaveCount(3);for(const bar of await page.getByRole("progressbar").all())await expect(bar).toHaveAttribute("aria-valuenow","60");
   await expect(page.getByRole("heading",{name:"Exchange in progress",exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"Confirm Session 4",exact:true})).toBeEnabled();
   await expect(page.getByText("3 of 5 sessions confirmed by both students")).toBeVisible();
-  const history = page.getByText("Recorded confirmations (6)", { exact: true });
+  const history = page.locator("summary").filter({ hasText: "Recorded confirmations (6)" });
   const historyRows = page.getByText(/Historical confirmation; actual completion time was not recorded/);
   await expect(historyRows.first()).toBeHidden();
   await history.focus();
@@ -342,11 +342,12 @@ test("completion dialog has branded actions and a usable close target in both th
   await expect(dialog.getByLabel("Actual completion time",{exact:true})).toHaveCount(0);
   await expect.poll(()=>dialog.evaluate(el=>getComputedStyle(el).opacity)).toBe("1");
   await page.screenshot({path:info.outputPath("completion-dialog-review.png")});
+  await page.mouse.move(0, 0);
   const close=dialog.getByRole("button",{name:"Close",exact:true});
   const box=await close.boundingBox();expect(box!.width).toBeGreaterThanOrEqual(32);expect(box!.height).toBeGreaterThanOrEqual(32);
   for(const dark of [false,true]){
     await page.evaluate(d=>document.documentElement.classList.toggle("dark",d),dark);
-    expect(await dialog.getByRole("button",{name:"Confirm Session",exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(await page.evaluate(()=>{const sample=document.createElement("span");sample.style.backgroundColor="var(--color-blue-600)";document.body.append(sample);const color=getComputedStyle(sample).backgroundColor;sample.remove();return color;}));
+    await expect.poll(() => dialog.getByRole("button",{name:"Confirm Session",exact:true}).evaluate(el=>getComputedStyle(el).backgroundColor)).toBe(await page.evaluate(()=>{const sample=document.createElement("span");sample.style.backgroundColor="var(--color-blue-600)";document.body.append(sample);const color=getComputedStyle(sample).backgroundColor;sample.remove();return color;}));
     expect(await dialog.evaluate(el=>el.scrollHeight<=el.clientHeight)).toBe(true);
     expect(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
   }
@@ -360,7 +361,7 @@ test("last session confirmation restores focus to its section heading when its o
   await page.getByRole("dialog").getByRole("button",{name:"Confirm Session",exact:true}).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("button",{name:"Confirm Session 1",exact:true})).toHaveCount(0);
-  await expect(page.getByRole("heading",{name:"Session confirmations",exact:true})).toBeFocused();
+  await expect(page.getByRole("heading",{name:"Session Progress",exact:true})).toBeFocused();
   expect(state.logPosts).toEqual([{sessionNumber:1,completedNow:true}]);expect(state.mine).toBe(1);expect(state.theirs).toBe(0);expect(state.status).toBe("CONFIRMED");
 });
 

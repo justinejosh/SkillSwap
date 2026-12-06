@@ -56,7 +56,7 @@ test("Chat acknowledges delivery in the background and sends Seen only in the fo
   expect(receipts.every(receipt => !receipt.seen)).toBe(true);
   await page.bringToFront();
   await page.evaluate(() => document.dispatchEvent(new Event("fixture-visible")));
-  await expect.poll(() => receipts).toContainEqual({ swapId: "exchange", throughMessageId: "m31", seen: true });
+  await expect.poll(() => receipts).toContainEqual({ swapId: "exchange", throughMessageId: "m31", seen: true, coincidentMessageIds: [] });
 });
 
 test("Chat separates Manila calendar dates and keeps receipt updates monotonic", async ({ page }, info) => {

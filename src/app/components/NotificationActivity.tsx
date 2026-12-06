@@ -32,7 +32,7 @@ export function NotificationActivity({ compact = false, onNavigate }: { compact?
     finally { setBusy(false); }
   }
 
-  return <section aria-label="Notification activity" className="space-y-3">
+  return <section aria-label="Notification activity" className={compact ? "flex min-h-0 flex-col gap-2" : "space-y-3"}>
     <div className="flex flex-wrap items-center justify-between gap-2">
       <h2 className="font-bold">{compact ? "Notifications" : "Activity"}</h2>
       <details className="relative">
@@ -62,26 +62,26 @@ export function NotificationActivity({ compact = false, onNavigate }: { compact?
     {problem && clear === null && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{problem}</p>}
     {loading && <p role="status" className="text-sm">Loading activity…</p>}
     {!loading && !shown.length && !error && <p className="text-sm">{unread ? "No unread activity." : "No recent activity."}</p>}
-    <ul className={`divide-y ${compact ? "max-h-[min(55dvh,24rem)] overflow-y-auto pr-1" : ""}`}>
+    <ul tabIndex={compact ? 0 : undefined} aria-label="Activity list" className={`divide-y ${compact ? "min-h-0 overflow-y-auto overscroll-contain pr-1 [scrollbar-width:thin]" : ""}`}>
       {shown.slice(0, limit).map(event => {
         const Icon = event.kind === "message" || event.kind === "comment" ? MessageSquare :
           event.kind === "cancelled" || event.kind === "declined" ? XCircle :
           event.kind === "approval" || event.kind === "review" ? ClipboardCheck :
           event.kind === "completed" ? CheckCircle2 : Bell;
-        return <li key={event.id} className="flex min-w-0 items-start gap-2 py-2">
-          <Icon className="mt-1 size-4 shrink-0 text-blue-700 dark:text-blue-300" aria-hidden="true" />
+        return <li key={event.id} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-start gap-2 py-2.5">
+          <span className="grid size-8 place-items-center rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"><Icon className="size-4" aria-hidden="true" /></span>
           <Link to={event.href} className="min-w-0 flex-1 rounded focus-visible:outline-2" onClick={() => {
-            if (!event.read) void change("read", [event.id]);
+            if (!event.read && event.kind !== "message") void change("read", [event.id]);
             onNavigate?.();
           }}>
             <span className="block break-words text-sm font-semibold">{event.title}{!event.read && <span className="sr-only"> (unread)</span>}</span>
             <span className="block break-words text-xs">{event.description}</span>
             <time dateTime={event.at} className="text-xs text-slate-600 dark:text-slate-300">{activityTime(event.at)}</time>
           </Link>
-          {!event.read && <span aria-hidden="true" className="mt-2 size-2 shrink-0 rounded-full bg-blue-600" />}
-          <details className="relative">
+          <span aria-hidden="true" className={`mt-2 size-2 rounded-full ${event.read ? "invisible" : "bg-blue-600"}`} />
+          <details className="contents">
             <summary aria-label={`Actions for ${event.title}`} className="grid size-8 cursor-pointer list-none place-items-center rounded focus-visible:outline-2"><MoreHorizontal className="size-4" /></summary>
-            <div className="absolute right-0 z-10 grid w-36 rounded-xl border bg-white p-1 shadow-md dark:bg-slate-900">
+            <div className="col-span-full flex flex-wrap justify-end gap-1 rounded-lg bg-slate-50 p-1 dark:bg-slate-800">
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => void change(event.read ? "unread" : "read", [event.id])}>{event.read ? "Mark as unread" : "Mark as read"}</Button>
               <Button size="sm" variant="ghost" disabled={busy} onClick={() => void change("dismiss", [event.id])}>Delete notification</Button>
             </div>
@@ -90,6 +90,6 @@ export function NotificationActivity({ compact = false, onNavigate }: { compact?
       })}
     </ul>
     {!compact && shown.length > limit && <Button variant="outline" onClick={() => setLimit(value => value + 20)}>Load more activity</Button>}
-    {compact && <Link to="/notification?section=activity" onClick={onNavigate} className="block text-center text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300">See all notifications</Link>}
+    {compact && <Link to="/notification?section=activity" onClick={onNavigate} className="block shrink-0 rounded-lg bg-blue-50 p-2 text-center text-sm font-semibold text-blue-700 hover:underline dark:bg-blue-950/60 dark:text-blue-300">See all notifications</Link>}
   </section>;
 }

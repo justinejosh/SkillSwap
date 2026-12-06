@@ -260,15 +260,22 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
   });
 
   swaps.get("/", async (req, res) => {
-    res.json(
-      await db.swap.findMany({
-        where: {
-          OR: [{ requesterId: actor(req) }, { receiverId: actor(req) }],
-        },
-        include: swapInclude,
-        orderBy: { updatedAt: "desc" },
-      }),
-    );
+    const userId = actor(req);
+    const rows = await db.swap.findMany({
+      where: { OR: [{ requesterId: userId }, { receiverId: userId }] },
+      include: {
+        ...swapInclude,
+        reviews: { where: { isValidated: true }, select: { reviewerId: true, revieweeId: true } },
+      },
+      orderBy: { updatedAt: "desc" },
+    });
+    res.json(rows.map(({ reviews, ...swap }) => {
+      const partnerId = swap.requesterId === userId ? swap.receiverId : swap.requesterId;
+      return { ...swap, reviewSummary: {
+        youSubmitted: reviews.some(r => r.reviewerId === userId && r.revieweeId === partnerId),
+        partnerSubmitted: reviews.some(r => r.reviewerId === partnerId && r.revieweeId === userId),
+      } };
+    }));
   });
 
   swaps.post("/:id/safety-cancellation", async (req, res) => {

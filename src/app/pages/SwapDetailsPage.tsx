@@ -1,7 +1,8 @@
 import { ReportImageInput, submitReportImage, useReportImage } from "@/app/components/ReportImageInput";
+import { PageSkeleton } from "@/app/components/PageSkeleton";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { SessionHistoryLink } from "@/app/components/SessionHistoryLink";
-import { ExchangeSummary } from "@/app/components/ExchangeSummary";
+import { bothConfirmed, confirmationsBySession, exchangeNoticeClass, ExchangeSummary, pendingAgreementMessage, type Confirmation } from "@/app/components/ExchangeSummary";
 import { authenticatedFetch, api } from "@/app/lib/api";
 import { useState, useRef } from "react";
 import { useLiveSwap } from "@/app/lib/useLiveSwap";
@@ -27,7 +28,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/app/components/ui/dialog";
-import { ArrowLeft, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronDown, History } from "lucide-react";
 import { API_BASE_URL } from "@/config";
 
 const primaryButtonClass =
@@ -116,7 +117,7 @@ export default function SwapDetailsPage() {
   };
 
   if (loading && !swap) {
-    return <SwapDetailsSkeleton />;
+    return <PageSkeleton layout="exchange" width="exchange" label="Loading exchange..." />;
   }
 
   if (!swap || !currentUser) {
@@ -143,18 +144,19 @@ export default function SwapDetailsPage() {
 
   // Bilateral Logic Assessment
   const isRequester = swap.requesterId === currentUser.id;
+  const myName = currentUser.name || (isRequester ? swap.requester?.name : swap.receiver?.name);
+  const partnerName = swap.partner?.name || (isRequester ? swap.receiver?.name : swap.requester?.name);
   const mySessions = isRequester
     ? swap.requesterSessions
     : swap.receiverSessions;
   const partnerSessions = isRequester
     ? swap.receiverSessions
     : swap.requesterSessions;
-  const confirmations: { participantId: string; sessionNumber: number; actualCompletedAt?: string | null }[] =
+  const confirmations: Confirmation[] =
     swap.sessionConfirmations ?? [];
-  const myRecordedSessions = new Set(confirmations
-    .filter(entry => entry.participantId === currentUser.id).map(entry => entry.sessionNumber));
-  const mutualSessions = confirmations.filter(entry =>
-    entry.participantId === swap.partner?.id && myRecordedSessions.has(entry.sessionNumber)).length;
+  const groupedConfirmations = confirmationsBySession(confirmations);
+  const mutualSessions = groupedConfirmations.filter(([, entries]) =>
+    bothConfirmed(entries, swap.requesterId, swap.receiverId)).length;
   const isCompleted = swap.status === "COMPLETED";
 
   const iAmDone = mySessions >= swap.sessions;
@@ -177,19 +179,28 @@ export default function SwapDetailsPage() {
               ? "Both Students Confirmed Their Sessions"
               : iAmDone
                 ? "Waiting for your partner's confirmations"
-                : "Exchange in progress";
+                : partnerIsDone ? "Waiting for you to confirm your sessions" : "Exchange in progress";
   const statusMessage = isCompleted
     ? "Both students have submitted their reviews. Your exchange and agreement remain available in history."
     : swap.status === "CANCELLED"
       ? "No further sessions or reviews can be added. Your exchange history is retained."
       : swap.status === "PENDING_AGREEMENT"
-        ? "Both students must approve the same agreement before sessions begin."
+        ? pendingAgreementMessage(
+          isRequester ? swap.requesterApprovedAt : swap.receiverApprovedAt,
+          isRequester ? swap.receiverApprovedAt : swap.requesterApprovedAt,
+          partnerName,
+        )
         : swap.status !== "CONFIRMED"
           ? "View the saved agreement for this exchange. Contact an administrator if its status needs review."
           : ownReview
-            ? "Your review is saved. The exchange completes after both reviews are recorded."
+            ? swap.reviewSummary?.partnerSubmitted
+              ? "Both reviews are recorded. Completion is awaiting confirmation."
+              : "Your review is saved. Waiting for your partner’s review."
             : iAmDone && partnerIsDone
-              ? "You can now rate your partner. The exchange completes after both reviews are recorded."
+              ? swap.reviewSummary?.partnerSubmitted
+                ? "Your partner submitted a review. Submit yours when you’re ready."
+                : readyToReview ? "You can now rate your partner. Both reviews are required to complete the exchange."
+                  : "All sessions are confirmed. Check your review status below."
               : iAmDone
                 ? "You have confirmed all required sessions. Your partner still needs to confirm theirs."
                 : "Confirm each session after completing it. Your partner must confirm independently.";
@@ -216,7 +227,7 @@ export default function SwapDetailsPage() {
               onClick={() => navigate("/dashboard")}
               className="flex min-w-0 cursor-pointer items-center gap-2.5"
             >
-              <KnoxiteLogo className="hidden min-[400px]:block size-9" />
+              <KnoxiteLogo className="size-9" />
               <h1 className="truncate text-lg font-black tracking-tight text-slate-900 dark:text-white sm:text-xl">
                 Swap Tracking
               </h1>
@@ -226,7 +237,7 @@ export default function SwapDetailsPage() {
         </header>
       </div>
 
-      <main className="mx-auto w-full max-w-[800px] space-y-5 px-4 pt-8 sm:px-6">
+      <main className="mx-auto w-full max-w-[800px] space-y-4 px-4 pt-4 sm:px-6">
         {(error || syncError) && (
           <p
             role="alert"
@@ -237,16 +248,17 @@ export default function SwapDetailsPage() {
         )}
 
         <Card className="overflow-hidden rounded-3xl border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-          <CardContent className="space-y-6 p-5 sm:p-6">
-            <ExchangeSummary swap={swap} coordinationAction={active && swap.partner?.id && (
-              <Button variant="outline" className={secondaryButtonClass}
-                onClick={() => navigate(`/chat?partnerId=${encodeURIComponent(swap.partner.id)}&swapId=${encodeURIComponent(swap.id)}`)}>Open Chat</Button>
-            )} />
-            <div className="flex flex-wrap gap-3 border-t border-slate-200 pt-4 dark:border-slate-700">
+          <CardContent className="space-y-3 p-4 sm:p-5">
+            <ExchangeSummary swap={swap} showStatus />
+            <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3 dark:border-slate-700">
+              {active && swap.partner?.id && <Button variant="outline" className={secondaryButtonClass}
+                onClick={() => navigate(`/chat?partnerId=${encodeURIComponent(swap.partner.id)}&swapId=${encodeURIComponent(swap.id)}`)}>Open Chat</Button>}
               <Button
                 variant="outline"
                 className={secondaryButtonClass}
-                onClick={() => navigate(`/swap-agreement/${swap.id}`)}
+                onClick={() => navigate(`/swap-agreement/${swap.id}`, {
+                  state: { savedAgreement: swap.status !== "PENDING_AGREEMENT" },
+                })}
               >
                 {swap.status === "PENDING_AGREEMENT"
                   ? "Review Agreement"
@@ -257,37 +269,44 @@ export default function SwapDetailsPage() {
           </CardContent>
         </Card>
 
-        <Card className="rounded-3xl border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
-          <CardHeader className="pb-4">
-            <h2 ref={statusHeadingRef} tabIndex={-1} className="text-lg font-bold">Session confirmations</h2>
+        <Card className="gap-3 rounded-3xl border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
+          <CardHeader className="px-4 pt-4 sm:px-5 sm:pt-5">
+            <h2 ref={statusHeadingRef} tabIndex={-1} className="text-lg font-bold">Session Progress</h2>
           </CardHeader>
-          <CardContent className="space-y-5">
+          <CardContent className="space-y-3 px-4 sm:px-5">
             {(confirmations.length > 0 || swap.status === "CONFIRMED") && (
-              <p className="text-sm font-semibold">{mutualSessions} of {swap.sessions} sessions confirmed by both students</p>
+              <div className="space-y-2">
+                <p className="text-sm"><strong className="mr-1 text-xl text-blue-800 dark:text-blue-200">{mutualSessions} of {swap.sessions}</strong> {swap.sessions === 1 ? "session" : "sessions"} confirmed by both students</p>
+                <Progress aria-label="Sessions confirmed by both students"
+                  value={swap.sessions > 0 ? (mutualSessions / swap.sessions) * 100 : 0}
+                  className="h-2 bg-blue-100 dark:bg-slate-700 [&>div]:bg-blue-600 dark:[&>div]:bg-blue-400" />
+              </div>
             )}
             <div className="grid gap-3 sm:grid-cols-2">
               {[
                 {
                   title: "Your Confirmations",
                   count: mySessions,
-                  name: currentUser.name,
+                  name: myName,
+                  mine: true,
                 },
                 {
                   title: "Partner Confirmations",
                   count: partnerSessions,
-                  name: swap.partner?.name,
+                  name: partnerName,
+                  mine: false,
                 },
-              ].map(({ title, count, name }) => (
+              ].map(({ title, count, name, mine }) => (
                 <section
                   key={title}
                   aria-label={title}
-                  className="min-w-0 space-y-3 rounded-2xl bg-slate-50 p-4 dark:bg-slate-800/70"
+                  className={`min-w-0 space-y-1.5 rounded-xl border p-3 ${exchangeNoticeClass[mine ? "blue" : "green"]}`}
                 >
                   <h3 className="text-sm font-semibold">{title}</h3>
-                  <p className="min-h-10 break-words text-sm text-slate-600 dark:text-slate-300">
+                  <p className="break-words text-sm">
                     {name}
                   </p>
-                  <p className="text-2xl font-bold text-blue-800 dark:text-blue-200">
+                  <p className="text-xl font-bold">
                     {count}
                     <span className="ml-1 text-sm font-medium text-slate-600 dark:text-slate-300">
                       / {swap.sessions}
@@ -296,7 +315,8 @@ export default function SwapDetailsPage() {
                   <Progress
                     aria-label={title}
                     value={swap.sessions > 0 ? (count / swap.sessions) * 100 : 0}
-                    className="h-2 bg-blue-100 dark:bg-slate-700 [&>div]:bg-blue-600 dark:[&>div]:bg-blue-400"
+                    className={mine ? "h-2 bg-blue-100 dark:bg-slate-700 [&>div]:bg-blue-600 dark:[&>div]:bg-blue-400" :
+                      "h-2 bg-emerald-100 dark:bg-slate-700 [&>div]:bg-emerald-600 dark:[&>div]:bg-emerald-400"}
                   />
                   <p className="text-xs text-slate-600 dark:text-slate-300">
                     {count >= swap.sessions
@@ -311,9 +331,11 @@ export default function SwapDetailsPage() {
 
             <section
               role="status"
-              className="space-y-2 rounded-2xl bg-slate-50 p-4 text-slate-900 dark:bg-slate-800/70 dark:text-slate-100"
+              className={`space-y-1 rounded-xl border p-3 ${exchangeNoticeClass[
+                isCompleted || readyToReview ? "green" : !active ? "slate" : iAmDone && !partnerIsDone ? "amber" : "blue"
+              ]}`}
             >
-              <h3 className="font-semibold text-blue-800 dark:text-blue-300">
+              <h3 className="font-semibold">
                 {statusTitle}
               </h3>
               <p className="text-sm text-slate-600 dark:text-slate-300">
@@ -335,7 +357,7 @@ export default function SwapDetailsPage() {
                 !iAmDone && (
                   <Button
                     ref={confirmationTriggerRef}
-                    className={primaryButtonClass}
+                    className={`min-h-11 w-full ${primaryButtonClass}`}
                     disabled={isUpdating || !!syncError || swap.confirmationEligibility?.eligible !== true}
                     onClick={() => {
                       setError("");
@@ -373,36 +395,47 @@ export default function SwapDetailsPage() {
             </div>
 
             {swap.status === "CONFIRMED" && !iAmDone && swap.confirmationEligibility?.eligible !== true && <p className="text-sm text-slate-600 dark:text-slate-300">{swap.confirmationEligibility?.reason || "Waiting for the server to confirm session eligibility."}</p>}
-            {confirmations.length > 0 && (
-              <details
-                className="space-y-2 border-t border-slate-200 pt-4 dark:border-slate-700"
-              >
-                <summary className="cursor-pointer rounded font-semibold">Recorded confirmations ({confirmations.length})</summary>
-                {confirmations.map((entry) => (
-                  <p
-                    key={`${entry.participantId}-${entry.sessionNumber}`}
-                    className="text-sm text-slate-600 dark:text-slate-300"
-                  >
-                    Session {entry.sessionNumber} ·{" "}
-                    {entry.participantId === currentUser.id
-                      ? "You"
-                      : "Your partner"}{" "}
-                    ·{" "}
-                    {entry.actualCompletedAt &&
-                    Number.isFinite(Date.parse(entry.actualCompletedAt))
-                      ? `Declared complete ${new Date(entry.actualCompletedAt).toLocaleString()}`
-                      : "Historical confirmation; actual completion time was not recorded"}
-                  </p>
+            {groupedConfirmations.length > 0 && <details className="group rounded-xl border border-slate-200 dark:border-slate-700">
+              <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold focus-visible:outline-2 [&::-webkit-details-marker]:hidden">
+                <History className="size-4 text-blue-600 dark:text-blue-300" aria-hidden="true" />
+                <span className="flex-1">Recorded confirmations ({confirmations.length})</span>
+                <ChevronDown className="size-4 group-open:rotate-180" aria-hidden="true" />
+              </summary>
+              <div className="divide-y divide-slate-200 border-t border-slate-200 px-3 dark:divide-slate-700 dark:border-slate-700">
+                {groupedConfirmations.map(([number, entries]) => (
+                  <section key={number} className="space-y-2 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <h3 className="font-bold">Session {number}</h3>
+                      <span className="text-xs text-slate-600 dark:text-slate-300">
+                        {bothConfirmed(entries, swap.requesterId, swap.receiverId) ? "Both confirmed" : "One confirmation recorded"}
+                      </span>
+                    </div>
+                    <ul className="space-y-2">
+                      {entries.map((entry: Confirmation) => {
+                        const mine = entry.participantId === currentUser.id;
+                        return <li key={entry.participantId} className="flex items-start gap-2 text-sm">
+                          <CheckCircle2 className={`mt-0.5 size-4 shrink-0 ${mine ? "text-blue-600 dark:text-blue-300" : "text-emerald-700 dark:text-emerald-400"}`} aria-hidden="true" />
+                          <div className="min-w-0">
+                            <strong>{mine ? `${myName || "Student"} (You)` : partnerName || "Partner"}</strong>
+                            {entry.confirmedAt && <p className="text-xs">Confirmed <time dateTime={entry.confirmedAt}>{new Date(entry.confirmedAt).toLocaleString()}</time></p>}
+                            {entry.actualCompletedAt && Number.isFinite(Date.parse(entry.actualCompletedAt)) ?
+                              <p className="text-xs">Completed <time dateTime={entry.actualCompletedAt}>{new Date(entry.actualCompletedAt).toLocaleString()}</time></p> :
+                              <p className="text-xs">Historical confirmation; actual completion time was not recorded</p>}
+                          </div>
+                        </li>;
+                      })}
+                    </ul>
+                  </section>
                 ))}
-              </details>
-            )}
+              </div>
+            </details>}
           </CardContent>
         </Card>
 
         {active && (
           <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50/80 p-4 dark:bg-slate-800/50">
             <p className="text-sm text-slate-600 dark:text-slate-300">
-              Need to end this exchange? Its history will be kept.
+              Need to end this exchange? You can cancel or confidentially report a safety concern.
             </p>
             <Button
               variant="outline"
@@ -578,50 +611,6 @@ export default function SwapDetailsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
-  );
-}
-
-function SwapDetailsSkeleton() {
-  return (
-    <div
-      aria-busy="true"
-      aria-label="Loading exchange..."
-      className="knoxite-surface min-h-screen pb-8 animate-pulse"
-    >
-      <div className="px-4 pt-4 sm:px-6">
-        <div className="mx-auto flex w-full max-w-[800px] items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white/85 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/85 sm:px-5">
-          <div className="flex items-center gap-2.5">
-            <div className="size-9 rounded-xl bg-slate-200/80 dark:bg-slate-800" />
-            <div className="h-5 w-[1px] bg-slate-200 dark:bg-slate-800" />
-            <div className="size-9 rounded-xl bg-blue-600/30" />
-            <div className="h-6 w-36 rounded-lg bg-slate-200/80 dark:bg-slate-800" />
-          </div>
-          <div className="h-9 w-24 rounded-xl bg-slate-200/80 dark:bg-slate-800" />
-        </div>
-      </div>
-
-      <div className="mx-auto w-full max-w-[800px] space-y-5 px-4 pt-8 sm:px-6">
-        <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-700 dark:bg-slate-900 space-y-4">
-          <div className="space-y-2">
-            <div className="h-3 w-28 rounded bg-slate-200/70 dark:bg-slate-800" />
-            <div className="h-6 w-48 rounded bg-slate-200/80 dark:bg-slate-800" />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="h-20 rounded-2xl bg-slate-100 dark:bg-slate-800/70" />
-            <div className="h-20 rounded-2xl bg-slate-100 dark:bg-slate-800/70" />
-          </div>
-          <div className="h-16 rounded-2xl bg-slate-100 dark:bg-slate-800/70" />
-        </div>
-
-        <div className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 dark:border-slate-700 dark:bg-slate-900 space-y-4">
-          <div className="h-5 w-44 rounded bg-slate-200/80 dark:bg-slate-800" />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="h-32 rounded-2xl bg-slate-100 dark:bg-slate-800/70" />
-            <div className="h-32 rounded-2xl bg-slate-100 dark:bg-slate-800/70" />
-          </div>
-        </div>
-      </div>
     </div>
   );
 }

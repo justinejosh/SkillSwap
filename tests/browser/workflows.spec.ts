@@ -520,7 +520,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     state.matches.push(unrankedPeer());
     await page.goto(path); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
     const group = page.getByRole("region", {
-      name: "Matches awaiting enough evidence (1)",
+      name: "New & Unranked Students (1)",
       exact: true,
     });
     await expect(group).toBeVisible();
@@ -584,10 +584,10 @@ test("mixed cohorts keep unranked matches in a separate visible group without as
   );
   await page.goto("/knox-hub"); await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
   await expect(
-    page.getByRole("region", { name: "Matches awaiting enough evidence (1)" }),
+    page.getByRole("region", { name: "New & Unranked Students (1)" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("region", { name: "Peers with match scores (1)" }),
+    page.getByRole("region", { name: "Ranked Student Matches (1)" }),
   ).toBeVisible();
   await expect(page.getByRole("navigation", { name: "Match groups" })).toHaveCount(0);
   await expect(page.getByText("2 matches found", { exact: true })).toBeVisible();
@@ -615,7 +615,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
         uniqueRatingPartners: 1, proximity: { value: proximity, reason: "Synthetic academic fixture." }, missing: [] },
     })), unrankedPeer());
     await page.goto(path); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
-    const scored = page.getByRole("region", { name: "Peers with match scores (3)", exact: true });
+    const scored = page.getByRole("region", { name: "Ranked Student Matches (3)", exact: true });
     await expect(scored.getByRole("article")).toHaveCount(3);
     await expect(scored.getByRole("article").getByRole("heading", { level: 3 })).toHaveText(["User B", "User D", "User C"]);
     for (const label of ["92.5% Match Score", "92.0% Match Score", "86.0% Match Score"])
@@ -633,7 +633,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     await page.keyboard.press("Escape");
     await expect(first).not.toContainText("Limited evidence: peer feedback comes from one partner.");
     await expect(first.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
-    const unranked = page.getByRole("region", { name: "Matches awaiting enough evidence (1)", exact: true });
+    const unranked = page.getByRole("region", { name: "New & Unranked Students (1)", exact: true });
     await expect(unranked).not.toContainText("% Match Score");
     await unranked.getByRole("button", { name: "Show", exact: true }).click();
     await expect(unranked.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
@@ -650,7 +650,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
       ...unrankedPeer(`format-${i}`, `Formatting Peer ${i}`), matchScore: score,
     })));
     await page.goto(path); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
-    const ranked = page.getByRole("region", { name: "Peers with match scores (4)", exact: true });
+    const ranked = page.getByRole("region", { name: "Ranked Student Matches (4)", exact: true });
     await expect(ranked.getByRole("article").getByRole("heading", { level: 3 })).toHaveText(["Formatting Peer 0", "Formatting Peer 1", "Formatting Peer 2", "Formatting Peer 3"]);
     for (const label of ["100.0% Match Score", "88.8% Match Score", "88.7% Match Score", "0.0% Match Score"])
       await expect(ranked.getByText(label, { exact: true })).toBeVisible();
@@ -1063,11 +1063,11 @@ for(const path of ["/dashboard","/knox-hub"]){
   test(`minimal compatible peer header counts matches without a standalone tab at ${path}`,async({page})=>{
     const state=await fixture(page);await page.addInitScript(()=>(localStorage.setItem("knoxite:onboarding:v1:owner", "true")));
     state.matches.push(unrankedPeer("only","Synthetic Only Peer"));await page.goto(path); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
-    await expect(page.getByRole("heading",{name:"Compatible peers",exact:true})).toBeVisible();await expect(page.getByText("1 match found",{exact:true})).toBeVisible();await expect(page.getByRole("navigation",{name:"Match groups",exact:true})).toHaveCount(0);
+    await expect(page.getByRole("heading",{name:"Compatible Students",exact:true})).toBeVisible();await expect(page.getByText("1 match found",{exact:true})).toBeVisible();await expect(page.getByRole("navigation",{name:"Match groups",exact:true})).toHaveCount(0);
     await expect(page.getByText("0.0% Match Score",{exact:true})).toHaveCount(0);await page.getByRole("article").getByRole("button",{name:"Show",exact:true}).click();await expect(page.getByRole("button",{name:"Request Swap",exact:true})).toBeEnabled();
     state.matches.push({...unrankedPeer("two","Synthetic Scored Peer"),matchScore:88.7},unrankedPeer("three","Synthetic Third Peer"));await page.reload(); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
     await expect(page.getByText("3 matches found",{exact:true})).toBeVisible();await expect(page.getByText("88.7% Match Score",{exact:true})).toBeVisible();
-    await expect(page.getByRole("region",{name:"Matches awaiting enough evidence (2)",exact:true}).getByRole("article")).toHaveCount(2);
+    await expect(page.getByRole("region",{name:"New & Unranked Students (2)",exact:true}).getByRole("article")).toHaveCount(2);
     await expect(page.getByText("Ranked Matches",{exact:false})).toHaveCount(0);await expect(page.getByText("How matching works",{exact:true})).toHaveCount(0);await page.getByRole("button",{name:"How Knoxite Works",exact:true}).click();await expect(page.getByRole("dialog")).toContainText("WRMR match scores combine peer ratings");
     for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
   });

@@ -20,21 +20,27 @@ async function fixture(page:Page){
 }
 
 test("Active Swaps reports agreement, planning, confirmation and review phases independently",async({page})=>{
-  const state=await fixture(page);const base={id:"phase",requesterId:"viewer",receiverId:"partner",requester:{id:"viewer",name:"Synthetic Viewer"},receiver:{id:"partner",name:"Synthetic Partner"},offeredSkill:{name:"Python"},wantedSkill:{name:"SQL"},status:"CONFIRMED",integrityVerified:true,sessions:3,requesterApprovedAt:"2026-01-01T00:00Z",receiverApprovedAt:"2026-01-01T00:00Z",requesterSessions:0,receiverSessions:0};
+  const state=await fixture(page);const base={id:"phase",requesterId:"viewer",receiverId:"partner",requester:{id:"viewer",name:"Synthetic Viewer"},receiver:{id:"partner",name:"Synthetic Partner"},offeredSkill:{name:"Python"},wantedSkill:{name:"SQL"},status:"CONFIRMED",integrityVerified:true,agreementVersion:1,sessions:3,requesterApprovedAt:"2026-01-01T00:00Z",receiverApprovedAt:"2026-01-01T00:00Z",requesterSessions:0,receiverSessions:0};
   const cases=[
-    {patch:{status:"PENDING_AGREEMENT",receiverApprovedAt:null},text:"Waiting for both parties to agree",progress:false},
-    {patch:{receiverApprovedAt:null},text:"Waiting for both parties to agree",progress:false},
-    {patch:{},text:"Ready to coordinate in Chat",progress:false},
-    {patch:{},scheduled:true,text:"Ready to coordinate in Chat",progress:false},
+    {patch:{status:"PENDING_AGREEMENT",requesterApprovedAt:null,receiverApprovedAt:null},text:"Waiting for both students to approve the agreement.",progress:false},
+    {patch:{status:"PENDING_AGREEMENT",receiverApprovedAt:null},text:"Waiting for Synthetic Partner to approve the agreement.",progress:false},
+    {patch:{status:"PENDING_AGREEMENT",requesterApprovedAt:null},text:"Waiting for you to approve the agreement.",progress:false},
+    {patch:{receiverApprovedAt:null},text:"Open the agreement to check its current status.",progress:false},
+    {patch:{},text:"Agreement approved. Ready to coordinate your sessions.",progress:false},
+    {patch:{},scheduled:true,text:"Agreement approved. Ready to coordinate your sessions.",progress:false},
     {patch:{requesterSessions:1},text:"Exchange in progress",progress:true},
-    {patch:{requesterSessions:3},text:"Waiting for your partner’s confirmation",progress:true},
-    {patch:{receiverSessions:3},text:"Waiting for your confirmation",progress:true},
-    {patch:{requesterSessions:3,receiverSessions:3},text:"Sessions confirmed — reviews pending",progress:true},
+    {patch:{requesterSessions:3},text:"Waiting for your partner to confirm their sessions.",progress:true},
+    {patch:{receiverSessions:3},text:"Waiting for you to confirm your sessions.",progress:true},
+    {patch:{requesterSessions:3,receiverSessions:3},text:"All sessions confirmed — ready for reviews.",progress:true},
   ];
-  for(const item of cases){state.swaps=[{...base,...item.patch}];state.calendar=item.scheduled?[{swapId:"phase",scheduledAt:"2026-12-01T02:00:00Z"}]:[];await page.goto("/dashboard");const card=page.getByRole("link",{name:"Open exchange with Synthetic Partner",exact:true});await expect(card).toContainText(item.text);await expect(card.getByRole("progressbar")).toHaveCount(item.progress?1:0);if(item.progress)await expect(card).toContainText(`Your confirmations: ${item.patch.requesterSessions||0} / 3`);else await expect(card).not.toContainText("Your confirmations:");expect(state.posts).toHaveLength(0);}
-  state.calendarFails=true;state.swaps=[base];await page.reload();await expect(page.getByRole("link",{name:"Open exchange with Synthetic Partner",exact:true})).toContainText("Ready to coordinate in Chat");await expect(page.getByText("scheduling pending",{exact:false})).toHaveCount(0);
+  for(const item of cases){state.swaps=[{...base,...item.patch}];state.calendar=item.scheduled?[{swapId:"phase",scheduledAt:"2026-12-01T02:00:00Z"}]:[];await page.goto("/dashboard");const card=page.getByRole("article",{name:"Exchange with Synthetic Partner",exact:true});await expect(card).toContainText(item.text);await expect(card.getByRole("progressbar")).toHaveCount(item.progress?1:0);if(item.progress)await expect(card).toContainText(`Your confirmations: ${item.patch.requesterSessions||0} / 3`);else await expect(card).not.toContainText("Your confirmations:");expect(state.posts).toHaveLength(0);}
+  state.calendarFails=true;state.swaps=[base];await page.reload();await expect(page.getByRole("article",{name:"Exchange with Synthetic Partner",exact:true})).toContainText("Agreement approved. Ready to coordinate your sessions.");await expect(page.getByText("scheduling pending",{exact:false})).toHaveCount(0);
+  state.swaps = [{ ...base, status: "PENDING_AGREEMENT", requesterApprovedAt: null }];
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(page.getByRole("article", { name: "Exchange with Synthetic Partner" }))
+    .toContainText("Waiting for you to approve the agreement.");
   // Receiver perspective uses the same authoritative independent counts.
-  state.swaps=[{...base,requesterId:"partner",receiverId:"viewer",requester:base.receiver,receiver:base.requester,requesterSessions:3,receiverSessions:1}];await page.reload();const card=page.getByRole("link",{name:"Open exchange with Synthetic Partner",exact:true});await expect(card).toContainText("Waiting for your confirmation");await expect(card).toContainText("Your confirmations: 1 / 3");
+  state.swaps=[{...base,requesterId:"partner",receiverId:"viewer",requester:base.receiver,receiver:base.requester,requesterSessions:3,receiverSessions:1}];await page.reload();const card=page.getByRole("article",{name:"Exchange with Synthetic Partner",exact:true});await expect(card).toContainText("Waiting for you to confirm your sessions.");await expect(card).toContainText("Your confirmations: 1 / 3");
   for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});for(const dark of [false,true]){await page.evaluate(d=>document.documentElement.classList.toggle("dark",d),dark);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}}
 });
 

@@ -25,12 +25,24 @@ test("distinctive vulgar roots are blocked when embedded or commonly obfuscated"
     assert.equal(validateChatContent(input), input);
 });
 
+test("Filipino, English and mixed-language abuse is bounded and normalizes common evasions", () => {
+  const blocked = ["bobo", "bobong", "obob", "tanga", "tangang", "tang4", "gago", "gaga", "gagong", "g4g0",
+    "ulol", "inutil", "puta", "putangina", "putang ina", "tangina", "tanginamo", "pakshet", "pucha",
+    "punyeta", "leche", "kupal", "tarantado", "titi", "tite", "t*te", "burat", "kantot",
+    "that was b.o.b.o!", "You're so t a n g 4", "sobraaangbooboo", "BO\u200bBO", "ＴＩＴＥ", "ＢＵＲＡＴ", "sh1t", "you are a bitch"];
+  for (const message of blocked) assert.throws(() => validateChatContent(message), { status: 422 }, message);
+  for (const message of ["Gagawa at gagamit ako ng bagong assignment.", "Class assessment assistant",
+    "Leche flan at dulce de leche", "ang pagputak ng manok", "Titingnan ko ang output", "titiisin ko muna",
+    "archeological excavation and constitution", "https://example.org/terms/puta"])
+    assert.equal(validateChatContent(message), message);
+});
+
 test("a direct chat POST rejects embedded abuse before it reaches storage", async () => {
   const messages: string[] = [];
   const db = {
     $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(db),
     $queryRaw: async () => [{ id: "swap" }],
-    swap: { findUnique: async () => ({ id: "swap", requesterId: "sender", receiverId: "receiver", status: "CONFIRMED" }) },
+    swap: { findUnique: async () => ({ id: "swap", requesterId: "sender", receiverId: "receiver", status: "CONFIRMED", integrityVerified: true }) },
     message: { create: async ({ data }: { data: { content: string } }) => { messages.push(data.content); return data; } },
   };
   const app = express();

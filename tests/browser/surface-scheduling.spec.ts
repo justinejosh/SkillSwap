@@ -12,7 +12,12 @@ async function fixture(page: Page, theme: "light" | "dark" = "light") {
     const path=u.pathname.replace(/\/$/,"");
     if(path==="/api/profile"||path.startsWith("/api/users/"))return route.fulfill({json:{...a,email:"synthetic@fixture.test",bio:"Synthetic biography",programId:"p",yearLevelId:"y",program:{id:"p",label:"BSCS"},yearLevel:{id:"y",name:"1st Year"},department:null,offeredSkills:[],wantedSkills:[],metrics:{averageRating:null,ratingCount:0,completedSwaps:0}}});
     if(path==="/api/auth/session-status")return route.fulfill({json:{enabled:false}});
-    if(path==="/api/swaps/surface-swap")return route.fulfill({json:{...snapshot(),confirmationEligibility:{eligible:state.eligible,reason:state.eligible?"This session can now be confirmed.":"Refresh status before confirming participation.",scheduledEndAt:null}}});
+    if(path==="/api/swaps/surface-swap")return route.fulfill({json:{...snapshot(),
+      sessionConfirmations: [a, b].flatMap((person, index) => Array.from({ length: index === 0 ? state.mine : state.theirs }, (_, session) => ({
+        participantId: person.id, sessionNumber: session + 1,
+        confirmedAt: new Date(Date.UTC(2030, 3, 10, 1, 40 + session * 2 + index)).toISOString(),
+      }))),
+      confirmationEligibility:{eligible:state.eligible,reason:state.eligible?"This session can now be confirmed.":"Refresh status before confirming participation.",scheduledEndAt:null}}});
     if(path==="/api/swaps/surface-swap/log-session"){
       state.confirmationPosts++;
       if(!state.eligible)return route.fulfill({status:409,json:{error:"Agreement changed. Refresh before confirming participation."}});
@@ -46,13 +51,26 @@ for(const theme of ["light","dark"] as const){
   });
   test(`tracking ${theme}: summary, confirmation states and action hierarchy stay truthful`,async({page},info)=>{
     const state=await fixture(page,theme);
-    for(const item of [{status:"PENDING_AGREEMENT",mine:0,theirs:0,title:"Agreement awaiting approval"},{status:"CONFIRMED",mine:0,theirs:0,title:"Exchange in progress"},{status:"CONFIRMED",mine:2,theirs:1,title:"Exchange in progress"},{status:"CONFIRMED",mine:4,theirs:2,title:"Waiting for your partner's confirmations"},{status:"CONFIRMED",mine:4,theirs:4,title:"Both Students Confirmed Their Sessions"},{status:"CONFIRMED",mine:4,theirs:4,title:"Your review submitted",ownReview:{rating:4}},{status:"COMPLETED",mine:4,theirs:4,title:"Exchange completed"},{status:"CANCELLED",mine:1,theirs:0,title:"Exchange cancelled"}]){
+    for(const item of [{status:"PENDING_AGREEMENT",mine:0,theirs:0,title:"Agreement awaiting approval"},{status:"CONFIRMED",mine:0,theirs:0,title:"Exchange in progress"},{status:"CONFIRMED",mine:2,theirs:1,title:"Exchange in progress"},{status:"CONFIRMED",mine:4,theirs:2,title:"Waiting for your partner's confirmations"},{status:"CONFIRMED",mine:2,theirs:4,title:"Waiting for you to confirm your sessions"},{status:"CONFIRMED",mine:4,theirs:4,title:"Both Students Confirmed Their Sessions"},{status:"CONFIRMED",mine:4,theirs:4,title:"Your review submitted",ownReview:{rating:4}},{status:"COMPLETED",mine:4,theirs:4,title:"Exchange completed"},{status:"CANCELLED",mine:1,theirs:0,title:"Exchange cancelled"}]){
       Object.assign(state,{ownReview:null},item);await page.goto("/swap-details/surface-swap");await expect(page.getByRole("heading",{name:item.title,exact:true})).toBeVisible();
       const summary=page.getByRole("region",{name:"Exchange summary",exact:true});await expect(summary.getByRole("group",{name:"Teaching",exact:true})).toContainText("Python Programming Fundamentals");await expect(summary.getByRole("group",{name:"Learning",exact:true})).toContainText("SQL Fundamentals");await expect(summary).toContainText("8 hours per student");
       await expect(page.getByRole("progressbar",{name:"Your Confirmations",exact:true})).toHaveAttribute("aria-valuenow",String(item.mine/4*100));await expect(page.getByRole("progressbar",{name:"Partner Confirmations",exact:true})).toHaveAttribute("aria-valuenow",String(item.theirs/4*100));
+      if (item.status === "CONFIRMED") {
+        await expect(page.getByRole("progressbar", { name: "Sessions confirmed by both students" }))
+          .toHaveAttribute("aria-valuenow", String(Math.min(item.mine, item.theirs) / 4 * 100));
+      }
       const closed=["COMPLETED","CANCELLED"].includes(item.status);await expect(page.getByRole("button",{name:"Cancel Exchange",exact:true})).toHaveCount(closed?0:1);await expect(page.getByRole("button",{name:"Schedule Sessions",exact:true})).toHaveCount(0);await expect(page.getByRole("link",{name:"View saved session history",exact:true})).toHaveCount(0);if(closed)await expect(page.getByText("Confirmations still pending",{exact:true})).toHaveCount(0);
       await expect(page.getByRole("button",{name:/^Confirm Session \d/})).toHaveCount(item.status==="CONFIRMED"&&item.mine<4?1:0);await expect(page.getByRole("button",{name:"Rate Your Swap Partner",exact:true})).toHaveCount(item.status==="CONFIRMED"&&item.mine===4&&item.theirs===4&&!state.ownReview?1:0);
       const width=await page.locator("main").evaluate(el=>el.getBoundingClientRect().width);expect(width).toBeLessThanOrEqual(850);if(info.project.name==="desktop")expect(width).toBeGreaterThanOrEqual(700);else{const summaryBox=(await summary.boundingBox())!,nameBox=(await summary.getByText("Synthetic Partner With A Very Long Name That Must Wrap Inside The Exchange Summary",{exact:true}).boundingBox())!;expect(nameBox.width).toBeGreaterThan(summaryBox.width*.8);}expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+      if (item.status === "CONFIRMED" && item.mine === 4 && item.theirs === 4 && !item.ownReview) {
+        await page.locator("summary").filter({ hasText: "Recorded confirmations" }).click();
+        await expect(page.getByText("Both confirmed", { exact: true })).toHaveCount(4);
+        await expect(page.locator("time")).toHaveCount(8);
+        await page.screenshot({path:info.outputPath(`recorded-${theme}.png`),fullPage:true});
+      }
+      if (["PENDING_AGREEMENT", "CANCELLED"].includes(item.status) || item.mine === 4 && !item.ownReview) {
+        await page.screenshot({path:info.outputPath(`tracking-${item.status}-${item.mine}-${item.theirs}-${theme}.png`),fullPage:true});
+      }
     }
     await page.screenshot({path:info.outputPath(`tracking-${theme}.png`),fullPage:true});
     state.status="COMPLETED";await page.getByRole("button",{name:"View Agreement",exact:true}).click();await expect(page.getByRole("heading",{name:"Skill Swap Agreement",exact:true})).toBeVisible();await expect(page.getByRole("spinbutton")).toHaveCount(0);await expect(page.getByRole("checkbox")).toHaveCount(0);await expect(page.locator("time")).toHaveCount(2);await expect(page.getByText("Agreement version 3",{exact:true})).toBeVisible();await page.reload();await page.getByRole("button",{name:"Back to Swap Tracking",exact:true}).click();await page.goBack();await expect(page.getByRole("heading",{name:"Skill Swap Agreement",exact:true})).toBeVisible();

@@ -9,7 +9,7 @@ type NoticeAction = "read" | "unread" | "dismiss";
 export type ChatSummary = { swapId: string; partner: { id: string; name: string; avatarUrl: string | null }; preview: string | null; at: string | null; unread: number };
 const Notices = createContext({ events: [] as Notice[], unread: 0, conversations: [] as ChatSummary[], chatUnread: 0,
   sound: false, loading: true, loadingChats: true, chatError: false,
-  manage: async (_action: NoticeAction, _ids: string[]) => {}, toggleSound: () => {}, error: false, setOpenChat: (_swapId: string) => {} });
+  manage: async (_action: NoticeAction, _ids: string[]) => {}, toggleSound: () => {}, error: false, refreshNotices: () => {}, setOpenChat: (_swapId: string) => {} });
 export const useStudentNotices = () => useContext(Notices);
 
 function saved(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
@@ -39,6 +39,8 @@ function StudentFeed({ userId, children }: { userId: string; children: ReactNode
   const observed = useRef<Set<string> | null>(null);
   const openChat = useRef("");
   const setOpenChat = useCallback((id: string) => { openChat.current = id; }, []);
+  const pollNow = useRef<() => void>(() => {});
+  const refreshNotices = useCallback(() => pollNow.current(), []);
   const audio = useRef<AudioContext | null>(null);
   const audioAttempt = useRef(false);
   const feedRevision = useRef(0);
@@ -86,6 +88,7 @@ function StudentFeed({ userId, children }: { userId: string; children: ReactNode
   useEffect(() => {
     const controller = new AbortController();
     let running = false;
+    let queued = false;
     const isCurrent = () => !controller.signal.aborted && !!token
       && activeToken.current === token && localStorage.getItem("knoxite_token") === token;
     async function poll() {
@@ -140,12 +143,14 @@ function StudentFeed({ userId, children }: { userId: string; children: ReactNode
       } finally {
         if (isCurrent()) setLoading(false);
         running = false;
+        if (queued) { queued = false; void poll(); }
       }
     }
+    pollNow.current = () => { if (running) queued = true; else void poll(); };
     void poll();
     const timer = window.setInterval(poll, 10000);
     window.addEventListener("focus", poll);
-    return () => { controller.abort(); window.clearInterval(timer); window.removeEventListener("focus", poll); };
+    return () => { controller.abort(); pollNow.current = () => {}; window.clearInterval(timer); window.removeEventListener("focus", poll); };
   }, [key, token]);
 
   useEffect(() => {
@@ -169,14 +174,14 @@ function StudentFeed({ userId, children }: { userId: string; children: ReactNode
   }
   const Icon = toast?.kind === "message" ? MessageSquare : Bell;
   return <Notices.Provider value={{ events: activity, unread, conversations: chat.conversations, chatUnread: chat.unread,
-    sound, toggleSound, manage, error, loading, loadingChats, chatError, setOpenChat }}>
+    sound, toggleSound, manage, error, loading, loadingChats, chatError, refreshNotices, setOpenChat }}>
     {children}
     {toast && <aside className="fixed z-40 right-3 top-[calc(5rem+env(safe-area-inset-top))] w-[min(22rem,calc(100%-1.5rem))] rounded-xl border border-blue-200 bg-white p-3 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-white" aria-label="New notification">
       <div className="flex items-start gap-2">
         <Icon className="mt-1 size-4 shrink-0 text-blue-600 dark:text-blue-300" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <div role="status"><p className="text-sm font-semibold">{toast.title}</p><p className="text-xs">{toast.description}</p></div>
-          <Link to={toast.href} onClick={() => { void manage("read", [toast.id]).catch(() => {}); setToast(null); }} className="mt-1 inline-block rounded text-sm text-blue-700 underline dark:text-blue-300">Open notification</Link>
+          <Link to={toast.href} onClick={() => { if (toast.kind !== "message") void manage("read", [toast.id]).catch(() => {}); setToast(null); }} className="mt-1 inline-block rounded text-sm text-blue-700 underline dark:text-blue-300">Open notification</Link>
         </div>
         <button type="button" aria-label="Dismiss notification" className="grid size-9 shrink-0 place-items-center rounded focus-visible:outline-2" onClick={() => setToast(null)}><X className="size-4" /></button>
       </div>

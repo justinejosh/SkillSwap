@@ -25,8 +25,8 @@ test("notification feed uses the authenticated recipient and only emits committe
       return [{ ...swap, status: bilateral ? "CONFIRMED" : "PENDING_AGREEMENT", requesterApprovedAt: bilateral ? at : null }];
     } },
     message: { findMany: async ({ where }: any) => {
-      assert.deepEqual(where, { receiverId: "student", senderId: { not: "student" }, swap: scoped });
-      return [{ id: "message", senderId: "peer", swapId: "swap", createdAt: at }];
+      assert.deepEqual(where, { receiverId: "student", senderId: { not: "student" }, swap: { ...scoped, integrityVerified: true } });
+      return [{ id: "message", senderId: "peer", swapId: "swap", createdAt: at, sender: { name: "Synthetic Peer" }, swap: { status: "CONFIRMED" }, seenAt: bilateral ? at : null }];
     } },
     comment: { findMany: async ({ where }: any) => {
       assert.deepEqual(where, { authorId: { not: "student" }, post: { authorId: "student" } });
@@ -50,12 +50,15 @@ test("notification feed uses the authenticated recipient and only emits committe
     async function read() {
       const response = await fetch(endpoint);
       assert.equal(response.status, 200);
-      return (await response.json() as { events: { kind: string; id: string; href: string }[] }).events;
+      return (await response.json() as { events: { kind: string; id: string; href: string; title: string; read: boolean }[] }).events;
     }
     const first = await read();
     assert.deepEqual(first.map(event => event.kind).sort(), ["accepted","approval","comment","declined","incoming","message","session"]);
+    assert.equal(first.find(event => event.kind === "message")?.title, "New message from Synthetic Peer");
+    assert.equal(first.find(event => event.kind === "message")?.read, false);
     bilateral = true;
     const second = await read();
+    assert.equal(second.find(event => event.kind === "message")?.read, true);
     assert.equal(second.find(event => event.kind === "active")?.href, "/chat?partnerId=peer&swapId=swap");
     assert.equal(second.find(event => event.kind === "review")?.href, "/reputation?swapId=swap&partnerId=peer");
     assert.equal(new Set(second.map(event => event.id)).size, second.length);

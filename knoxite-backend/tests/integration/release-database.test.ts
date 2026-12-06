@@ -49,6 +49,10 @@ test("release MySQL concurrency, notification isolation and submission retries",
       assert.equal(await db.message.count({where:{id}}),1);
       assert.equal((await call("/chat/send",tokens[0],{...body,content:"Different payload"})).status,409);
       assert.equal((await call("/chat/send",tokens[2],body)).status,403);
+      const rejected = randomUUID();
+      assert.equal((await call("/chat/send", tokens[0], { ...body, content: "that was t.a.n.g.4", submissionId: rejected })).status, 422);
+      assert.equal(await db.message.count({ where: { id: rejected } }), 0);
+      assert.ok(!(await call("/notifications", tokens[1])).data.events.some((event: any) => event.id === "message:" + rejected));
       for(let i=0;i<3;i++){
         const feed=await call("/notifications",tokens[i]);assert.equal(feed.status,200);
         assert.equal(feed.data.events.some((e:any)=>e.id==="message:"+id),i===1);
@@ -94,6 +98,14 @@ test("release MySQL concurrency, notification isolation and submission retries",
       const delivered = await read();
       assert.deepEqual(delivered.map(message => !!message.deliveredAt), [true, true, false]);
       assert.ok(delivered.every(message => !message.seenAt));
+      const notices = async () => (await call("/notifications", tokens[1])).data.events;
+      const readStatuses = async () => {
+        const list = await notices();
+        return ids.map(id => list.find((event: any) => event.id === "message:" + id)?.read);
+      };
+      const unread = () => call("/notifications/state", tokens[1], { ids: ["message:" + ids[0]], action: "unread" }, "PATCH");
+      assert.deepEqual(await readStatuses(), [false, false, false]);
+      assert.equal((await unread()).status, 204);
       assert.deepEqual(await Promise.all([status(true), status(false), status(true)]), [204, 204, 204]);
       const seen = await read();
       assert.deepEqual(seen.map(message => !!message.seenAt), [true, true, false]);
@@ -103,6 +115,27 @@ test("release MySQL concurrency, notification isolation and submission retries",
       }
       assert.equal(await status(false), 204);
       assert.deepEqual(await read(), seen);
+      assert.deepEqual(await readStatuses(), [true, true, false]);
+      assert.equal((await unread()).status, 204);
+      assert.equal(await status(true), 204);
+      assert.deepEqual(await readStatuses(), [false, true, false]);
+    });
+    await t.test("a new message with the anchor timestamp is not marked seen by an earlier acknowledgement", async () => {
+      const stamp = new Date(Date.UTC(2026, 0, 2));
+      const incoming = { swapId: swap.id, senderId: users[0].id, receiverId: users[1].id,
+        createdAt: stamp, content: "Synthetic messages sharing a timestamp" };
+      const anchor = await db.message.create({ data: { ...incoming, id: "same-time-z-" + randomUUID() } });
+      const other = await db.message.create({ data: { ...incoming, id: "same-time-a-" + randomUUID() } });
+      const response = await call("/chat/conversation/" + users[0].id + "/receipt", tokens[1],
+        { swapId: swap.id, throughMessageId: anchor.id, seen: true, coincidentMessageIds: [] });
+      assert.equal(response.status, 204);
+      const events = (await call("/notifications", tokens[1])).data.events;
+      assert.equal(events.find((event: any) => event.id === "message:" + anchor.id)?.read, true);
+      assert.equal(events.find((event: any) => event.id === "message:" + other.id)?.read, false);
+      assert.equal((await call("/chat/conversation/" + users[0].id + "/receipt", tokens[1],
+        { swapId: swap.id, throughMessageId: anchor.id, seen: true, coincidentMessageIds: [other.id] })).status, 204);
+      const refreshed = (await call("/notifications", tokens[1])).data.events;
+      assert.equal(refreshed.find((event: any) => event.id === "message:" + other.id)?.read, true);
     });
     await t.test("forum reply retries preserve author ownership and recipient isolation",async()=>{
       const post=await db.post.create({data:{title:"Synthetic",content:"Synthetic thread",authorId:users[1].id,category:"general"}});
@@ -141,6 +174,14 @@ test("release MySQL concurrency, notification isolation and submission retries",
       assert.deepEqual(await cancellation(tokens[1]), notice);
       assert.deepEqual(await cancellation(tokens[0]), []);
       assert.deepEqual(await cancellation(tokens[2]), []);
+      const history = "/chat/conversation/" + users[0].id + "?swapId=" + swap.id;
+      const opened = await call(history, tokens[1]);
+      assert.equal(opened.status, 200);
+      assert.ok(opened.data.length > 0 && opened.data.every((entry: any) => entry.swapId === swap.id));
+      assert.equal((await call(history, tokens[2])).status, 403);
+      assert.equal((await call("/chat/send", tokens[0], {
+        swapId: swap.id, receiverId: users[1].id, content: "Late message", submissionId: randomUUID(),
+      })).status, 409);
     });
     await t.test("accepted partners can negotiate in Chat, propose one current version, and approve it independently", async () => {
       const pending = await db.swap.create({ data: {

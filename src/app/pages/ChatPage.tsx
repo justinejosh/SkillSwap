@@ -1,5 +1,6 @@
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { ChatMessageText } from "@/app/components/ChatMessageText";
+import { exchangeStatusLabel } from "@/app/components/ExchangeSummary";
 import { ExchangeGuide } from "@/app/components/ExchangeGuide";
 import { useStudentNotices } from "@/app/components/StudentNotifications";
 import { LoadingContent } from "@/app/components/PageSkeleton";
@@ -26,6 +27,7 @@ import {
   FileCheck,
   MessageSquare,
   LoaderCircle,
+  LockKeyhole,
 } from "lucide-react";
 import { API_BASE_URL } from "@/config";
 
@@ -36,6 +38,18 @@ const secondaryButtonClass =
   "border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200";
 
 const MESSAGE_LIMIT = 4000;
+
+type Conversation = {
+  id: string;
+  swapId: string;
+  status: string;
+  closed: boolean;
+  user: string;
+  avatarFallback: string;
+  avatarUrl?: string | null;
+  swapInfo: string;
+  fullSwapInfo: string;
+};
 
 type Message = {
   id: string; senderId: string; content: string; createdAt: string;
@@ -73,9 +87,24 @@ const shortSkillLabel = (name?: string) => {
 
 export default function ChatPage() {
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
-  const [conversations, setConversations] = useState<any[]>([]);
-  const [selectedPartner, setSelectedPartner] = useState<any>(null);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [tab, setTab] = useState<"active" | "past">("active");
+  const [search, setSearch] = useState("");
+  const [autoSelect, setAutoSelect] = useState(() => window.innerWidth >= 768);
+  const [threadProblem, setThreadProblem] = useState<{ id: string; unavailable: boolean }>();
+  const urlPartnerId = searchParams.get("partnerId");
+  const urlSwapId = searchParams.get("swapId");
+  const direct = urlPartnerId !== null || urlSwapId !== null;
+  const target = direct && urlSwapId
+    ? conversations.find(item => item.swapId === urlSwapId && (!urlPartnerId || item.id === urlPartnerId))
+    : undefined;
+  const activeTab = target ? (target.closed ? "past" : "active") : tab;
+  const visibleConversations = conversations.filter(item =>
+    item.closed === (activeTab === "past") &&
+    `${item.user} ${item.fullSwapInfo}`.toLowerCase().includes(search.trim().toLowerCase()));
+  const selectedPartner = direct ? target : autoSelect ? conversations.find(item => !item.closed) : undefined;
+  const unavailable = !!selectedPartner && threadProblem?.id === selectedPartner.swapId && threadProblem?.unavailable;
   const [threads, setThreads] = useState<Record<string, Message[]>>({});
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [sendErrors, setSendErrors] = useState<Record<string, string>>({});
@@ -85,7 +114,7 @@ export default function ChatPage() {
   const inFlight = useRef(new Set<string>());
   const attempts = useRef(new Map<string, { id: string; content: string }>());
   const threadId: string = selectedPartner?.swapId || "";
-  const messages = threads[threadId];
+  const messages = unavailable ? undefined : threads[threadId];
   const messageInput = drafts[threadId] || "";
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const positions = useRef(new Map<string, { top: number; nearBottom: boolean; lastId?: string; firstId?: string; height: number }>());
@@ -95,12 +124,11 @@ export default function ChatPage() {
   const [loadAttempt, setLoadAttempt] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [atLatest, setAtLatest] = useState(false);
+  const receiptsPending = useRef(new Map<string, Promise<void>>());
   const receipts = useRef(new Map<string, { delivered?: string; seen?: string }>());
 
   const currentUser = JSON.parse(localStorage.getItem("knoxite_user") || "{}");
-  const urlPartnerId = searchParams.get("partnerId");
-  const urlSwapId = searchParams.get("swapId");
-  const { setOpenChat } = useStudentNotices();
+  const { setOpenChat, refreshNotices } = useStudentNotices();
   useEffect(() => {
     setOpenChat(threadId);
     return () => setOpenChat("");
@@ -116,93 +144,65 @@ export default function ChatPage() {
   }, []);
 
   const handleBackClick = () => {
-    if (window.innerWidth < 768 && selectedPartner) {
-      setSelectedPartner(null);
+    if (window.innerWidth < 768 && (selectedPartner || direct)) {
+      showList(activeTab);
     } else {
       navigate("/dashboard");
     }
   };
 
+  function showList(next: "active" | "past") {
+    setTab(next);
+    setAutoSelect(false);
+    setSearch("");
+    if (direct) setSearchParams({}, { replace: true });
+  }
+
   useEffect(() => {
-    let live = true;
+    const controller = new AbortController();
+    let reading = false;
     setLoading(true);
     setLoadError("");
-    const fetchConversations = async () => {
+    async function fetchConversations(background = false) {
+      if (reading || controller.signal.aborted || (background && document.visibilityState === "hidden")) return;
+      reading = true;
       try {
-        const token = localStorage.getItem("knoxite_token");
-        const res = await authenticatedFetch(`${API_BASE_URL}/swaps`, {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "bypass-tunnel-reminder": "true",
-          },
-        });
-
+        const res = await authenticatedFetch(`${API_BASE_URL}/swaps`, { signal: controller.signal });
         if (!res.ok) {
           const problem = await res.json().catch(() => null);
-          throw new Error(
-            problem?.error ||
-              "Unable to load conversations. Please try again.",
-          );
+          throw new Error(problem?.error || "Unable to load conversations. Please try again.");
         }
-        if (live) {
-          const data = await res.json();
-          if (!live) return;
-          const activeStatuses = ["ACCEPTED", "CONFIRMED", "PENDING_AGREEMENT"];
-          const activeSwaps = data.filter((s: any) =>
-            activeStatuses.includes(s.status),
-          );
-
-          const formatted = activeSwaps.map((s: any) => {
-            const partner =
-              s.requesterId === currentUser.id ? s.receiver : s.requester;
-            const offeredName = s.offeredSkill?.name || "";
-            const wantedName = s.wantedSkill?.name || "";
-            return {
-              id: partner.id,
-              swapId: s.id,
-              active: s.status === "CONFIRMED" && s.integrityVerified === true,
-              user: partner.name,
-              swapInfo: `${shortSkillLabel(offeredName)} ↔ ${shortSkillLabel(wantedName)}`,
-              fullSwapInfo: `${offeredName} ↔ ${wantedName}`,
-              avatarFallback: partner.name.charAt(0),
-              avatarUrl: partner.avatarUrl,
-            };
-          });
-
-          setConversations(formatted);
-
-          const isDesktop = window.innerWidth >= 768;
-
-          if (urlPartnerId) {
-            const target = formatted.find(
-              (c: any) =>
-                c.id === urlPartnerId && (!urlSwapId || c.swapId === urlSwapId),
-            );
-            if (target) {
-              setSelectedPartner(target);
-            } else if (isDesktop && formatted.length > 0) {
-              setSelectedPartner(formatted[0]);
-            }
-          } else if (isDesktop && formatted.length > 0 && !selectedPartner) {
-            setSelectedPartner(formatted[0]);
-          }
-        }
+        const data = await res.json();
+        if (controller.signal.aborted) return;
+        setConversations(data.flatMap((swap: any) => {
+          if (!["PENDING_AGREEMENT", "CONFIRMED", "COMPLETED", "CANCELLED"].includes(swap.status) ||
+              swap.integrityVerified === false) return [];
+          const partner = swap.requesterId === currentUser.id ? swap.receiver :
+            swap.receiverId === currentUser.id ? swap.requester : undefined;
+          if (!partner?.id) return [];
+          const offered = swap.offeredSkill?.name || "";
+          const wanted = swap.wantedSkill?.name || "";
+          return [{
+            id: partner.id, swapId: swap.id, status: swap.status,
+            closed: ["COMPLETED", "CANCELLED"].includes(swap.status),
+            user: partner.name, avatarFallback: partner.name?.[0] || "P", avatarUrl: partner.avatarUrl,
+            swapInfo: `${shortSkillLabel(offered)} ↔ ${shortSkillLabel(wanted)}`,
+            fullSwapInfo: offered && wanted ? `${offered} ↔ ${wanted}` : "",
+          }];
+        }));
+        setLoadError("");
       } catch (err) {
-        if (live)
-          setLoadError(
-            err instanceof Error
-              ? err.message
-              : "Unable to load conversations. Please try again.",
-          );
+        if (!controller.signal.aborted && !background)
+          setLoadError(err instanceof Error ? err.message : "Unable to load conversations.");
       } finally {
-        if (live) setLoading(false);
+        reading = false;
+        if (!controller.signal.aborted) setLoading(false);
       }
-    };
-    fetchConversations();
-    return () => {
-      live = false;
-    };
-  }, [urlPartnerId, urlSwapId, loadAttempt]);
+    }
+    void fetchConversations();
+    const timer = window.setInterval(() => void fetchConversations(true), 10000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [currentUser.id, loadAttempt]);
 
   useEffect(() => {
     if (!selectedPartner) return;
@@ -213,12 +213,16 @@ export default function ChatPage() {
       reading = true;
       try {
         const res = await authenticatedFetch(
-          `${API_BASE_URL}/chat/conversation/${selectedPartner.id}?swapId=${threadId}`,
+          `${API_BASE_URL}/chat/conversation/${encodeURIComponent(selectedPartner.id)}?swapId=${encodeURIComponent(threadId)}`,
           { signal: controller.signal },
         );
-        if (!res.ok) return;
+        if (!res.ok) {
+          if (!controller.signal.aborted) setThreadProblem({ id: threadId, unavailable: [403, 404, 422].includes(res.status) });
+          return;
+        }
         const data = await res.json();
         if (!controller.signal.aborted && Array.isArray(data)) {
+          setThreadProblem(problem => problem?.id === threadId ? undefined : problem);
           // Merge by server ID so a read started just before sending cannot remove the delivered message.
           setThreads(prev => {
             const byId = new Map((prev[threadId] || []).map(message => [message.id, message]));
@@ -234,7 +238,7 @@ export default function ChatPage() {
           });
         }
       } catch (err) {
-        if (!controller.signal.aborted) console.error("Fetch messages failed", err);
+        if (!controller.signal.aborted) setThreadProblem({ id: threadId, unavailable: false });
       } finally {
         reading = false;
       }
@@ -245,42 +249,63 @@ export default function ChatPage() {
   }, [selectedPartner?.id, threadId]);
 
   const partnerId: string | undefined = selectedPartner?.id;
+  const latestIncoming = messages?.findLast(message => message.senderId === partnerId && message.deliveredAt !== undefined);
+  const messageId = latestIncoming?.id;
+  const deliveredAt = latestIncoming?.deliveredAt;
+  const seenAt = latestIncoming?.seenAt;
+  const anchorTime = latestIncoming?.createdAt;
   useEffect(() => {
-    // Older backends omit the receipt fields. Their messages still render as Sent.
-    const latest = messages?.findLast(message => message.senderId === partnerId && message.deliveredAt !== undefined);
-    if (!threadId || !partnerId || !latest) return;
-    const { id: messageId, deliveredAt, seenAt } = latest;
+    if (!threadId || !partnerId || !messageId) return;
     const endpoint = `${API_BASE_URL}/chat/conversation/${encodeURIComponent(partnerId)}/receipt`;
-    const controller = new AbortController();
-    let sendingReceipt = false;
-    async function acknowledge() {
+    const token = localStorage.getItem("knoxite_token");
+    let watching = true;
+    let waiting = false;
+
+    function acknowledge() {
+      if (!watching || localStorage.getItem("knoxite_token") !== token) return;
       const viewport = scrollRef.current;
       const seen = !!viewport?.clientHeight && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 64 &&
         document.visibilityState === "visible" && document.hasFocus();
       const known = receipts.current.get(threadId);
-      if (sendingReceipt || controller.signal.aborted ||
-          (seen ? known?.seen === messageId || !!seenAt : known?.delivered === messageId || !!deliveredAt)) return;
-      sendingReceipt = true;
-      try {
-        const response = await authenticatedFetch(endpoint, {
-          method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-          body: JSON.stringify({ swapId: threadId, throughMessageId: messageId, seen }),
-        });
-        if (response.ok && !controller.signal.aborted) receipts.current.set(threadId, {
-          delivered: messageId, seen: seen ? messageId : known?.seen,
-        });
-      } catch { /* The next conversation refresh can retry an acknowledgement. */ }
-      finally { sendingReceipt = false; }
+      const coincident = messages?.filter(message => message.id !== messageId &&
+        message.senderId === partnerId && message.createdAt === anchorTime).slice(-100) ?? [];
+      const coincidentIds = coincident.map(message => message.id);
+      const seenKey = JSON.stringify([messageId, ...coincidentIds]);
+      if (seen ? known?.seen === seenKey || (!!seenAt && coincident.every(message => !!message.seenAt))
+        : known?.delivered === messageId || !!deliveredAt) return;
+      const pending = receiptsPending.current.get(threadId);
+      if (pending) {
+        if (!waiting) {
+          waiting = true;
+          void pending.then(() => { waiting = false; acknowledge(); });
+        }
+        return;
+      }
+
+      const write = authenticatedFetch(endpoint, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          swapId: threadId, throughMessageId: messageId, seen,
+          ...(seen && { coincidentMessageIds: coincidentIds }),
+        }),
+      }).then(response => {
+        if (!response.ok || localStorage.getItem("knoxite_token") !== token) return;
+        receipts.current.set(threadId, { delivered: messageId, seen: seen ? seenKey : known?.seen });
+        if (seen) refreshNotices();
+      }).catch(() => { /* Try again at the next message refresh or focus change. */ })
+        .finally(() => { receiptsPending.current.delete(threadId); });
+      receiptsPending.current.set(threadId, write);
     }
-    void acknowledge();
+
+    acknowledge();
     window.addEventListener("focus", acknowledge);
     document.addEventListener("visibilitychange", acknowledge);
     return () => {
-      controller.abort();
+      watching = false;
       window.removeEventListener("focus", acknowledge);
       document.removeEventListener("visibilitychange", acknowledge);
     };
-  }, [atLatest, messages, partnerId, threadId]);
+  }, [atLatest, messageId, deliveredAt, seenAt, anchorTime, messages, partnerId, threadId, refreshNotices]);
 
   function rememberScroll() {
     const viewport = scrollRef.current;
@@ -328,7 +353,7 @@ export default function ChatPage() {
 
   const handleSendMessage = async (e: React.SyntheticEvent) => {
     e.preventDefault();
-    if (!messageInput.trim() || messageInput.length > MESSAGE_LIMIT || !selectedPartner || inFlight.current.has(threadId)) return;
+    if (!messageInput.trim() || messageInput.length > MESSAGE_LIMIT || !selectedPartner || selectedPartner.closed || unavailable || inFlight.current.has(threadId)) return;
 
     inFlight.current.add(threadId);
     const priorAttempt = attempts.current.get(threadId);
@@ -402,45 +427,6 @@ export default function ChatPage() {
     );
   }
 
-  if (loadError || conversations.length === 0) {
-    return (
-      <div className="relative min-h-dvh flex items-center justify-center p-6 text-center knoxite-surface">
-        <div className="relative z-10 w-full max-w-sm space-y-4">
-          <div className="size-16 rounded-3xl bg-blue-50 dark:bg-slate-900 text-blue-600 dark:text-blue-400 flex items-center justify-center mx-auto shadow-xs border border-blue-100 dark:border-slate-800">
-            <MessageSquare aria-hidden="true" className="size-8" />
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-              {loadError ? "Unable to load conversations" : "No Active Swaps Yet"}
-            </h2>
-            <p
-              role={loadError ? "alert" : undefined}
-              className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed"
-            >
-              {loadError ||
-                "Start or accept a skill swap to chat with your partner."}
-            </p>
-          </div>
-          {loadError && (
-            <Button
-              variant="outline"
-              className={`mr-2 rounded-xl ${secondaryButtonClass}`}
-              onClick={() => setLoadAttempt((n) => n + 1)}
-            >
-              Try again
-            </Button>
-          )}
-          <Button
-            onClick={() => navigate("/dashboard")}
-            className={`${primaryButtonClass} rounded-xl px-6 h-11 text-xs font-bold shadow-md shadow-blue-600/20`}
-          >
-            Return to Dashboard
-          </Button>
-        </div>
-      </div>
-    );
-  }
-
   return (
     <div style={{ height: visibleHeight }} className="h-dvh knoxite-surface text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden font-sans relative transition-colors duration-200">
       {header}
@@ -450,23 +436,50 @@ export default function ChatPage() {
           <Card
             className={`${
               selectedPartner ? "hidden md:flex" : "flex"
-            } col-span-12 md:col-span-4 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-slate-200/90 dark:border-slate-800 flex-col overflow-hidden min-w-0 min-h-0 h-full rounded-3xl shadow-xs`}
+            } col-span-12 md:col-span-4 bg-white/95 dark:bg-slate-900/95 border-slate-200/90 dark:border-slate-800 flex-col gap-0 overflow-hidden min-w-0 min-h-0 h-full rounded-3xl shadow-xs`}
           >
-            <CardHeader className="flex-none border-b border-slate-100 dark:border-slate-800 px-5 py-4">
-              <CardTitle className="text-slate-900 dark:text-white text-xs font-bold uppercase tracking-widest">
-                <span>Conversations</span>
-              </CardTitle>
+            <CardHeader className="flex-none gap-2 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
+              <CardTitle className="text-sm font-bold">Conversations</CardTitle>
+              <input type="search" aria-label="Search conversations" placeholder="Search conversations" value={search}
+                onChange={event => setSearch(event.target.value)}
+                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-800" />
+              <div role="group" aria-label="Conversation view" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
+                <Button type="button" variant="ghost" aria-pressed={activeTab === "active"} onClick={() => showList("active")}
+                  className={activeTab === "active" ? primaryButtonClass : ""}>Active</Button>
+                <Button type="button" variant="ghost" aria-pressed={activeTab === "past"} onClick={() => showList("past")}
+                  className={activeTab === "past" ? primaryButtonClass : ""}>Past Exchanges</Button>
+              </div>
             </CardHeader>
             <CardContent className="flex-1 overflow-hidden p-0">
               <ScrollArea className="h-full">
                 <div className="space-y-1.5 p-3">
-                  {conversations.map((conv) => {
+                  {(loadError || (direct && !target)) ? (
+                    <div role="status" className="space-y-3 p-3 text-sm">
+                      <h2 className="font-semibold">{loadError ? "Unable to load conversations" : "Conversation unavailable"}</h2>
+                      <p role={loadError ? "alert" : undefined}>{loadError || "This exchange conversation could not be found or opened."}</p>
+                      <Button variant="outline" onClick={() => loadError ? setLoadAttempt(n => n + 1) : showList("active")}>
+                        {loadError ? "Try again" : "Back to conversations"}
+                      </Button>
+                    </div>
+                  ) : !visibleConversations.length ? (
+                    <div className="space-y-3 p-3 text-center text-sm">
+                      <MessageSquare className="mx-auto size-6 text-blue-600 dark:text-blue-400" aria-hidden="true" />
+                      <h2 className="font-semibold">{search ? "No conversations match your search" : activeTab === "past" ? "No past conversations" : "No active conversations"}</h2>
+                      {!search && activeTab === "active" && <>
+                        <p>Start or accept a skill swap to chat with your partner.</p>
+                        <Button className={primaryButtonClass} onClick={() => navigate("/knox-hub")}>Explore KnoxHub</Button>
+                      </>}
+                      <Button variant="ghost" onClick={() => navigate("/dashboard")}>Back to Dashboard</Button>
+                    </div>
+                  ) : visibleConversations.map((conv) => {
                     const isSelected = selectedPartner?.swapId === conv.swapId;
                     return (
-                      <div
-                        key={`${conv.id}-${conv.swapId}`}
-                        onClick={() => setSelectedPartner(conv)}
-                        className={`p-3 rounded-2xl cursor-pointer transition-all border overflow-hidden ${
+                      <button
+                        type="button"
+                        key={conv.swapId}
+                        aria-current={isSelected ? "true" : undefined}
+                        onClick={() => setSearchParams({ partnerId: conv.id, swapId: conv.swapId })}
+                        className={`block w-full p-3 text-left rounded-2xl cursor-pointer transition-all border overflow-hidden ${
                           isSelected
                             ? "bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-600/20"
                             : "hover:bg-slate-50 dark:hover:bg-slate-800/70 border-transparent text-slate-800 dark:text-slate-200"
@@ -474,12 +487,7 @@ export default function ChatPage() {
                       >
                         <div className="flex items-center gap-3 min-w-0">
                           <Avatar className="size-10 rounded-xl ring-1 ring-slate-200/50 dark:ring-slate-700 shrink-0">
-                            <AvatarImage
-                              src={
-                                conv.avatarUrl ||
-                                `https://api.dicebear.com/7.x/avataaars/svg?seed=${conv.user}`
-                              }
-                            />
+                            <AvatarImage src={conv.avatarUrl || undefined} alt="" />
                             <AvatarFallback
                               className={`font-black rounded-xl text-xs ${
                                 isSelected
@@ -510,9 +518,10 @@ export default function ChatPage() {
                             >
                               {conv.swapInfo}
                             </p>
+                            {conv.closed && <span className="text-xs">{exchangeStatusLabel(conv.status)}</span>}
                           </div>
                         </div>
-                      </div>
+                      </button>
                     );
                   })}
                 </div>
@@ -526,17 +535,16 @@ export default function ChatPage() {
             } col-span-12 md:col-span-8 bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 flex-col gap-0 overflow-hidden min-w-0 min-h-0 h-full rounded-3xl shadow-xs`}
           >
             {selectedPartner ? (
-              <>
+              unavailable ? <div role="status" className="space-y-3 p-5 text-sm">
+                <p className="font-semibold">Conversation unavailable</p>
+                <p>This exchange conversation could not be opened.</p>
+                <Button variant="outline" onClick={() => showList(activeTab)}>Back to conversations</Button>
+              </div> : <>
                 <CardHeader className="block min-w-0 border-b border-slate-100 dark:border-slate-800 flex-none px-3 py-2.5 [.border-b]:pb-2.5 sm:px-5 bg-white dark:bg-slate-900">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-1 basis-44 items-center gap-2 min-w-0">
                       <Avatar className="size-10 shrink-0 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700">
-                        <AvatarImage
-                          src={
-                            selectedPartner.avatarUrl ||
-                            `https://api.dicebear.com/7.x/avataaars/svg?seed=${selectedPartner.user}`
-                          }
-                        />
+                        <AvatarImage src={selectedPartner.avatarUrl || undefined} alt="" />
                         <AvatarFallback className="bg-blue-600 text-white font-black rounded-xl text-xs">
                           {selectedPartner.avatarFallback}
                         </AvatarFallback>
@@ -551,7 +559,9 @@ export default function ChatPage() {
                       </div>
                     </div>
 
-                    <Button
+                    {selectedPartner.closed ? <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold dark:bg-slate-800">
+                      {exchangeStatusLabel(selectedPartner.status)}
+                    </span> : <Button
                       variant="outline"
                       size="sm"
                       title="View Agreement"
@@ -564,16 +574,21 @@ export default function ChatPage() {
                     >
                       <FileCheck className="size-3.5" aria-hidden="true" />
                       <span className="sr-only min-[390px]:not-sr-only">View Agreement</span>
-                    </Button>
+                    </Button>}
                   </div>
                 </CardHeader>
 
-                {selectedPartner.active && <div className="min-h-0 max-h-[24%] shrink overflow-y-auto px-3 pt-2 [&>aside]:p-2 [&>aside]:text-xs [&>aside]:leading-4">
+                {selectedPartner.status === "CONFIRMED" && <div className="min-h-0 max-h-[24%] shrink overflow-y-auto px-3 pt-2 [&>aside]:p-2 [&>aside]:text-xs [&>aside]:leading-4">
                   <ExchangeGuide userId={currentUser.id} candidates={[{ id: "chat:" + threadId, text: "Plan sessions here. After each session, confirm in Swap Tracking. Your partner confirms independently.", href: "/swap-details/" + encodeURIComponent(threadId), action: "View Swap Tracking" }]} />
                 </div>}
                 <CardContent className="flex-1 overflow-hidden p-0 [&:last-child]:pb-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
                   <div key={threadId} ref={scrollRef} role="region" aria-label="Conversation messages" tabIndex={0} onScroll={rememberScroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [overflow-anchor:none]">
                     <div className="p-4 sm:p-5 space-y-2.5">
+                      {selectedPartner.closed && <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950/50 dark:text-blue-100">This exchange has ended. Previous messages are available to read.</p>}
+                      {threadProblem?.id === threadId && !threadProblem.unavailable
+                        ? <p role="status" className="text-sm">Unable to update messages. Trying again automatically.</p>
+                        : !messages ? <p role="status" className="text-sm">Loading messages...</p>
+                          : !messages.length && <p className="text-sm">No messages in this exchange.</p>}
                       {(messages || []).map((m, index) => {
                         const isOwn = m.senderId === currentUser.id;
                         const day = chatDay(m.createdAt);
@@ -615,7 +630,11 @@ export default function ChatPage() {
                   {newMessages && <Button type="button" variant="ghost" className="self-center shrink-0" onClick={jumpToLatest}>Jump to latest messages</Button>}
 
                   <div className="border-t border-slate-200/80 dark:border-slate-800 p-3 md:p-4 bg-white dark:bg-slate-900 flex-none">
-                    <form onSubmit={handleSendMessage} className="flex gap-2">
+                    {selectedPartner.closed ? <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="flex items-center gap-2 text-sm font-medium"><LockKeyhole className="size-4" aria-hidden="true" />Conversation closed</p>
+                      <Button variant="outline" className={secondaryButtonClass}
+                        onClick={() => navigate(`/swap-details/${encodeURIComponent(threadId)}`)}>View Exchange</Button>
+                    </div> : <form onSubmit={handleSendMessage} className="flex gap-2">
                       <div className="flex-1 min-w-0">
                         <textarea
                           ref={composerRef}
@@ -646,14 +665,13 @@ export default function ChatPage() {
                       >
                         {sending.includes(threadId) ? <LoaderCircle className="size-4 motion-safe:animate-spin" /> : <Send className="size-4" />}
                       </Button>
-                    </form>
+                    </form>}
                   </div>
                 </CardContent>
               </>
             ) : (
               <div className="hidden md:flex flex-1 flex-col items-center justify-center text-slate-400 dark:text-slate-500 p-4 text-center text-xs">
-                Select an active exchange thread from the left to start
-                messaging.
+                Select an exchange to view its conversation.
               </div>
             )}
           </Card>

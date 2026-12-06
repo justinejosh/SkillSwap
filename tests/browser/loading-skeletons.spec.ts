@@ -73,7 +73,7 @@ for (const item of [
       }
     }
     release(); await expect(loading).toHaveCount(0);
-    if (item.route === "/chat") await expect(page.getByRole("heading", { name: "No Active Swaps Yet" })).toBeVisible();
+    if (item.route === "/chat") await expect(page.getByRole("heading", { name: "No active conversations" })).toBeVisible();
     if (item.route === "/profile") await expect(page.getByLabel("Display Name", { exact: true })).toHaveValue("Private Synthetic Name");
     expect(f.counts.get("/api/auth/session-status")).toBe(1);
   } finally { release(); }
@@ -98,10 +98,10 @@ test("loading conversations resolves to an error and retry, rather than a false 
   f.state.failed = true; release();
   await expect(page.getByRole("heading", { name: "Unable to load conversations" })).toBeVisible();
   await expect(page.getByRole("alert")).toContainText("Synthetic data unavailable");
-  await expect(page.getByRole("heading", { name: "No Active Swaps Yet" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "No active conversations" })).toHaveCount(0);
   await expect(page.locator('[data-loading-layout]')).toHaveCount(0);
   f.state.failed = false; await page.getByRole("button", { name: "Try again", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "No Active Swaps Yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "No active conversations" })).toBeVisible();
 });
 
 test.describe("Android Chrome skeleton navigation", () => {

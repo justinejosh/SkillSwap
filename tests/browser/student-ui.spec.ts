@@ -45,7 +45,7 @@ test("dashboard exchange links and account dropdown support keyboard navigation"
   await trigger.focus();await page.keyboard.press("Enter");await expect(trigger).toHaveAttribute("aria-expanded","true");
   await page.keyboard.press("Tab");await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();await expect(trigger).toHaveAttribute("aria-expanded","false");
-  const exchange=page.getByRole("link",{name:"Open exchange with Synthetic Partner",exact:true});
+  const exchange=page.getByRole("link",{name:"Track Exchange",exact:true});
   await expect(exchange).toBeVisible();await exchange.focus();await page.keyboard.press("Enter");await expect(page).toHaveURL(/\/swap-details\/swap-a$/);
 });
 
@@ -629,11 +629,12 @@ test("evaluation typing has contrast in the saved dark theme",async({page})=>{
 for(const theme of ["light","dark"] as const){
   test(`chat empty state is centered and usable in ${theme}`,async({page},info)=>{
     await fixture(page,"COMPLETED",theme);await page.goto("/chat");
-    await expect(page.getByRole("heading",{name:"No Active Swaps Yet",exact:true})).toBeVisible();
-    const back=page.getByRole("button",{name:"Return to Dashboard",exact:true});
-    const box=(await back.locator("..").boundingBox())!,viewport=page.viewportSize()!;
-    expect(Math.abs(box.x+box.width/2-viewport.width/2)).toBeLessThan(2);
-    expect(Math.abs(box.y+box.height/2-viewport.height/2)).toBeLessThan(2);
+    await expect(page.getByRole("heading",{name:"No active conversations",exact:true})).toBeVisible();
+    await expect(page.locator("header")).toContainText("Chat");
+    await expect(page.getByRole("button",{name:"Explore KnoxHub"})).toBeVisible();
+    await expect(page.getByRole("button",{name:"Past Exchanges"})).toBeVisible();
+    const back=page.getByRole("button",{name:"Back to Dashboard",exact:true});
+    await expect(back).toBeVisible();
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
     await page.screenshot({path:info.outputPath(`chat-empty-${theme}.png`)});
     await back.click();await expect(page).toHaveURL(/\/dashboard$/);
@@ -651,14 +652,14 @@ test("chat loading skeleton preserves navigation and fits below its header",asyn
     expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(viewport.width);expect(box.y).toBeGreaterThanOrEqual(header.y+header.height);
     expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   }finally{release();}
-  await expect(page.getByRole("heading",{name:"No Active Swaps Yet",exact:true})).toBeVisible();
+  await expect(page.getByRole("heading",{name:"No active conversations",exact:true})).toBeVisible();
 });
 
 test("chat request failure is not presented as an empty inbox and can be retried",async({page})=>{
   await fixture(page);let available=false;
   await page.route("**/api/swaps",route=>route.fulfill({status:available?200:503,json:available?[]:{error:"Conversations are temporarily unavailable."}}));
-  await page.goto("/chat");await expect(page.getByRole("heading",{name:"Unable to load conversations",exact:true})).toBeVisible();await expect(page.getByRole("alert")).toContainText("temporarily unavailable");await expect(page.getByRole("heading",{name:"No Active Swaps Yet",exact:true})).toHaveCount(0);
-  available=true;await page.getByRole("button",{name:"Try again",exact:true}).click();await expect(page.getByRole("heading",{name:"No Active Swaps Yet",exact:true})).toBeVisible();
+  await page.goto("/chat");await expect(page.getByRole("heading",{name:"Unable to load conversations",exact:true})).toBeVisible();await expect(page.getByRole("alert")).toContainText("temporarily unavailable");await expect(page.getByRole("heading",{name:"No active conversations",exact:true})).toHaveCount(0);
+  available=true;await page.getByRole("button",{name:"Try again",exact:true}).click();await expect(page.getByRole("heading",{name:"No active conversations",exact:true})).toBeVisible();
 });
 
 

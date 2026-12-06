@@ -56,6 +56,7 @@ export function chatRouter(db: PrismaClient) {
       (swap.requesterId === userId ? swap.receiverId : swap.requesterId)
     )
       throw new HttpError(422, "Invalid conversation partner.");
+    if (!swap.integrityVerified) throw new HttpError(404, "Conversation unavailable.");
     return swap;
   }
   router.post("/send", async (req, res) => {
@@ -97,13 +98,17 @@ export function chatRouter(db: PrismaClient) {
     );
   });
   router.post("/conversation/:partnerId/receipt", async (req, res) => {
-    onlyKeys(req.body, ["swapId", "throughMessageId", "seen"]);
+    onlyKeys(req.body, ["swapId", "throughMessageId", "seen", "coincidentMessageIds"]);
     const swapId = text(req.body.swapId, "Swap");
     const receiverId = actor(req);
     const senderId = String(req.params.partnerId);
     const throughMessageId = text(req.body.throughMessageId, "Message");
-    const { seen } = req.body;
+    const { seen, coincidentMessageIds } = req.body;
     if (typeof seen !== "boolean") throw new HttpError(422, "Choose a delivery or seen acknowledgement.");
+    if (coincidentMessageIds !== undefined && (!seen || !Array.isArray(coincidentMessageIds) ||
+        coincidentMessageIds.length > 100 || !coincidentMessageIds.every(id =>
+          typeof id === "string" && id.length > 0 && id.length <= 191)))
+      throw new HttpError(422, "Invalid message acknowledgement selection.");
     await transaction(db, async tx => {
       await lockLiveStudent(tx, receiverId);
       await conversation(swapId, receiverId, senderId, tx);
@@ -113,13 +118,31 @@ export function chatRouter(db: PrismaClient) {
       });
       if (!anchor) throw new HttpError(404, "Message unavailable for acknowledgement.");
 
+      // The current client names the messages it received with the anchor's
+      // timestamp. An unseen message can otherwise sort before a random UUID
+      // created in the same millisecond.
+      const matchingTime = coincidentMessageIds === undefined ? Prisma.sql`m.id <= ${anchor.id}` :
+        Prisma.sql`m.id IN (${Prisma.join([...new Set<string>([anchor.id, ...coincidentMessageIds])])})`;
+      const throughAnchor = Prisma.sql`(m.createdAt < ${anchor.createdAt} OR (m.createdAt = ${anchor.createdAt} AND ${matchingTime}))`;
+      if (seen) {
+        // A first seen receipt supersedes a prior manual unread setting. A
+        // duplicate receipt must not undo a later explicit Mark as unread.
+        await tx.$executeRaw`
+          UPDATE NotificationState n INNER JOIN Message m
+            ON n.eventId = CONCAT('message:', m.id)
+          SET n.readAt = COALESCE(n.readAt, UTC_TIMESTAMP(3))
+          WHERE n.userId = ${receiverId} AND n.dismissedAt IS NULL
+            AND m.swapId = ${swapId} AND m.receiverId = ${receiverId} AND m.senderId = ${senderId}
+            AND m.seenAt IS NULL AND ${throughAnchor}`;
+      }
+
       // MySQL records the first acknowledgement and preserves it across retries.
       await tx.$executeRaw`
-        UPDATE Message
+        UPDATE Message m
         SET deliveredAt = COALESCE(deliveredAt, UTC_TIMESTAMP(3)),
             seenAt = CASE WHEN ${seen} THEN COALESCE(seenAt, GREATEST(UTC_TIMESTAMP(3), deliveredAt)) ELSE seenAt END
         WHERE swapId = ${swapId} AND receiverId = ${receiverId} AND senderId = ${senderId}
-          AND (createdAt < ${anchor.createdAt} OR (createdAt = ${anchor.createdAt} AND id <= ${anchor.id}))
+          AND ${throughAnchor}
           AND (deliveredAt IS NULL OR (${seen} AND seenAt IS NULL))`;
     });
     res.status(204).end();

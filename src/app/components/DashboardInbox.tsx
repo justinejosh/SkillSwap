@@ -32,13 +32,13 @@ export function DashboardInbox({ open, setOpen }: { open: InboxPanel; setOpen: (
       </Button>
     </PopoverTrigger>
     <PopoverContent align="end" sideOffset={8} collisionPadding={12} aria-label={heading}
-      className="w-[min(23rem,calc(100vw-1.5rem))] max-h-[min(76dvh,38rem)] overflow-y-auto overscroll-contain rounded-2xl bg-white dark:bg-slate-900"
+      className="w-[min(23rem,calc(100vw-1.5rem))] flex max-h-[min(var(--radix-popover-content-available-height),76dvh,38rem)] flex-col overflow-hidden rounded-2xl bg-white dark:bg-slate-900"
       onKeyDown={event => {
         if (event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) {
           event.preventDefault(); setOpen(null);
         }
       }}>
-      {kind === "activity" ? <NotificationActivity compact onNavigate={() => setOpen(null)} /> : <section className="space-y-3">
+      {kind === "activity" ? <NotificationActivity compact onNavigate={() => setOpen(null)} /> : <section className="flex min-h-0 flex-col gap-2">
         <h2 className="font-bold">Chats</h2>
         <label className="block">
           <span className="sr-only">Search conversations</span>
@@ -51,7 +51,7 @@ export function DashboardInbox({ open, setOpen }: { open: InboxPanel; setOpen: (
         {loadingChats ? <p role="status" className="text-sm">Loading conversations…</p> :
           chatError && <p role="status" className="text-sm">Conversation summaries are temporarily unavailable.</p>}
         {!loadingChats && !chatError && !shown.length && <p className="text-sm">{onlyUnread ? "No unread conversations." : "No conversations found."}</p>}
-        <ul className="max-h-[min(52dvh,22rem)] divide-y overflow-y-auto overscroll-contain">
+        <ul tabIndex={0} aria-label="Chat list" className="min-h-0 divide-y overflow-y-auto overscroll-contain [scrollbar-width:thin]">
           {shown.map(entry => <li key={entry.swapId}>
             <Link
               to={`/chat?partnerId=${encodeURIComponent(entry.partner.id)}&swapId=${encodeURIComponent(entry.swapId)}`}
@@ -70,7 +70,7 @@ export function DashboardInbox({ open, setOpen }: { open: InboxPanel; setOpen: (
             </Link>
           </li>)}
         </ul>
-        <Link to="/chat" onClick={() => setOpen(null)} className="block text-center text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300">See all chats</Link>
+        <Link to="/chat" onClick={() => setOpen(null)} className="block shrink-0 rounded-lg bg-blue-50 p-2 text-center text-sm font-semibold text-blue-700 hover:underline dark:bg-blue-950/60 dark:text-blue-300">See all chats</Link>
       </section>}
     </PopoverContent>
   </Popover>);

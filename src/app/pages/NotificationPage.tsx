@@ -1,3 +1,4 @@
+import { ExchangePartner, ExchangeSkills } from "@/app/components/ExchangeSummary";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { NotificationActivity } from "@/app/components/NotificationActivity";
 import { LoadingContent } from "@/app/components/PageSkeleton";
@@ -12,14 +13,8 @@ import {
   TabsTrigger,
 } from "@/app/components/ui/tabs";
 import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@/app/components/ui/avatar";
-import {
   ArrowLeft,
   Loader2,
-  Repeat,
   Check,
   X,
   Trash2,
@@ -229,7 +224,7 @@ export default function NotificationPage() {
   ];
 
   const renderEmptyState = (message: string) => (
-    <div className="py-16 px-6 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-3">
+    <div className="py-6 px-4 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-3">
       <p className="text-base font-black text-slate-900 dark:text-white">
         {message}
       </p>
@@ -249,7 +244,7 @@ export default function NotificationPage() {
 
   return (
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
-      <div className="sticky top-4 z-30 px-4 sm:px-6">
+      <div className="relative z-30 px-4 pt-4 sm:px-6">
         <header className="knoxite-student-header max-w-4xl mx-auto">
           <div className="flex items-center gap-2.5">
             <Button
@@ -279,7 +274,7 @@ export default function NotificationPage() {
         </header>
       </div>
 
-      <main className="flex-1 max-w-4xl mx-auto w-full px-4 sm:px-6 pt-8 space-y-6 relative z-10">
+      <main className="flex-1 max-w-4xl mx-auto w-full px-4 sm:px-6 pt-4 space-y-4 relative z-10">
         {error && (
           <p
             role="alert"
@@ -289,12 +284,12 @@ export default function NotificationPage() {
           </p>
         )}
 
-        <div className="flex flex-wrap gap-2" aria-label="Notification sections">
-          <Button variant={activity ? "outline" : "default"} aria-pressed={!activity} onClick={() => setSearch({})}>Swap Requests</Button>
-          <Button variant={activity ? "default" : "outline"} aria-pressed={activity} onClick={() => setSearch({ section: "activity" })}>Activity</Button>
+        <div role="group" className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-1 dark:border-slate-800 dark:bg-slate-900" aria-label="Notification sections">
+          <Button variant="ghost" className={!activity ? primaryButtonClass : ""} aria-pressed={!activity} onClick={() => setSearch({})}>Swap Requests</Button>
+          <Button variant="ghost" className={activity ? primaryButtonClass : ""} aria-pressed={activity} onClick={() => setSearch({ section: "activity" })}>Activity</Button>
         </div>
-        {activity ? <NotificationActivity /> :
-        <Tabs defaultValue="incoming" className="space-y-6">
+        {activity ? <div className="rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 sm:p-4"><NotificationActivity /></div> :
+        <Tabs defaultValue="incoming" className="space-y-4">
           <TabsList className="grid grid-cols-3 w-full bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 h-12 p-1 rounded-2xl shadow-2xs">
             {tabs.map((tab) => (
               <TabsTrigger
@@ -355,10 +350,11 @@ function SwapRequestItem({
   const isPending = swap.status === "PENDING";
   const partner = isReceiver ? swap.requester : swap.receiver;
   const exchangeStatus = swap.linkedSwap?.status || swap.status;
+  const concluded = ["COMPLETED", "CANCELLED"].includes(exchangeStatus);
 
   const statusBadgeClass = isPending
     ? "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-200/60 dark:border-blue-800/60"
-    : swap.status === "ACCEPTED"
+    : ["ACCEPTED", "CONFIRMED", "COMPLETED"].includes(exchangeStatus)
       ? "bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border-emerald-200/60 dark:border-emerald-800/60"
       : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700";
 
@@ -370,66 +366,22 @@ function SwapRequestItem({
           : "border-slate-200/90 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700"
       }`}
     >
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3.5 min-w-0">
-          <Avatar className="size-11 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700 shrink-0">
-            <AvatarImage
-              src={
-                partner?.avatarUrl ||
-                `https://api.dicebear.com/7.x/avataaars/svg?seed=${partner?.name}`
-              }
-            />
-            <AvatarFallback className="bg-blue-600 text-white font-black rounded-xl text-xs">
-              {partner?.name?.[0] || "U"}
-            </AvatarFallback>
-          </Avatar>
-
-          <div className="min-w-0">
-            <h3 className="font-bold text-slate-900 dark:text-white text-base break-words">
-              {partner?.name || "Member"}
-            </h3>
-            <span className="text-[11px] text-slate-600 dark:text-slate-400 font-medium">
-              {isReceiver ? "Incoming Request" : "Outgoing Request"}
-            </span>
-          </div>
-        </div>
-
-        <span
-          className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border shrink-0 ${statusBadgeClass}`}
-        >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <ExchangePartner person={partner} label={isReceiver ? "Incoming request" : "Outgoing request"} />
+        <span className={`shrink-0 rounded-lg border px-2 py-1 text-xs font-semibold ${statusBadgeClass}`}>
           {EXCHANGE_STATUS_LABELS[exchangeStatus] || exchangeStatus}
         </span>
       </div>
-
-      <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-        <div>
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 block">
-            {isReceiver ? "They Teach You" : "You Learn"}
-          </span>
-          <span className="font-bold text-blue-600 dark:text-blue-400 block mt-0.5">
-            {(isReceiver ? swap.offeredSkill : swap.wantedSkill)?.name ||
-              "Selected Skill"}
-          </span>
-        </div>
-
-        <div className="hidden sm:flex bg-blue-600 text-white p-1 rounded-md shrink-0">
-          <Repeat className="size-3" />
-        </div>
-
-        <div className="sm:text-right">
-          <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-400 block">
-            {isReceiver ? "In Return For" : "You Teach"}
-          </span>
-          <span className="font-bold text-emerald-700 dark:text-emerald-400 block mt-0.5">
-            {(isReceiver ? swap.wantedSkill : swap.offeredSkill)?.name ||
-              "Offered Skill"}
-          </span>
-        </div>
-      </div>
+      <ExchangeSkills
+        teach={(isReceiver ? swap.wantedSkill : swap.offeredSkill)?.name}
+        learn={(isReceiver ? swap.offeredSkill : swap.wantedSkill)?.name}
+        past={exchangeStatus === "COMPLETED"}
+      />
 
       {swap.message && (
         <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50/60 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-100 dark:border-slate-800 italic">
-          "{swap.message}"
+          <span className="block font-semibold not-italic">Original request</span>
+          {swap.message}
         </p>
       )}
 
@@ -442,7 +394,7 @@ function SwapRequestItem({
               variant="outline"
               className={`rounded-lg text-xs font-bold ${secondaryButtonClass}`}
               onClick={() =>
-                onNavigate?.(`/swap-agreement/${swap.linkedSwap.id}`)
+                onNavigate?.(`/swap-agreement/${swap.linkedSwap.id}`, { state: { savedAgreement: swap.linkedSwap.status !== "PENDING_AGREEMENT" } })
               }
             >
               <FileCheck className="size-3.5" aria-hidden="true" />
@@ -453,12 +405,12 @@ function SwapRequestItem({
             <Button
               type="button"
               size="sm"
-              variant="outline"
-              className={`rounded-lg text-xs font-bold ${secondaryButtonClass}`}
+              variant={concluded ? "default" : "outline"}
+              className={`rounded-lg text-xs font-bold ${concluded ? primaryButtonClass : secondaryButtonClass}`}
               onClick={() => onNavigate?.(`/swap-details/${swap.linkedSwap.id}`)}
             >
               <ArrowUpRight className="size-3.5" aria-hidden="true" />
-              Track Swap
+              {concluded ? "View Exchange" : "Track Swap"}
             </Button>
           </>
         )}

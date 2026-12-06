@@ -129,7 +129,7 @@ export default function PostDetailsPage() {
   const isAuthor = !!currentUser && currentUser.id === (post?.authorId || post?.author?.id);
   const canDelete = isAuthor || currentUser?.role === "ADMIN";
     
-  if (isLoading) return <PageSkeleton layout="list" label="Loading discussion..." />;
+  if (isLoading) return <PageSkeleton layout="list" width="discussion" label="Loading discussion..." />;
 
 
   if (!post) {
