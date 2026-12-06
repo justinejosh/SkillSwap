@@ -14,6 +14,12 @@ const hash = (v) => crypto.createHash("sha256").update(typeof v === "string" ? v
 function requireCondition(ok, message) {
   if (!ok) { const error = new Error(message); error.safeMessage = message; throw error; }
 }
+function isSyntheticAssessmentUser(user, allowVerifiedDeletion = false) {
+  if (/\.(test|example)$/i.test(user.email)) return true;
+  if (!allowVerifiedDeletion || user.role !== "USER" || user.passwordHash !== null || user.accountDeletion?.userId !== user.id) return false;
+  const { deletedAccountEmail } = require("../dist/services/deletedAccounts.js");
+  return user.email === deletedAccountEmail(user.id);
+}
 function loadDrafts(keys = KEYS) {
   return keys.map((key) => {
     const text = fs.readFileSync(path.join(root, "knoxite-backend/content/drafts", key + ".json"), "utf8");
@@ -102,7 +108,10 @@ async function openVerifiedSandbox(basicOnly = false) {
   const { PrismaClient } = require(path.join(root, "knoxite-backend/node_modules/@prisma/client"));
   const db = new PrismaClient({ datasources: { db: { url } } });
   try {
-    requireCondition((await db.user.findMany({ select: { email: true } })).every((u) => /\.(test|example)$/i.test(u.email)), "This database contains a non-synthetic email address; publication refused.");
+    const users = await db.user.findMany({ select: basicOnly
+      ? { id: true, email: true, role: true, passwordHash: true, accountDeletion: { select: { userId: true } } }
+      : { email: true } });
+    requireCondition(users.every(user => isSyntheticAssessmentUser(user, basicOnly)), "This database contains a non-synthetic email address; publication refused.");
   } catch (error) { await db.$disconnect(); throw error; }
   async function call(method, endpoint, status, token, body) {
     const r = await fetch(api + endpoint, { method, redirect: "error", signal: AbortSignal.timeout(15000), headers: { ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(body === undefined ? {} : { "Content-Type": "application/json" }) }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -201,7 +210,7 @@ async function run(command) {
     if (lock !== undefined) { fs.closeSync(lock); fs.unlinkSync(lockPath); }
   }
 }
-module.exports = { integrationBasicTarget, catalogAdditions, advancedRetirements, LABEL, KEYS, EXPANDED_KEYS, payloadFor, contentFingerprint, existingVersion, loadDrafts, validationNotes, openVerifiedSandbox, protectedSnapshot, run };
+module.exports = { integrationBasicTarget, isSyntheticAssessmentUser, catalogAdditions, advancedRetirements, LABEL, KEYS, EXPANDED_KEYS, payloadFor, contentFingerprint, existingVersion, loadDrafts, validationNotes, openVerifiedSandbox, protectedSnapshot, run };
 if (require.main === module) run(process.argv[2]).catch((error) => {
   console.error(`[SANDBOX_ASSESSMENTS] ${error.safeMessage || "Operation failed safely; check the verified sandbox, build and private configuration. No credentials were printed."}`);
   process.exitCode = 1;

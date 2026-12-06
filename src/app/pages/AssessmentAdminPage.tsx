@@ -69,8 +69,9 @@ export default function AssessmentAdminPage() {
     name: "",
     order: 1,
   });
-  async function load() {
-    const seq=++loadSequence.current;setLoading(true);
+  async function load(showLoading = true) {
+    const seq=++loadSequence.current;
+    if(showLoading)setLoading(true);
     try {
       const result=await api(section==="directory"?"/admin/assessments":section==="import"?"/admin/assessment-catalog":section==="academic"?"/admin/academic-programs":"/admin/reports");
       if(seq!==loadSequence.current)return;
@@ -87,7 +88,8 @@ export default function AssessmentAdminPage() {
     try {
       await work();
       setNotice(message);
-      await load();
+      // Keep report filters, pagination and the selected case available after an action.
+      await load(section !== "reports");
     } catch (e: any) {
       setError(e.message);
     } finally {

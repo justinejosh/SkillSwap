@@ -187,6 +187,8 @@ test("administrator evidence retention shows overdue review and records apply, r
   state.resolvedAt = "2026-11-23T00:00:00Z";
   state.evidenceExpiresAt = "2026-11-30T00:00:00Z";
   await page.goto("/admin/assessments?section=reports");
+  const reportSearch = page.getByRole("searchbox", { name: "Search reports" });
+  await reportSearch.fill("Synthetic Target");
   const panel = page.getByRole("region", { name: "Evidence retention" });
   const trigger = panel.getByRole("button", { name: "Apply retention hold" });
   await trigger.press("Enter");
@@ -203,8 +205,10 @@ test("administrator evidence retention shows overdue review and records apply, r
   };
   await save("Apply retention hold", "Synthetic investigation review");
   await expect(panel.getByText("Synthetic investigation review")).toBeVisible();
+  await expect(reportSearch).toHaveValue("Synthetic Target");
   state.evidenceHold = { ...state.evidenceHold, reviewAt: "2026-11-24T00:00:00Z", reviewOverdue: true };
   await page.reload();
+  await reportSearch.fill("Synthetic Target");
   await expect(panel.getByText("Review overdue")).toBeVisible();
   await expect(panel.getByText("Photo available for administrator review.")).toBeVisible();
   await expect(panel.getByRole("button", { name: "View Evidence" })).toBeVisible();
@@ -220,6 +224,7 @@ test("administrator evidence retention shows overdue review and records apply, r
   await expect(panel.getByText("Updated synthetic retention purpose")).toBeVisible();
   await save("Release retention hold", "Synthetic investigation ended", false);
   await expect(panel.getByText("No active hold")).toBeVisible();
+  await expect(reportSearch).toHaveValue("Synthetic Target");
   await expect(panel.getByRole("button", { name: "View Evidence" })).toHaveCount(0);
   expect(state.holdMutations.map((change: { action: string; revision: string }) => [change.action, change.revision])).toEqual([
     ["apply", undefined], ["review", "revision-1"], ["modify", "revision-2"], ["release", "revision-3"],

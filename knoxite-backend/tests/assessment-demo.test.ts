@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { validateBankInput } from "../services/bankValidation";
+import { deletedAccountEmail } from "../services/deletedAccounts";
 
 const demo = require(resolve(process.cwd(), "development/assessmentDemo.cjs"));
 test("Basic-only integration preparation accepts only the exact disabled recovery-3 target", () => {
@@ -11,6 +12,18 @@ test("Basic-only integration preparation accepts only the exact disabled recover
   assert.equal(allowed("dev-justine"), false); assert.equal(allowed(undefined, "C:/KNOXITE/SkillSwap"), false);
   for (const change of [{ NODE_ENV: "production" }, { KNOXITE_SYNTHETIC_SANDBOX: "false" }, { ADVANCED_ASSESSMENTS_ENABLED: "true" }, { DATABASE_URL: "mysql://fixture:synthetic@remote.example:3313/knoxite_sandbox_recovery_3_dev" }, { DATABASE_URL: "mysql://fixture:synthetic@127.0.0.1:3311/knoxite_sandbox_recovery_1_dev" }]) assert.equal(allowed(undefined, undefined, { ...environment, ...change }), false);
   assert.equal(allowed(undefined, undefined, undefined, "recovery-1"), false);
+});
+test("Recovery-3 Basic preparation recognizes only exact credential-free deletion records as synthetic placeholders", () => {
+  const id = "synthetic-deleted-user";
+  const row = { id, email: deletedAccountEmail(id), role: "USER", passwordHash: null, accountDeletion: { userId: id } };
+  assert.equal(demo.isSyntheticAssessmentUser({ email: "classmate@fixture.test" }), true);
+  assert.equal(demo.isSyntheticAssessmentUser(row, true), true);
+  assert.equal(demo.isSyntheticAssessmentUser(row), false);
+  for (const change of [
+    { email: "unverified@ordinary.invalid" }, { email: deletedAccountEmail("another-user") },
+    { role: "ADMIN" }, { passwordHash: "synthetic-active-password" }, { accountDeletion: null },
+    { accountDeletion: { userId: "another-user" } },
+  ]) assert.equal(demo.isSyntheticAssessmentUser({ ...row, ...change }, true), false);
 });
 test("catalog initialization may append only canonical rows and must retain every old identity", () => {
   const old = [{ id: "old", name: "Historical skill", category: "other" }], added = { id: "new", name: "Python", category: "technology" }, presets = [{ name: "Python", category: "technology" }];

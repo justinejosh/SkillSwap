@@ -18,7 +18,7 @@ async function fixture(page: Page, status="COMPLETED", theme?: "light"|"dark") {
     if(u.pathname==="/api/auth/logout")return route.fulfill({json:{message:"Signed out"}});
     if(u.pathname.startsWith("/api/users/"))return route.fulfill({json:{...profile,id:u.pathname.split("/")[3]}});
     if(u.pathname==="/api/auth/session-status")return route.fulfill({json:{enabled:false}});
-    if(u.pathname==="/api/swaps/swap-a")return route.fulfill({json:swap()});
+    if(u.pathname==="/api/swaps/swap-a")return route.fulfill({json:{...swap(),sessionConfirmations:state.sessionConfirmations}});
     if(u.pathname==="/api/swaps")return route.fulfill({json:state.swaps||[]});
     if(u.pathname==="/api/swap-requests")return route.fulfill({json:[{id:"request-a",requesterId:me.id,receiverId:partner.id,requester:me,receiver:partner,status:"ACCEPTED",offeredSkill:swap().offeredSkill,wantedSkill:swap().wantedSkill,linkedSwap:{id:"swap-a",status:state.status},createdAt:new Date().toISOString()}]});
     if(u.pathname==="/api/reputation/submit"&&method==="POST") {state.posts++;const body=route.request().postDataJSON();state.myReview={id:"review-a",rating:body.rating,comment:body.comment,isValidated:true};return route.fulfill({json:state.myReview});}
@@ -111,7 +111,11 @@ test("pending approval notices update on focus and completed notifications open 
 
 for(const theme of ["light","dark"] as const){
   test(`${theme}: rating, saved review, completion, focus and responsive layout`,async({page},info)=>{
-    const state=await fixture(page,"CONFIRMED",theme);await page.goto("/reputation?swapId=swap-a&partnerId=forged-recipient");
+    const state=await fixture(page,"CONFIRMED",theme);
+    state.sessionConfirmations=[1,2].flatMap(sessionNumber=>["student-a","student-b"].map(participantId=>({
+      sessionNumber,participantId,confirmedAt:"2026-11-14T03:00:00Z",
+    })));
+    await page.goto("/reputation?swapId=swap-a&partnerId=forged-recipient");
     await expect(page.getByRole("button",{name:"Submit Review",exact:true})).toBeDisabled();
     await page.getByRole("radio",{name:"3 out of 5 stars"}).focus();await page.keyboard.press("Space");await expect(page.getByRole("radio",{name:"3 out of 5 stars"})).toBeChecked();
     const textarea=page.getByLabel("Comment (optional)");await textarea.fill("Synthetic evaluation, never saved to a shared database.");await textarea.focus();
@@ -120,7 +124,11 @@ for(const theme of ["light","dark"] as const){
     await page.screenshot({path:info.outputPath(`evaluation-${theme}.png`),fullPage:true});
     await page.getByRole("button",{name:"Submit Review",exact:true}).click();await expect(page.getByRole("heading",{name:"Your review submitted"})).toBeVisible();expect(state.posts).toBe(1);
     await page.reload();await expect(page.getByText("Waiting for your partner's review. Your review is saved.",{exact:true})).toBeVisible();await expect(page.getByRole("radio")).toHaveCount(0);
-    state.status="COMPLETED";state.partnerReviewSubmitted=true;await page.evaluate(()=>window.dispatchEvent(new Event("focus")));await expect(page.getByText("Exchange completed. Both students have submitted their reviews.",{exact:true})).toBeVisible();expect(state.posts).toBe(1);
+    state.status="COMPLETED";state.partnerReviewSubmitted=true;await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+    await expect(page.getByRole("heading",{name:"Exchange Completed",exact:true})).toBeVisible();
+    await expect(page.getByText("Your completed exchange is recorded in your exchange history.",{exact:true})).toBeVisible();
+    await expect(page.getByText("2/2",{exact:true})).toHaveCount(2);
+    expect(state.posts).toBe(1);
   });
   test(`${theme}: preference survives routes, refresh, back and forward`,async({page})=>{
     // Seven document navigations, seven reloads and Back/Forward share this budget.

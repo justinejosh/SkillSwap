@@ -153,9 +153,9 @@ node knoxite-backend/development/sandbox.cjs start
 node knoxite-backend/development/sandbox.cjs check
 ```
 
-The one-time `prepare-defense-review` launcher command requires stopped
+The guarded `prepare-defense-review` launcher command requires stopped
 application processes, the owned recovery-3 MySQL resources, and a checksummed
-release history. It can apply only the account-deletion migration. It
+release history. It can apply the account-deletion and evidence retention hold migrations. It
 archives a stale matching checkpoint after verifying the current database
 credentials. It provisions a loopback-only S3 service with a dedicated
 persistent volume and stores test credentials with the private settings.
