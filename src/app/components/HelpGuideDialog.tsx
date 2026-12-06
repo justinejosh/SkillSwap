@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from "react";
-import { CircleHelp } from "lucide-react";
+import { CircleHelp, Search } from "lucide-react";
 import { useLocation, useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/app/components/ui/dialog";
 import { AssessmentLegend } from "./AssessmentBadge";
 import { KnoxiteLogo } from "./KnoxiteLogo";
+import { KnoxiteAssistant } from "./KnoxiteAssistant";
 import { useVerifiedUser } from "./AuthGuard";
 
 let practiceReturn: { key: string; studentId: string } | undefined;
@@ -22,7 +23,23 @@ export function useLaunchPractice() {
 
 export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } = {}) {
   const [open, setOpen] = useState(false);
+  const [assistant, setAssistant] = useState(false);
+  const assistantEntry = useRef<HTMLButtonElement>(null);
+  const writtenGuide = useRef<HTMLDetailsElement>(null);
+  const helpReturn = useRef<"guide" | "assistant">();
   const enterPractice = useLaunchPractice();
+
+  useLayoutEffect(() => {
+    if (assistant || !helpReturn.current) return;
+    const destination = helpReturn.current;
+    helpReturn.current = undefined;
+    if (destination === "guide" && writtenGuide.current) {
+      writtenGuide.current.open = true;
+      writtenGuide.current.querySelector("summary")?.focus();
+    } else {
+      assistantEntry.current?.focus();
+    }
+  }, [assistant]);
   const location = useLocation();
   const studentId = useVerifiedUser()?.id;
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -39,6 +56,7 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
   return (
     <Dialog open={open} onOpenChange={next => {
       if (next && document.querySelector(".driver-overlay")) return;
+      if (next) setAssistant(false);
       setOpen(next);
     }}>
       <DialogTrigger asChild>
@@ -79,11 +97,20 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
         event.preventDefault();
         replacement.focus();
       }} className="max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl border-slate-200 bg-white p-4 text-slate-900 sm:max-w-md sm:p-6 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
-        <DialogHeader>
-          <DialogTitle className="flex items-center justify-center gap-2 text-lg font-black sm:justify-start"><KnoxiteLogo className="size-7" />How Knoxite Works</DialogTitle>
-          <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">Quick guide to matching, badges, and rankings.</DialogDescription>
+        <DialogHeader className={assistant ? "rounded-xl bg-blue-50 p-3 pr-10 text-left dark:bg-blue-950/50" : undefined}>
+          <DialogTitle className={assistant ? "flex items-center gap-2 text-lg font-black" : "flex items-center justify-center gap-2 text-lg font-black sm:justify-start"}><KnoxiteLogo className="size-7 shrink-0" />{assistant ? "Knoxite Assistant" : "How Knoxite Works"}</DialogTitle>
+          <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">{assistant ? "Frequently asked questions about using Knoxite." : "Quick guide to matching, badges, and rankings."}</DialogDescription>
         </DialogHeader>
+        {assistant ? <KnoxiteAssistant
+          onBack={() => { helpReturn.current = "assistant"; setAssistant(false); }}
+          onGuide={() => { helpReturn.current = "guide"; setAssistant(false); }}
+          onPractice={() => { launchPractice.current = true; setOpen(false); }}
+          onNavigate={() => setOpen(false)} />
+          : <>
         <div className="flex flex-wrap gap-2">
+          {studentId && <Button ref={assistantEntry} type="button" variant="outline" onClick={() => setAssistant(true)}>
+            <Search aria-hidden="true" /> Knoxite Assistant
+          </Button>}
           {onReplayTour && <Button type="button" variant="outline" onClick={() => {
             replay.current = true;
             setOpen(false);
@@ -107,7 +134,7 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
             <p>Ratings and completion rates are averaged for each partner first, then equally across partners. Repeat exchanges do not add weight; new outcomes can change a partner’s average. This reduces boosting but does not prevent all manipulation.</p>
             <p className="mt-1">Leaderboards require validated completed exchanges with at least two distinct partners and reliable rating and completion evidence. Top Mentors ranks partner-balanced ratings; Most Active ranks distinct partners, then completion. This eligibility does not restrict reciprocal matching or swaps.</p>
           </div>
-          <details>
+          <details ref={writtenGuide}>
             <summary className="cursor-pointer font-bold text-slate-900 dark:text-white">How to complete a skill swap</summary>
             <ol aria-label="Skill swap steps" className="mt-2 list-decimal space-y-1 pl-4">
               <li>Find a student who can teach a skill you want and wants a skill you teach.</li>
@@ -121,6 +148,7 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
             </ol>
           </details>
         </div>
+        </>}
       </DialogContent>
     </Dialog>
   );
