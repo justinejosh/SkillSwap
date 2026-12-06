@@ -16,6 +16,7 @@ async function fixture(page: Page, theme: "light" | "dark" = "light") {
       sessionConfirmations: [a, b].flatMap((person, index) => Array.from({ length: index === 0 ? state.mine : state.theirs }, (_, session) => ({
         participantId: person.id, sessionNumber: session + 1,
         confirmedAt: new Date(Date.UTC(2030, 3, 10, 1, 40 + session * 2 + index)).toISOString(),
+        actualCompletedAt: new Date(Date.UTC(2030, 3, 10, 1, 35 + session)).toISOString(),
       }))),
       confirmationEligibility:{eligible:state.eligible,reason:state.eligible?"This session can now be confirmed.":"Refresh status before confirming participation.",scheduledEndAt:null}}});
     if(path==="/api/swaps/surface-swap/log-session"){
@@ -64,7 +65,7 @@ for(const theme of ["light","dark"] as const){
       const width=await page.locator("main").evaluate(el=>el.getBoundingClientRect().width);expect(width).toBeLessThanOrEqual(850);if(info.project.name==="desktop")expect(width).toBeGreaterThanOrEqual(700);else{const summaryBox=(await summary.boundingBox())!,nameBox=(await summary.getByText("Synthetic Partner With A Very Long Name That Must Wrap Inside The Exchange Summary",{exact:true}).boundingBox())!;expect(nameBox.width).toBeGreaterThan(summaryBox.width*.8);}expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       if (item.status === "CONFIRMED" && item.mine === 4 && item.theirs === 4 && !item.ownReview) {
         await page.locator("summary").filter({ hasText: "Recorded confirmations" }).click();
-        await expect(page.getByText("Both confirmed", { exact: true })).toHaveCount(4);
+        await expect(page.getByText("Session confirmed by both students", { exact: true })).toHaveCount(4);
         await expect(page.locator("time")).toHaveCount(8);
         await page.screenshot({path:info.outputPath(`recorded-${theme}.png`),fullPage:true});
       }
@@ -158,4 +159,37 @@ test("calendar blocks expired today/past inputs and rechecks stale forms and fin
   await date.fill("2030-04-10T10:31");await page.clock.fastForward(120000);await save.click();await expect(page.getByRole("alert").filter({hasText:"strictly in the future"})).toBeVisible();expect(state.posts).toHaveLength(0);
   await date.fill("2030-04-10T12:00");await page.getByLabel("End date and time (your local time)",{exact:true}).fill("2030-04-10T14:00");state.approval="2030-04-10T05:00:00Z";await save.click();await expect(page.getByRole("alert")).toContainText("after both students approved");expect(state.posts).toHaveLength(0);
   state.approval="2030-04-10T01:30:00Z";state.status="CANCELLED";await save.click();await expect(page.getByRole("alert")).toContainText("no longer available");expect(state.posts).toHaveLength(0);
+});
+
+test("confirmation history shows individual timestamps and truthful bilateral state", async ({ page }, info) => {
+  const state = await fixture(page, "dark");
+  for (const [mine, theirs] of [[1, 0], [0, 1], [1, 1]]) {
+    Object.assign(state, { mine, theirs });
+    await page.goto("/swap-details/surface-swap");
+    const recorded = page.locator("summary").filter({ hasText: `Recorded confirmations (${mine + theirs})` });
+    await recorded.click();
+    const session = page.getByRole("region", { name: "Session 1", exact: true });
+    const myRow = session.getByRole("listitem").filter({ hasText: "Synthetic Student (You)" });
+    const partnerRow = session.getByRole("listitem").filter({ hasText: "Synthetic Partner With A Very Long Name" });
+    await expect(session.getByRole("listitem")).toHaveCount(2);
+    for (const [row, confirmed, confirmedAt] of [
+      [myRow, mine, "2030-04-10T01:40:00.000Z"],
+      [partnerRow, theirs, "2030-04-10T01:41:00.000Z"],
+    ] as const) {
+      if (confirmed) {
+        await expect(row.locator("time")).toHaveCount(1);
+        await expect(row.locator("time")).toHaveAttribute("datetime", confirmedAt);
+      } else {
+        await expect(row.getByText("Confirmation pending", { exact: true })).toBeVisible();
+        await expect(row.locator("time")).toHaveCount(0);
+      }
+    }
+    const bilateral = session.getByText("Session confirmed by both students", { exact: true });
+    if (mine && theirs) {
+      await expect(bilateral).toBeVisible();
+    } else {
+      await expect(bilateral).toHaveCount(0);
+    }
+    await session.screenshot({ path: info.outputPath(`confirmation-${mine}-${theirs}.png`), animations: "disabled" });
+  }
 });

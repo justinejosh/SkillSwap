@@ -28,7 +28,7 @@ import {
   DialogDescription,
   DialogFooter,
 } from "@/app/components/ui/dialog";
-import { ArrowLeft, CheckCircle2, ChevronDown, History } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronDown, Clock3, History } from "lucide-react";
 import { API_BASE_URL } from "@/config";
 
 const primaryButtonClass =
@@ -155,6 +155,10 @@ export default function SwapDetailsPage() {
   const confirmations: Confirmation[] =
     swap.sessionConfirmations ?? [];
   const groupedConfirmations = confirmationsBySession(confirmations);
+  const confirmationParticipants = [
+    { id: currentUser.id, name: `${myName || "Student"} (You)`, color: "text-blue-600 dark:text-blue-300" },
+    { id: isRequester ? swap.receiverId : swap.requesterId, name: partnerName || "Partner", color: "text-emerald-700 dark:text-emerald-400" },
+  ];
   const mutualSessions = groupedConfirmations.filter(([, entries]) =>
     bothConfirmed(entries, swap.requesterId, swap.receiverId)).length;
   const isCompleted = swap.status === "COMPLETED";
@@ -403,24 +407,32 @@ export default function SwapDetailsPage() {
               </summary>
               <div className="divide-y divide-slate-200 border-t border-slate-200 px-3 dark:divide-slate-700 dark:border-slate-700">
                 {groupedConfirmations.map(([number, entries]) => (
-                  <section key={number} className="space-y-2 py-3">
+                  <section key={number} aria-label={`Session ${number}`} className="space-y-2 py-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
                       <h3 className="font-bold">Session {number}</h3>
-                      <span className="text-xs text-slate-600 dark:text-slate-300">
-                        {bothConfirmed(entries, swap.requesterId, swap.receiverId) ? "Both confirmed" : "One confirmation recorded"}
-                      </span>
+                      {bothConfirmed(entries, swap.requesterId, swap.receiverId) ? (
+                        <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-300">Session confirmed by both students</span>
+                      ) : (
+                        <span className="text-xs text-slate-600 dark:text-slate-300">One confirmation recorded</span>
+                      )}
                     </div>
                     <ul className="space-y-2">
-                      {entries.map((entry: Confirmation) => {
-                        const mine = entry.participantId === currentUser.id;
-                        return <li key={entry.participantId} className="flex items-start gap-2 text-sm">
-                          <CheckCircle2 className={`mt-0.5 size-4 shrink-0 ${mine ? "text-blue-600 dark:text-blue-300" : "text-emerald-700 dark:text-emerald-400"}`} aria-hidden="true" />
+                      {confirmationParticipants.map(participant => {
+                        const entry = entries.find(row => row.participantId === participant.id);
+                        const confirmedAt = entry?.confirmedAt;
+                        return <li key={participant.id} className="flex items-start gap-2 text-sm">
+                          {entry ? (
+                            <CheckCircle2 className={`mt-0.5 size-4 shrink-0 ${participant.color}`} aria-hidden="true" />
+                          ) : (
+                            <Clock3 className="mt-0.5 size-4 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
+                          )}
                           <div className="min-w-0">
-                            <strong>{mine ? `${myName || "Student"} (You)` : partnerName || "Partner"}</strong>
-                            {entry.confirmedAt && <p className="text-xs">Confirmed <time dateTime={entry.confirmedAt}>{new Date(entry.confirmedAt).toLocaleString()}</time></p>}
-                            {entry.actualCompletedAt && Number.isFinite(Date.parse(entry.actualCompletedAt)) ?
-                              <p className="text-xs">Completed <time dateTime={entry.actualCompletedAt}>{new Date(entry.actualCompletedAt).toLocaleString()}</time></p> :
-                              <p className="text-xs">Historical confirmation; actual completion time was not recorded</p>}
+                            <strong>{participant.name}</strong>
+                            <p className="text-xs text-slate-600 dark:text-slate-300">
+                              {confirmedAt && Number.isFinite(Date.parse(confirmedAt)) ? (
+                                <>Confirmed <time dateTime={confirmedAt}>{new Date(confirmedAt).toLocaleString()}</time></>
+                              ) : entry ? "Confirmation recorded; time unavailable" : "Confirmation pending"}
+                            </p>
                           </div>
                         </li>;
                       })}

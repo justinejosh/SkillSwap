@@ -121,7 +121,7 @@ for (const current of ["a", "b"]) {
     await page.getByRole("link", { name: "View Exchange" }).click();
     await expect(page.getByRole("heading", { name: "Swap Tracking" })).toBeVisible();
     await page.getByText("Recorded confirmations (2)").click();
-    await expect(page.getByText("Both confirmed", { exact: true })).toBeVisible();
+    await expect(page.getByText("Session confirmed by both students", { exact: true })).toBeVisible();
     await page.getByRole("button", { name: "View Agreement" }).click();
     await expect(page.getByRole("heading", { name: "Participant approvals" })).toBeVisible();
     await page.goto("/reputation?swapId=review");

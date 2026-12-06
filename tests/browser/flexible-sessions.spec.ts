@@ -364,7 +364,7 @@ test("three of five bilateral confirmations display sixty percent without comple
   await expect(page.getByRole("heading",{name:"Exchange in progress",exact:true})).toBeVisible();await expect(page.getByRole("button",{name:"Confirm Session 4",exact:true})).toBeEnabled();
   await expect(page.getByText("3 of 5 sessions confirmed by both students")).toBeVisible();
   const history = page.locator("summary").filter({ hasText: "Recorded confirmations (6)" });
-  const historyRows = page.getByText(/Historical confirmation; actual completion time was not recorded/);
+  const historyRows = page.getByText("Confirmation recorded; time unavailable", { exact: true });
   await expect(historyRows.first()).toBeHidden();
   await history.focus();
   await page.keyboard.press("Enter");
