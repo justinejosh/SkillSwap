@@ -23,6 +23,7 @@ import {
 } from "@/app/components/ui/avatar";
 import { ScrollArea } from "@/app/components/ui/scroll-area";
 import {
+  AlertTriangle,
   ArrowLeft,
   Send,
   FileCheck,
@@ -352,6 +353,9 @@ export default function ChatPage() {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
   }, [messageInput, threadId]);
 
+  const sendError = sendErrors[threadId];
+  const invalidMessage = !!sendError && sendError.startsWith("Please revise your message");
+
   const handleSendMessage = async (e: React.SyntheticEvent) => {
     e.preventDefault();
     if (!messageInput.trim() || messageInput.length > MESSAGE_LIMIT || !selectedPartner || selectedPartner.closed || unavailable || inFlight.current.has(threadId)) return;
@@ -617,37 +621,47 @@ export default function ChatPage() {
                       <p className="flex items-center gap-2 text-sm font-medium"><LockKeyhole className="size-4" aria-hidden="true" />Conversation closed</p>
                       <Button variant="outline" className={secondaryButtonClass}
                         onClick={() => navigate(`/swap-details/${encodeURIComponent(threadId)}`)}>View Exchange</Button>
-                    </div> : <form onSubmit={handleSendMessage} className="flex gap-2">
-                      <div className="flex-1 min-w-0">
-                        <textarea
-                          ref={composerRef}
-                          rows={1}
-                          enterKeyHint="enter"
-                          aria-label="Message"
-                          aria-describedby={messageInput.length >= MESSAGE_LIMIT - 200 ? "chat-length" : undefined}
-                          value={messageInput}
-                          onChange={e => setDrafts(prev => ({ ...prev, [threadId]: e.target.value }))}
-                          onKeyDown={event => {
-                            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing
-                              && event.keyCode !== 229 && !window.matchMedia("(pointer: coarse)").matches)
-                              void handleSendMessage(event);
-                          }}
-                          placeholder="Type a message..."
-                          className="block w-full min-h-11 max-h-28 resize-none overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-base sm:text-sm leading-6 text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                        />
-                        {messageInput.length >= MESSAGE_LIMIT - 200 && <p id="chat-length" className="text-xs text-slate-600 dark:text-slate-300">{messageInput.length} / {MESSAGE_LIMIT} characters</p>}
-                        {sendErrors[threadId] && <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">{sendErrors[threadId]}</p>}
+                    </div> : <form onSubmit={handleSendMessage} className="space-y-2">
+                      {sendError && <div id="chat-send-error" role="alert"
+                        className="flex gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-100">
+                        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                        <div>
+                          <p className="font-semibold">Message not sent</p>
+                          <p>{sendError}</p>
+                        </div>
+                      </div>}
+                      <div className="flex gap-2">
+                        <div className="flex-1 min-w-0">
+                          <textarea
+                            ref={composerRef}
+                            rows={1}
+                            enterKeyHint="enter"
+                            aria-label="Message"
+                            aria-invalid={invalidMessage || undefined}
+                            aria-describedby={[sendError && "chat-send-error", messageInput.length >= MESSAGE_LIMIT - 200 && "chat-length"].filter(Boolean).join(" ") || undefined}
+                            value={messageInput}
+                            onChange={e => setDrafts(prev => ({ ...prev, [threadId]: e.target.value }))}
+                            onKeyDown={event => {
+                              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing
+                                && event.keyCode !== 229 && !window.matchMedia("(pointer: coarse)").matches)
+                                void handleSendMessage(event);
+                            }}
+                            placeholder="Type a message..."
+                            className="block w-full min-h-11 max-h-28 resize-none overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-base sm:text-sm leading-6 text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white aria-invalid:border-rose-500 aria-invalid:focus-visible:outline-rose-600 dark:aria-invalid:border-rose-500"
+                          />
+                          {messageInput.length >= MESSAGE_LIMIT - 200 && <p id="chat-length" className="text-xs text-slate-600 dark:text-slate-300">{messageInput.length} / {MESSAGE_LIMIT} characters</p>}
+                        </div>
+                        <Button
+                          type="submit"
+                          aria-label="Send message"
+                          title={sending.includes(threadId) ? "Sending…" : "Send message"}
+                          disabled={sending.includes(threadId) || !messageInput.trim() || messageInput.length > MESSAGE_LIMIT}
+                          size="icon"
+                          className={`${primaryButtonClass} shrink-0 rounded-xl h-11 w-11 shadow-sm shadow-blue-600/20`}
+                        >
+                          {sending.includes(threadId) ? <LoaderCircle className="size-4 motion-safe:animate-spin" /> : <Send className="size-4" />}
+                        </Button>
                       </div>
-                      <Button
-                        type="submit"
-                        aria-label="Send message"
-                        title={sending.includes(threadId) ? "Sending…" : "Send message"}
-                        disabled={sending.includes(threadId) || !messageInput.trim() || messageInput.length > MESSAGE_LIMIT}
-                        size="icon"
-                        className={`${primaryButtonClass} shrink-0 rounded-xl h-11 w-11 shadow-sm shadow-blue-600/20`}
-                      >
-                        {sending.includes(threadId) ? <LoaderCircle className="size-4 motion-safe:animate-spin" /> : <Send className="size-4" />}
-                      </Button>
                     </form>}
                   </div>
                 </CardContent>

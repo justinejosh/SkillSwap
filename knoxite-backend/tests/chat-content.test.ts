@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import express from "express";
-import { validateChatContent } from "../services/chatContent";
+import { chatModerationVocabulary, validateChatContent } from "../services/chatContent";
 import { chatRouter } from "../routes/chat";
 import { errorHandler } from "../lib/http";
 
@@ -63,4 +63,62 @@ test("a direct chat POST rejects embedded abuse before it reaches storage", asyn
     assert.equal((await send(legitimate)).status, 201);
     assert.deepEqual(messages, [legitimate]);
   } finally { server.close(); await once(server, "close"); }
+});
+
+test("curated chat rules cover every entry and common obfuscation without blocking academic examples", () => {
+  const blocked = [
+    "TANGA",
+    "BOBO",
+    "TARANTADO",
+    "KANTUTAN",
+    "PUTANGINAMO",
+    "8080",
+    "b0b0",
+    "b.o.b.o",
+    "t4ng4",
+    "t@ng@",
+    "t a n g a",
+    "g4g0",
+    "g@g0",
+    "9a6o",
+    "put4ng1n4",
+    "t4r4nt4d0",
+    "ul0l",
+    "kup4l",
+    "k*pal",
+    "k4nt0t",
+    "t1t3",
+    "t*te",
+    "gunggong",
+    "let se",
+    "bоbо",
+    "ｂо​ｂＯ",
+    "taaangaaa",
+    "sobrangbobo",
+    "You're a weirdo",
+    "ang pangit mo",
+    "sex tayo",
+    "send me nudes",
+    "fuck",
+    "mamatay ka",
+  ];
+  const allowed = [
+    "WEIRDO",
+    "PANGIT",
+    "SEX",
+    "Pangit ang output pero gagawa at gagamit ako ng bagong template.",
+    "Sex-linked inheritance and sexual reproduction are biology topics.",
+    "Class assignment: use port 8080 or set PORT=8080.",
+    "The model predicts 8080 samples.",
+    "Compute 8080 + 7 in Python.",
+    "Try https://example.org/docs/kantutan for the URL exercise.",
+    "Leche flan and dulce de leche",
+    "Taglish po: may gagawin akong assessment at assignment.",
+    "Weirdo is the title of the story.",
+  ];
+  for (const input of [...Object.values(chatModerationVocabulary).flat(), ...blocked]) {
+    assert.throws(() => validateChatContent(input.toUpperCase()), { status: 422 }, input);
+  }
+  for (const input of allowed) assert.equal(validateChatContent(input), input);
+  assert.throws(() => validateChatContent("x".repeat(3990) + " b.o.b.o"), { status: 422 });
 });

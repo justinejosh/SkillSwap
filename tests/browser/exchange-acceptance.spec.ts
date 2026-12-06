@@ -178,13 +178,16 @@ test("a rejected Filipino chat message keeps its draft and can be corrected", as
   const send = page.getByRole("button", { name: "Send message" });
   await message.fill("that was t.a.n.g.4");
   await send.click();
+  await expect(page.getByRole("alert")).toContainText("Message not sent");
   await expect(page.getByRole("alert")).toContainText("Please revise your message");
+  await expect(message).toHaveAttribute("aria-invalid", "true");
   await expect(message).toHaveValue("that was t.a.n.g.4");
   await expect(page.getByRole("region", { name: "Conversation messages" }).getByText("that was t.a.n.g.4", { exact: true })).toHaveCount(0);
   await message.fill("Gagawa ako ng class assignment.");
   await send.click();
   await expect(page.getByText("Gagawa ako ng class assignment.")).toBeVisible();
   await expect(message).toHaveValue("");
+  await expect(message).not.toHaveAttribute("aria-invalid", "true");
   expect(state.sends).toBe(2);
 });
 
