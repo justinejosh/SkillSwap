@@ -29,13 +29,27 @@ import {
   DialogTitle,
 } from "@/app/components/ui/dialog";
 import { Checkbox } from "@/app/components/ui/checkbox";
-import { ArrowLeft, Check, CheckCircle2, Minus, Plus, Repeat } from "lucide-react";
+import {
+  ArrowLeft,
+  CalendarDays,
+  Check,
+  CheckCircle2,
+  MessageSquare,
+  Minus,
+  Plus,
+  Repeat,
+  TriangleAlert,
+} from "lucide-react";
 
 const primaryButtonClass =
   "bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500";
 
 const secondaryButtonClass =
   "border-blue-200 bg-blue-50/80 text-blue-700 hover:bg-blue-100 hover:text-blue-800 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-300 dark:hover:bg-blue-900/60 dark:hover:text-blue-200";
+
+function formatSessionCount(count: number) {
+  return `${count} ${count === 1 ? "session" : "sessions"}`;
+}
 
 export default function SwapAgreementPage() {
   const navigate = useNavigate();
@@ -97,11 +111,10 @@ export default function SwapAgreementPage() {
   const theirApproval = requester
     ? swap?.receiverApprovedAt
     : swap?.requesterApprovedAt;
+  const partnerOnlyApproved = !!theirApproval && !myApproval;
   const approvalNotice = myApproval
     ? "Your approval is saved. Waiting for your partner to approve these terms."
-    : theirApproval
-      ? "Your partner approved these terms. Review them before adding your approval."
-      : "Both students must approve the same terms. Changing pending terms clears earlier approvals.";
+    : "Both students must approve the same terms. Changing pending terms clears earlier approvals.";
 
   useEffect(() => {
     if (!swap) return;
@@ -144,7 +157,15 @@ export default function SwapAgreementPage() {
     swap?.status === "PENDING_AGREEMENT" &&
     swap.integrityVerified === true &&
     !syncError;
-  const proposalMismatch = !!swap?.sessionProposedAt && sessionCount !== swap.sessions;
+  const hasProposal = !!swap?.sessionProposedAt;
+  const proposalMismatch = hasProposal && sessionCount !== swap.sessions;
+  const proposalAuthor = swap?.sessionProposedById;
+  const partnerId = requester ? swap?.receiverId : swap?.requesterId;
+  const proposalTitle = proposalAuthor && proposalAuthor === swap?.me?.id
+    ? "Your saved proposal"
+    : proposalAuthor && proposalAuthor === partnerId
+      ? "Your partner’s proposal"
+      : "Saved session proposal";
 
   async function proposeSessions() {
     if (!canEdit || !validSessionCount || isSubmitting || proposing) return;
@@ -156,7 +177,7 @@ export default function SwapAgreementPage() {
       });
       dirtyPlan.current = false;
       setAgreement(value => ({ ...value, agreedToTerms: false }));
-      setNotice("Session proposal saved. Each partner still needs to approve the agreement.");
+      setNotice("Session count saved. Each student approves the terms independently.");
       applyMutation(response.swap);
       await refresh(true, true);
     } catch (error) {
@@ -444,7 +465,7 @@ export default function SwapAgreementPage() {
         </header>
       </div>
 
-      <div className="max-w-xl mx-auto w-full px-4 pt-8 space-y-6 relative z-10">
+      <div className="relative z-10 mx-auto w-full max-w-xl space-y-4 px-4 pt-4 sm:pt-5">
         {(debugError || syncError) && (
           <div className="bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900/50 text-rose-800 dark:text-rose-300 p-3.5 rounded-2xl text-xs space-y-1">
             <strong className="font-bold">Please check:</strong>{" "}
@@ -461,12 +482,13 @@ export default function SwapAgreementPage() {
           </p>
         )}
 
-        <div className="relative flex items-center justify-between px-6 py-2">
-          <div className="absolute left-10 right-10 top-1/2 -translate-y-1/2 h-0.5 bg-slate-200 dark:bg-slate-800 z-0" />
-          <div
-            className="absolute left-10 top-1/2 -translate-y-1/2 h-0.5 bg-blue-600 transition-all duration-300 z-0"
-            style={{ width: `${((step - 1) / 2) * 80}%` }}
-          />
+        <div className="relative grid grid-cols-3 py-2">
+          <div aria-hidden="true" className="absolute inset-x-[16.6667%] top-6 h-0.5 bg-slate-200 dark:bg-slate-800">
+            <div
+              className="h-full bg-blue-600 transition-all duration-300 motion-reduce:transition-none"
+              style={{ width: `${(step - 1) * 50}%` }}
+            />
+          </div>
 
           {[
             { num: 1, label: "Parties" },
@@ -479,6 +501,7 @@ export default function SwapAgreementPage() {
             return (
               <div
                 key={s.num}
+                aria-current={isActive ? "step" : undefined}
                 className="relative z-10 flex flex-col items-center"
               >
                 <div
@@ -578,68 +601,77 @@ export default function SwapAgreementPage() {
           </Card>
         )}
 
-        {approvalNotice && (
-          <p
-            role="status"
-            className="rounded-xl border bg-white p-4 text-sm dark:bg-slate-900"
-          >
-            {approvalNotice}
-          </p>
-        )}
+        <div
+          role="status"
+          className={`rounded-xl border px-3.5 py-3 text-sm ${partnerOnlyApproved
+            ? "flex items-start gap-2.5 border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
+            : "border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"}`}
+        >
+          {partnerOnlyApproved ? (
+            <>
+              <CheckCircle2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+              <div>
+                <p className="font-semibold">Your partner approved the current terms</p>
+                <p className="mt-0.5 text-xs leading-relaxed">Review and approve the same terms to confirm the agreement.</p>
+              </div>
+            </>
+          ) : approvalNotice}
+        </div>
 
         {step === 2 && (
-          <Card className="border-slate-200/90 dark:border-slate-800 shadow-xs rounded-3xl bg-white dark:bg-slate-900">
-            <CardHeader className="border-b border-slate-100 dark:border-slate-800 pb-4">
-              <CardTitle className="text-slate-900 dark:text-white text-base font-bold">
+          <Card className="gap-3 rounded-2xl border-slate-200/90 bg-white shadow-xs dark:border-slate-800 dark:bg-slate-900">
+            <CardHeader className="px-4 pt-4 sm:px-5 sm:pt-5">
+              <CardTitle className="text-base font-bold text-slate-900 dark:text-white">
                 Session Plan
               </CardTitle>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Agree on how many sessions you plan to complete together. You can
-                coordinate exact dates and times directly in Chat.
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                Agree on how many sessions you’ll complete together.
               </p>
-              <Button type="button" variant="outline" className={secondaryButtonClass}
-                onClick={() => navigate(getChatUrl())}>Open Chat</Button>
             </CardHeader>
-            <CardContent className="pt-6 space-y-4">
-              <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 space-y-3">
-                <div className="space-y-1">
-                  <Label className="text-[10px] font-bold text-slate-400 dark:text-slate-400 uppercase tracking-wider block">
+            <CardContent className="space-y-3 px-4 [&:last-child]:pb-4 sm:px-5 sm:[&:last-child]:pb-5">
+              <dl className="grid gap-2 min-[400px]:grid-cols-2">
+                <div className="min-w-0 rounded-xl bg-blue-50 px-3 py-2.5 dark:bg-blue-950/50">
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-blue-700 dark:text-blue-300">
                     You Teach
-                  </Label>
-                  <span className="text-sm font-bold text-blue-600 dark:text-blue-400 block">
+                  </dt>
+                  <dd className="mt-0.5 break-words text-sm font-semibold text-blue-800 dark:text-blue-200">
                     {agreement.skillA}
-                  </span>
+                  </dd>
                 </div>
-                <div className="border-t border-slate-200/60 dark:border-slate-800 pt-3 space-y-1">
-                  <Label className="text-[10px] font-bold text-emerald-700 dark:text-emerald-400 uppercase tracking-wider block">
+                <div className="min-w-0 rounded-xl bg-emerald-50 px-3 py-2.5 dark:bg-emerald-950/40">
+                  <dt className="text-[10px] font-bold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                     You Learn
-                  </Label>
-                  <span className="text-sm font-bold text-emerald-800 dark:text-emerald-400 block">
+                  </dt>
+                  <dd className="mt-0.5 break-words text-sm font-semibold text-emerald-800 dark:text-emerald-400">
                     {agreement.skillB}
-                  </span>
+                  </dd>
                 </div>
-              </div>
+              </dl>
 
-              <div className="pt-2">
-                <div className="space-y-1.5">
-                  <Label
-                    htmlFor="agreement-sessions"
-                    className="text-[11px] font-bold text-slate-600 dark:text-slate-300 uppercase tracking-wider"
-                  >
-                    Total Sessions
-                  </Label>
-                  <div
-                    role="group"
-                    aria-label="Total session controls"
-                    className="flex w-fit max-w-full items-center gap-2"
-                  >
+              {hasProposal && (
+                <section aria-labelledby="session-proposal-title" className="rounded-xl border border-blue-200 bg-blue-50/80 px-3 py-2.5 text-blue-900 dark:border-blue-800/80 dark:bg-blue-950/60 dark:text-blue-100">
+                  <h5 id="session-proposal-title" className="flex items-center gap-2 text-sm font-semibold">
+                    <CalendarDays className="size-4 shrink-0" aria-hidden="true" />
+                    {proposalTitle}
+                  </h5>
+                  <p className="mt-1 text-lg font-bold tabular-nums">{formatSessionCount(swap.sessions)}</p>
+                  <p className="text-xs leading-relaxed">This is the saved count for the current agreement.</p>
+                </section>
+              )}
+
+              <div className="space-y-2">
+                <Label htmlFor="agreement-sessions" className="text-sm font-semibold">
+                  Total Sessions
+                </Label>
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <div role="group" aria-label="Total session controls" className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-slate-50 p-1 dark:bg-slate-800/60">
                     <Button
                       type="button"
                       variant="outline"
                       aria-label="Decrease total sessions"
                       disabled={isSubmitting || sessionCount <= 1}
                       onClick={() => stepSessions(-1)}
-                      className="size-11 shrink-0 rounded-xl border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200"
+                      className="size-11 shrink-0 rounded-lg border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                     >
                       <Minus className="size-4" aria-hidden="true" />
                     </Button>
@@ -661,7 +693,7 @@ export default function SwapAgreementPage() {
                           agreedToTerms: false,
                         });
                       }}
-                      className="h-11 w-16 rounded-xl border-slate-200 bg-white text-center text-sm tabular-nums text-slate-900 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                      className="h-11 w-14 rounded-lg border-transparent bg-transparent text-center text-base font-bold tabular-nums text-slate-900 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none dark:bg-transparent dark:text-white"
                     />
                     <Button
                       type="button"
@@ -669,7 +701,7 @@ export default function SwapAgreementPage() {
                       aria-label="Increase total sessions"
                       disabled={isSubmitting || sessionCount >= 30}
                       onClick={() => stepSessions(1)}
-                      className="size-11 shrink-0 rounded-xl border-slate-200 text-slate-700 dark:border-slate-700 dark:text-slate-200"
+                      className="size-11 shrink-0 rounded-lg border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
                     >
                       <Plus className="size-4" aria-hidden="true" />
                     </Button>
@@ -678,26 +710,35 @@ export default function SwapAgreementPage() {
                     id="session-commitment"
                     aria-live="polite"
                     aria-atomic="true"
-                    className="text-sm font-semibold text-slate-700 dark:text-slate-200"
+                    className="text-xs font-medium text-slate-600 dark:text-slate-300"
                   >
-                    {validSessionCount
-                      ? `${sessionCount} ${sessionCount === 1 ? "session" : "sessions"} agreed`
-                      : "Choose 1–30 sessions."}
+                    {validSessionCount ? `${formatSessionCount(sessionCount)} in your draft` : "Choose 1–30 sessions."}
                   </p>
                 </div>
               </div>
-              {swap.sessionProposedAt && <p role={proposalMismatch ? "status" : undefined} className="text-sm">
-                {swap.sessionProposedById === swap.me?.id ? "Your saved proposal" : "Your partner’s proposal"}: {swap.sessions} sessions.
-                {proposalMismatch && " Your draft uses a different session count."}
-              </p>}
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" variant="outline" disabled={!validSessionCount || proposing || isSubmitting}
-                  onClick={() => void proposeSessions()}>{proposing ? "Saving proposal…" : "Propose session count"}</Button>
-                {proposalMismatch && <Button type="button" variant="ghost" onClick={() => {
-                  dirtyPlan.current = false;
-                  setAgreement(value => ({ ...value, sessions: String(swap.sessions), agreedToTerms: false }));
-                }}>Use proposed count</Button>}
-              </div>
+
+              {proposalMismatch && (
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2.5 text-amber-950 dark:border-amber-800/80 dark:bg-amber-950/40 dark:text-amber-100">
+                  <div role="status" className="flex min-w-0 flex-1 basis-48 items-start gap-2 text-xs leading-relaxed">
+                    <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                    <p>
+                      <strong className="block">Your draft uses a different session count.</strong>
+                      Use the saved count to approve the current terms. Saving revised terms clears earlier approvals.
+                    </p>
+                  </div>
+                  <Button type="button" variant="outline" className="min-h-11 border-amber-300 text-amber-950 hover:bg-amber-100 dark:border-amber-800 dark:text-amber-100 dark:hover:bg-amber-900/60"
+                    onClick={() => {
+                      dirtyPlan.current = false;
+                      setAgreement(value => ({ ...value, sessions: String(swap.sessions), agreedToTerms: false }));
+                      document.getElementById("agreement-sessions")?.focus();
+                    }}>Use proposed count</Button>
+                </div>
+              )}
+
+              <Button type="button" variant="outline" className={`min-h-11 w-full ${secondaryButtonClass}`}
+                disabled={!validSessionCount || proposing || isSubmitting}
+                onClick={() => void proposeSessions()}>{proposing ? "Saving proposal…" : "Propose session count"}</Button>
+
               {swap.duration != null && (
                 <p className="text-sm text-slate-600 dark:text-slate-300">
                   These pending terms previously used fixed hours. Approving
@@ -705,6 +746,18 @@ export default function SwapAgreementPage() {
                   coordinated through Chat and clears earlier approvals.
                 </p>
               )}
+
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-slate-100 pt-3 dark:border-slate-800">
+                <div className="flex min-w-0 flex-1 basis-40 items-start gap-2 text-slate-600 dark:text-slate-300">
+                  <MessageSquare className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                  <div>
+                    <p className="text-sm font-semibold text-slate-900 dark:text-white">Coordinate in Chat</p>
+                    <p className="text-xs leading-relaxed">Arrange session dates and times with your partner.</p>
+                  </div>
+                </div>
+                <Button type="button" variant="ghost" className="min-h-11 text-blue-700 hover:bg-blue-50 hover:text-blue-800 dark:text-blue-300 dark:hover:bg-blue-950/60 dark:hover:text-blue-200"
+                  onClick={() => navigate(getChatUrl())}>Open Chat</Button>
+              </div>
             </CardContent>
           </Card>
         )}

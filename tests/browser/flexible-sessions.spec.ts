@@ -114,6 +114,7 @@ test("an incoming session proposal preserves an unsaved draft and coalesces fore
   await page.goto("/swap-agreement/flex");
   await page.getByRole("button", { name: "Continue", exact: true }).click();
   const count = page.getByLabel("Total Sessions", { exact: true });
+  await expect(page.getByRole("region", { name: /proposal/i })).toHaveCount(0);
   await count.fill("5");
   const before = state.detailReads;
   Object.assign(state, { sessions: 3, version: 2, proposalBy: "b", proposalAt: "2030-04-10T02:00:00Z" });
@@ -130,9 +131,79 @@ test("an incoming session proposal preserves an unsaved draft and coalesces fore
   expect(state.posts).toHaveLength(0);
   await count.fill("4");
   await page.getByRole("button", { name: "Propose session count" }).click();
-  await expect(page.getByText("Session proposal saved. Each partner still needs to approve the agreement.")).toBeVisible();
+  await expect(page.getByText("Session count saved. Each student approves the terms independently.")).toBeVisible();
   expect(state.proposalPosts).toEqual([{ sessions: 4, agreementVersion: 2 }]);
   expect(state.posts).toHaveLength(0);
+});
+
+test("session plan separates saved proposals, draft changes and one-sided approvals", async ({ page }, info) => {
+  const state = await fixture(page);
+  const savedAt = "2030-04-10T02:00:00Z";
+  Object.assign(state, {
+    sessions: 1, version: 2, proposalBy: "b", proposalAt: savedAt, b: savedAt,
+  });
+  await page.goto("/swap-agreement/flex");
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  const previous = page.getByRole("button", { name: "Previous Step" });
+  await next.click();
+  const count = page.getByLabel("Total Sessions", { exact: true });
+  const partnerProposal = page.getByRole("region", { name: "Your partner’s proposal" });
+  const mismatch = page.getByRole("status").filter({ hasText: "Your draft uses a different session count." });
+  const approval = page.getByRole("status").filter({ hasText: "Your partner approved the current terms" });
+  await expect(partnerProposal.getByText("1 session", { exact: true })).toBeVisible();
+  await expect(approval).toContainText("Review and approve the same terms");
+  await expect(mismatch).toHaveCount(0);
+  await page.getByRole("button", { name: "Increase total sessions" }).click();
+  await expect(partnerProposal.getByText("1 session", { exact: true })).toBeVisible();
+  await expect(page.locator("#session-commitment")).toHaveText("2 sessions in your draft");
+  await expect(mismatch).toContainText("Saving revised terms clears earlier approvals.");
+
+  for (const dark of [false, true]) {
+    await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({
+      path: info.outputPath(`proposal-${dark ? "dark" : "light"}.png`),
+      fullPage: true,
+      animations: "disabled",
+    });
+  }
+
+  await next.click();
+  await page.getByRole("checkbox").check();
+  await expect(page.getByRole("button", { name: "Sign Agreement" })).toBeDisabled();
+  await previous.click();
+  const useSaved = page.getByRole("button", { name: "Use proposed count" });
+  await useSaved.focus();
+  await page.keyboard.press("Enter");
+  await expect(count).toBeFocused();
+  await expect(count).toHaveValue("1");
+  await expect(mismatch).toHaveCount(0);
+  expect(state.posts).toEqual([]);
+  expect(state.proposalPosts).toEqual([]);
+  expect(state.b).toBe(savedAt);
+
+  await count.fill("3");
+  await page.getByRole("button", { name: "Propose session count" }).click();
+  const ownProposal = page.getByRole("region", { name: "Your saved proposal" });
+  await expect(ownProposal.getByText("3 sessions", { exact: true })).toBeVisible();
+  await expect(partnerProposal).toHaveCount(0);
+  await expect(approval).toHaveCount(0);
+  await expect(mismatch).toHaveCount(0);
+  expect(state.proposalPosts).toEqual([{ sessions: 3, agreementVersion: 2 }]);
+  expect([state.a, state.b]).toEqual([null, null]);
+
+  await next.click();
+  await expect(page.getByRole("checkbox")).not.toBeChecked();
+  await page.getByRole("checkbox").check();
+  await page.getByRole("button", { name: "Sign Agreement" }).click();
+  await expect(page.getByRole("dialog", { name: "Approval Saved" })).toContainText("approval is pending");
+  expect(state.posts).toEqual([{ sessions: 3, agreementVersion: 3, agreedToTerms: true }]);
+  expect(state.b).toBeNull();
+
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await previous.click();
+  await page.getByRole("button", { name: "Open Chat" }).click();
+  await expect(page).toHaveURL(/\/chat\?partnerId=b&swapId=flex$/);
 });
 
 test("compact session plan supports keyboard editing, step navigation and the selected approval payload",async({page})=>{
@@ -140,13 +211,13 @@ test("compact session plan supports keyboard editing, step navigation and the se
   await page.getByRole("button",{name:"Continue",exact:true}).click();
   const count=page.getByLabel("Total Sessions",{exact:true}),summary=page.locator("#session-commitment");
   const less=page.getByRole("button",{name:"Decrease total sessions",exact:true}),more=page.getByRole("button",{name:"Increase total sessions",exact:true});
-  await expect(count).toHaveValue("1");await expect(summary).toHaveText("1 session agreed");await expect(less).toBeDisabled();
-  await more.focus();await page.keyboard.press("Enter");await expect(count).toHaveValue("2");await expect(summary).toHaveText("2 sessions agreed");
+  await expect(count).toHaveValue("1");await expect(summary).toHaveText("1 session in your draft");await expect(less).toBeDisabled();
+  await more.focus();await page.keyboard.press("Enter");await expect(count).toHaveValue("2");await expect(summary).toHaveText("2 sessions in your draft");
   await less.focus();await page.keyboard.press("Space");await expect(count).toHaveValue("1");
   await count.fill("3");await count.press("ArrowUp");await expect(count).toHaveValue("4");
   await page.getByRole("button",{name:"Previous Step",exact:true}).click();await page.getByRole("button",{name:"Continue",exact:true}).click();await expect(count).toHaveValue("4");
   await page.getByRole("button",{name:"Continue",exact:true}).click();await page.getByRole("checkbox").check();
-  await page.getByRole("button",{name:"Previous Step",exact:true}).click();await more.click();await expect(summary).toHaveText("5 sessions agreed");
+  await page.getByRole("button",{name:"Previous Step",exact:true}).click();await more.click();await expect(summary).toHaveText("5 sessions in your draft");
   await page.getByRole("button",{name:"Continue",exact:true}).click();await expect(page.getByRole("checkbox")).not.toBeChecked();
   expect(state.posts).toHaveLength(0);await page.getByRole("checkbox").check();await page.getByRole("button",{name:"Sign Agreement",exact:true}).click();
   await expect.poll(()=>state.posts.length).toBe(1);expect(state.posts[0]).toEqual({sessions:5,agreementVersion:1,agreedToTerms:true});
@@ -162,7 +233,7 @@ test("session plan retains integer and 1–30 validation for manual values",asyn
     await expect(page.getByText(/Please check:\s*Choose 1–30 sessions\./)).toBeVisible();expect(state.posts).toHaveLength(0);
     await page.getByRole("button",{name:"Previous Step",exact:true}).click();await expect(count).toHaveValue(value);
   }
-  await count.fill("30");await expect(more).toBeDisabled();await expect(page.locator("#session-commitment")).toHaveText("30 sessions agreed");
+  await count.fill("30");await expect(more).toBeDisabled();await expect(page.locator("#session-commitment")).toHaveText("30 sessions in your draft");
   await page.getByRole("button",{name:"Decrease total sessions",exact:true}).click();await expect(count).toHaveValue("29");
   await count.fill("");await more.click();await expect(count).toHaveValue("1");expect(state.posts).toHaveLength(0);
 });
@@ -180,7 +251,7 @@ test("session plan stays compact in both themes and preserves existing proposals
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       const box=(await controls.boundingBox())!;expect(box.width).toBeLessThanOrEqual(200);expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(width);
       for(const button of await controls.getByRole("button").all())expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-      await expect(page.locator("#session-commitment")).toHaveText("7 sessions agreed");
+      await expect(page.locator("#session-commitment")).toHaveText("7 sessions in your draft");
       if(width===320)await page.screenshot({path:info.outputPath(`session-plan-${dark?"dark":"light"}.png`),fullPage:true});
     }
   }
