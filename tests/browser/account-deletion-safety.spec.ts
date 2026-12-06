@@ -5,11 +5,13 @@ async function fixture(page: Page, method: "password" | "google" | "off" = "pass
   const student = { id: "student", name: "Synthetic Student", email: "student@school.invalid", role: "USER",
     offeredSkills: [], wantedSkills: [], metrics: { uniqueRatingPartners: 0, ratingCount: 0, averageRating: null, completedSwaps: null } };
   let cancelled = false;
+  let photoAttempts = 0;
   await page.addInitScript(() => {
     if (!sessionStorage.getItem("account-fixture")) {
       localStorage.setItem("knoxite_token", "synthetic-student-token");
       localStorage.setItem("knoxite_user", JSON.stringify({ id: "student", role: "USER" }));
       sessionStorage.setItem("account-fixture", "1");
+      localStorage.setItem("knoxite:onboarding:v1:student", "true");
     }
     let callback: (result: { credential: string }) => void;
     window.google = { accounts: { id: {
@@ -26,6 +28,11 @@ async function fixture(page: Page, method: "password" | "google" | "off" = "pass
   await page.route("http://127.0.0.1:5009/api/**", async route => {
     const path = new URL(route.request().url()).pathname.replace("/api", "");
     const methodName = route.request().method();
+    if (path === "/reports/capabilities") return route.fulfill({ json: { imageEvidenceEnabled: method !== "off" } });
+    if (path === "/reports/private-report/evidence") {
+      requests.push({ path, body: "multipart" });
+      return route.fulfill(++photoAttempts === 1 ? { status: 503, json: { error: "Synthetic image upload failed." } } : { status: 201, json: { attached: true } });
+    }
     if (methodName === "POST") requests.push({ path, body: route.request().postDataJSON() });
     if (path === "/profile" || path === "/profile/") return route.fulfill({ json: student });
     if (path === "/academic-options") return route.fulfill({ json: { programs: [], yearLevels: [] } });
@@ -105,6 +112,55 @@ test("students can leave an exchange immediately with a confidential safety repo
   await expect(page.getByRole("status").filter({ hasText: "Your private report was sent" })).toBeVisible();
   expect(requests.filter(request => request.path.includes("safety-cancellation"))).toEqual([
     { path: "/swaps/exchange/safety-cancellation", body: { description: "A synthetic confidential detail" } },
+  ]);
+});
+
+test("account security opens from the dark Dashboard menu using the keyboard and returns to Dashboard", async ({ page }) => {
+  await fixture(page, "off");
+  await page.goto("/dashboard");
+  const trigger = page.locator("#tour-nav-profile");
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  const settings = page.getByRole("button", { name: "Account Settings", exact: true });
+  const security = page.getByRole("button", { name: "Account Security", exact: true });
+  const dark = page.getByRole("button", { name: "Dark Mode", exact: true });
+  expect(await page.locator("#dashboard-account-actions button").allTextContents()).toEqual(
+    expect.arrayContaining(["Account Settings", "Account Security", "Dark Mode"]));
+  await dark.click();
+  if (await trigger.getAttribute("aria-expanded") !== "true") await trigger.click();
+  await settings.focus();
+  await page.keyboard.press("Tab");
+  await expect(security).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/security$/);
+  await expect(page.locator("html")).toHaveClass(/dark/);
+  await expect(page.getByRole("heading", { name: "Account security", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Back to Dashboard" }).click();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
+  await settings.click();
+  await expect(page).toHaveURL(/\/profile$/);
+  await expect(page.getByRole("button", { name: "Delete Account", exact: true })).toHaveCount(0);
+});
+
+test("safety photo upload can be retried after cancellation without cancelling twice", async ({ page }) => {
+  const requests = await fixture(page);
+  await page.goto("/swap-details/exchange");
+  await page.getByRole("button", { name: "Cancel Exchange", exact: true }).click();
+  const dialog = page.getByRole("alertdialog");
+  await dialog.getByRole("checkbox", { name: "Cancel for safety and send a confidential report" }).check();
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEklEQVQImWNQTX6tmvyaAUIBACWKBc2Bdg5IAAAAAElFTkSuQmCC", "base64");
+  await dialog.getByLabel("Supporting Evidence (Optional)").setInputFiles({ name: "synthetic.png", mimeType: "image/png", buffer: png });
+  await expect(dialog.getByAltText("Selected supporting evidence preview")).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel and Report" }).click();
+  await expect(dialog.getByRole("heading", { name: "Exchange cancelled" })).toBeVisible();
+  await expect(dialog.getByRole("alert")).toContainText("Synthetic image upload failed");
+  await expect(dialog.getByAltText("Selected supporting evidence preview")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Finish Without Image" })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Retry Image Upload" }).click();
+  await expect(dialog).toBeHidden();
+  expect(requests.map(request => request.path)).toEqual([
+    "/swaps/exchange/safety-cancellation", "/reports/private-report/evidence", "/reports/private-report/evidence",
   ]);
 });
 

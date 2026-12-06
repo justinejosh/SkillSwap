@@ -1,43 +1,76 @@
 import { randomUUID, createHash } from "node:crypto";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { lockLiveStudent } from "./deletedAccounts";
 import { transaction } from "../lib/transaction";
 import { HttpError } from "../lib/http";
 import { EvidenceStorage } from "./privateEvidenceStorage";
+import { SAFETY_REASON } from "./safetyCancellation";
 import { sanitizeEvidence } from "./evidenceImage";
+
+type EvidenceFile = { buffer: Buffer; mimetype: string };
 
 export class ReportEvidenceService {
   constructor(private db: PrismaClient, private storage: EvidenceStorage, private retentionDays: number) {
     if (!Number.isInteger(retentionDays) || retentionDays < 1) throw new Error("Reviewed evidence retention is required.");
   }
 
-  async submit(data: { reporterId: string; targetId: string; reason: string; description: string }, file: { buffer: Buffer; mimetype: string }) {
+  async submit(data: { reporterId: string; targetId: string; reason: string; description: string }, file: EvidenceFile) {
+    return this.saveImage(file, async (tx, attach) => {
+      for (const id of [data.reporterId, data.targetId].sort()) await lockLiveStudent(tx, id);
+      const report = await tx.userReport.create({ data, select: { id: true, status: true } });
+      await attach(report.id);
+      return report;
+    }, "The image could not be saved. No report was created. Keep the image selected and retry, or remove it to submit a text-only report.");
+  }
+
+  async attachToSafetyReport(reportId: string, reporterId: string, file: EvidenceFile) {
+    const where = { id: reportId, reporterId, reason: SAFETY_REASON, safetyCancellation: { isNot: null } };
+    const report = await this.db.userReport.findFirst({ where, select: { status: true } });
+    if (!report) throw new HttpError(404, "Safety report not found.");
+    if (report.status !== "PENDING") throw new HttpError(409, "Review has ended. This report cannot receive an attachment.");
+
+    return this.saveImage(file, async (tx, attach) => {
+      await lockLiveStudent(tx, reporterId);
+      await tx.$queryRaw`SELECT id FROM UserReport WHERE id = ${reportId} FOR UPDATE`;
+      const current = await tx.userReport.findFirst({ where, select: { id: true, status: true, evidence: { select: { state: true } } } });
+      if (!current) throw new HttpError(404, "Safety report not found.");
+      if (current.status !== "PENDING") throw new HttpError(409, "Review has ended. This report cannot receive an attachment.");
+      if (current.evidence) throw new HttpError(409, "An image is already recorded for this report.");
+      await attach(current.id);
+      return { id: current.id, status: current.status };
+    }, "The image could not be attached. The exchange is cancelled and the report is saved. Keep the image selected and retry, or finish without it.");
+  }
+
+  private async saveImage(
+    file: EvidenceFile,
+    persist: (tx: Prisma.TransactionClient, attach: (reportId: string) => Promise<void>) => Promise<{ id: string; status: string }>,
+    failureMessage: string,
+  ) {
     const { bytes, ...metadata } = await sanitizeEvidence(file.buffer, file.mimetype);
     const id = randomUUID(), objectKey = `report-evidence/${id}.webp`;
     // Durable intent precedes external I/O, including uncertain upload outcomes.
     await this.db.reportEvidence.create({ data: { id, objectKey, ...metadata } });
     try {
       await this.storage.put(objectKey, bytes);
-      return await transaction(this.db, async tx => {
-        for (const id of [data.reporterId, data.targetId].sort()) await lockLiveStudent(tx, id);
-        const report = await tx.userReport.create({ data, select: { id: true, status: true } });
-        const attached = await tx.reportEvidence.updateMany({ where: { id, reportId: null, state: "PENDING" }, data: { reportId: report.id, state: "ATTACHED" } });
+      return await transaction(this.db, tx => persist(tx, async reportId => {
+        const attached = await tx.reportEvidence.updateMany({
+          where: { id, reportId: null, state: "PENDING" }, data: { reportId, state: "ATTACHED" },
+        });
         if (attached.count !== 1) throw new Error("Evidence attachment changed.");
-        return report;
-      });
-    } catch {
+      }));
+    } catch (failure) {
       // A lost commit acknowledgement must never delete an attached object.
       let current;
       try { current = await this.db.reportEvidence.findUnique({ where: { id } }); }
-      catch { throw new HttpError(503, "The report result could not be confirmed. Check Your reports before retrying; your selected image has not been discarded."); }
+      catch { throw new HttpError(503, "The attachment result could not be confirmed. Your selected image has not been discarded."); }
       if (current?.state === "ATTACHED" && current.reportId) {
         const report = await this.db.userReport.findUnique({ where: { id: current.reportId }, select: { id: true, status: true } });
         if (report) return report;
       }
-      // Keep the intent even after immediate removal succeeds: an uncertain PUT
-      // can finish after its caller times out. A later sweep removes it again.
+      // Keep the intent even after removal succeeds: an uncertain PUT can finish later.
       try { await this.removePending(id, false); } catch { /* Durable PENDING intent remains retryable. */ }
-      throw new HttpError(503, "The image could not be saved. No report was created. Keep the image selected and retry, or remove it to submit a text-only report.");
+      if (failure instanceof HttpError) throw failure;
+      throw new HttpError(503, failureMessage);
     }
   }
 

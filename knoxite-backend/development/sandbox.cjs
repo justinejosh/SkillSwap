@@ -334,7 +334,7 @@ function cleanEnvironment() {
   const e = { ...process.env, NODE_ENV: "development" };
   for (const key of Object.keys(e))
     if (
-      /^(DATABASE_URL|JWT_SECRET|EMAIL_|RESEND_|GOOGLE_|CAMPUS_|INSTITUTION_|PUBLIC_APP_URL|KNOXITE_)/.test(
+      /^(DATABASE_URL|JWT_SECRET|EMAIL_|RESEND_|GOOGLE_|CAMPUS_|INSTITUTION_|PUBLIC_APP_URL|KNOXITE_|ACCOUNT_DELETION_|REPORT_EVIDENCE_)/.test(
         key,
       )
     )
@@ -764,6 +764,85 @@ async function diagnoseInstance() {
   }, null, 2));
   console.log("Compare this exact settings path and Docker context. Identity and exact volume checks are authoritative; a TCP connection alone is insufficient. No services or settings were changed.");
 }
+async function prepareDefenseReview(s) {
+  if (process.platform !== "win32" || profile.name !== "recovery-3" ||
+      path.basename(path.dirname(path.dirname(baseDirectory))) !== "synthetic-release-runtime" ||
+      path.basename(root) !== "SkillSwap-Integration")
+    throw new SandboxError("DEFENSE_RUNTIME_MISMATCH", "This preparation requires the dedicated recovery-3 integration runtime.");
+  await free(profile.apiPort);
+  await free(5180);
+  const records = fs.existsSync(processesPath) ? privateJson(processesPath) : {};
+  if (Object.values(records).some(record => processAlive(record.pid)))
+    throw new SandboxError("DEFENSE_RUNTIME_ACTIVE", "Stop the verified recovery-3 application processes before maintenance.");
+  const oldText = fs.readFileSync(configPath, "utf8");
+  const checkpoint = fs.existsSync(checkpointPath) ? privateJson(checkpointPath) : null;
+  if (checkpoint && (checkpoint.format !== 1 || checkpoint.settingsText !== oldText ||
+      JSON.stringify(checkpoint.settings) !== JSON.stringify(s)))
+    throw new SandboxError("CHECKPOINT_SETTINGS_MISMATCH", "The old checkpoint must contain the exact current private settings before reconciliation.");
+
+  secureDirectory();
+  await ensureDatabase(s, false);
+  const metadata = dockerMetadata();
+  await verifySavedCredentials(s, metadata);
+  buildBackend();
+  registerTypeScript();
+  const { PrismaClient } = require("@prisma/client");
+  const { inspectFreshReleaseTarget } = require("../dist/scripts/release-preflight.js");
+  const { assertRuntimeSchema } = require("../dist/services/schemaReadiness.js");
+  const { loadConfig } = require("../dist/lib/config.js");
+  const db = new PrismaClient({ datasources: { db: { url: s.environment.DATABASE_URL } } });
+  const migration = "20261206000000_account_deletion_and_protected_cancellations";
+  try {
+    const [sql] = await db.$queryRaw`SELECT DATABASE() AS schemaName, @@hostname AS hostname, CURRENT_USER() AS principal`;
+    if (sql.schemaName !== profile.dbName || sql.hostname !== metadata.container.Config.Hostname ||
+        !sql.principal.startsWith("sandbox@"))
+      throw new SandboxError("DEFENSE_DATABASE_TARGET_MISMATCH", "SQL identity did not match the owned synthetic container.");
+    if (await inspectFreshReleaseTarget(db) !== "RELEASE_HISTORY")
+      throw new SandboxError("DEFENSE_MIGRATION_HISTORY_REFUSED", "A nonempty verified release history is required.");
+    const applied = await db.$queryRaw`SELECT migration_name FROM _prisma_migrations WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL`;
+    const names = fs.readdirSync(path.join(backend, "prisma/release/migrations"), { withFileTypes: true })
+      .filter(entry => entry.isDirectory()).map(entry => entry.name);
+    const pending = names.filter(name => !applied.some(row => row.migration_name === name));
+    if (pending.length && (pending.length !== 1 || pending[0] !== migration))
+      throw new SandboxError("DEFENSE_MIGRATION_HISTORY_REFUSED", "Only the account deletion and protected cancellation migration may be pending.");
+    if (pending.length) {
+      const latest = dockerMetadata();
+      assertDatabaseIdentity(s, latest);
+      if (latest.container.Id !== metadata.container.Id || latest.volume.CreatedAt !== metadata.volume.CreatedAt)
+        throw new SandboxError("DEFENSE_DATABASE_TARGET_MISMATCH", "Docker identity changed during migration preparation.");
+      run(process.execPath, [require.resolve("prisma/build/index.js"), "migrate", "deploy", "--schema", "prisma/release/schema.prisma"], {
+        env: { ...cleanEnvironment(), DATABASE_URL: s.environment.DATABASE_URL },
+      });
+      console.log("Applied the single additive migration to recovery-3.");
+    } else console.log("The recovery-3 account deletion migration is already recorded.");
+    await inspectFreshReleaseTarget(db);
+    if (!s.environment.ACCOUNT_DELETION_FINGERPRINT_KEY && await db.identityRestriction.count())
+      throw new SandboxError("DEFENSE_FINGERPRINT_KEY_REQUIRED", "Existing identity restrictions require their original key. No key was rotated.");
+
+    const evidenceEnv = await require("./defenseReviewStorage.cjs").defenseReviewStorage({
+      run, settings: s, directory, save, read: privateJson, prepare: true,
+    });
+    const next = { ...s, environment: {
+      ...s.environment, ...evidenceEnv, ACCOUNT_DELETION_ENABLED: "true",
+      ACCOUNT_DELETION_FINGERPRINT_KEY: s.environment.ACCOUNT_DELETION_FINGERPRINT_KEY || secret(),
+      ACCOUNT_DELETION_PRIVACY_REVIEW_REFERENCE: "RECOVERY-3 SYNTHETIC TEST ONLY",
+      ACCOUNT_DELETION_REPORT_HOLD_DAYS: s.environment.ACCOUNT_DELETION_REPORT_HOLD_DAYS || "7",
+    } };
+    await assertRuntimeSchema(db, loadConfig(next.environment));
+    await verifySavedCredentials(next, dockerMetadata());
+    const changed = JSON.stringify(next) !== JSON.stringify(s);
+    if (changed || (checkpoint && !databaseIdentity.checkpointMatches(checkpoint, metadata))) {
+      if (fs.readFileSync(configPath, "utf8") !== oldText)
+        throw new SandboxError("SETTINGS_CHANGED", "Private settings changed during maintenance.");
+      const suffix = crypto.randomUUID() + ".json";
+      fs.copyFileSync(configPath, path.join(directory, "settings.before-defense-review." + suffix), fs.constants.COPYFILE_EXCL);
+      if (checkpoint) fs.renameSync(checkpointPath, path.join(directory, "settings.verified.before-defense-review." + suffix));
+      if (changed) save(configPath, next);
+    }
+    console.log("Recovery-3 is ready for its normal guarded start. Local evidence and deletion are enabled; existing credentials and records were retained.");
+  } finally { await db.$disconnect(); }
+}
+
 async function executeCommand(requested = process.argv[2]) {
   if (Number(process.versions.node.split(".")[0]) < 22)
     throw new SandboxError(
@@ -937,8 +1016,15 @@ async function executeCommand(requested = process.argv[2]) {
     );
   } else {
     const s = readSettings();
-    if (command === "start") {
+    if (command === "prepare-defense-review") {
+      await prepareDefenseReview(s);
+    } else if (command === "start") {
       await ensureDatabase(s, false);
+      if (profile.name === "recovery-3" && s.environment.REPORT_EVIDENCE_ENABLED === "true") {
+        await require("./defenseReviewStorage.cjs").defenseReviewStorage({
+          run, settings: s, directory, save, read: privateJson, prepare: false,
+        });
+      }
       await launch(s);
       await rememberVerifiedSettings(s);
       reportReady();
@@ -1090,7 +1176,7 @@ async function main() {
   const command = process.argv[2];
   if (["setup", "prepare-replacement", "repair"].includes(command)) secureDirectory();
   // Credential checks cannot race an active start/stop and report a false failure.
-  const guarded = ["setup", "start", "stop", "stop-replacement", "recover", "repair", "relocate", "prepare-replacement", "use-replacement", "accounts", "check", "copy-password"].includes(command);
+  const guarded = ["setup", "prepare-defense-review", "start", "stop", "stop-replacement", "recover", "repair", "relocate", "prepare-replacement", "use-replacement", "accounts", "check", "copy-password"].includes(command);
   const release = guarded && fs.existsSync(baseDirectory) ? lifecycleLock() : () => {};
   try { await executeCommand(); } finally { release(); }
 }

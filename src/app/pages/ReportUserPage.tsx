@@ -1,9 +1,9 @@
+import { ReportImageInput, submitReportImage, useReportImage } from "@/app/components/ReportImageInput";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { ArrowLeft } from "lucide-react";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
-import { API_BASE_URL } from "@/config";
-import { api, ApiError, authenticatedFetch } from "@/app/lib/api";
+import { api, ApiError } from "@/app/lib/api";
 import { Button } from "@/app/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
@@ -32,14 +32,7 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
-  const [evidenceEnabled, setEvidenceEnabled] = useState(false);
-  const [image, setImage] = useState<File | null>(null);
-  const [preview, setPreview] = useState("");
-  const [imageError, setImageError] = useState("");
-  const [checkingImage, setCheckingImage] = useState(false);
-
-  const imageSequence = useRef(0);
-  const fileInput = useRef<HTMLInputElement>(null);
+  const evidence = useReportImage();
 
   useEffect(() => {
     if (!validTargetId || isSelf || student?.role !== "USER") return;
@@ -60,77 +53,6 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
     return () => controller.abort();
   }, [targetId, validTargetId, isSelf, student?.role, lookupAttempt]);
 
-  useEffect(() => {
-    let live = true;
-    void api("/reports/capabilities")
-      .then((value) => {
-        if (live) setEvidenceEnabled(value.imageEvidenceEnabled === true);
-      })
-      .catch(() => {
-        if (live) setEvidenceEnabled(false);
-      });
-    return () => {
-      live = false;
-      imageSequence.current++;
-    };
-  }, []);
-
-  useEffect(() => {
-    if (!image) {
-      setPreview("");
-      return;
-    }
-    const url = URL.createObjectURL(image);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [image]);
-
-  async function selectImage(file?: File) {
-    const sequence = ++imageSequence.current;
-    setImageError("");
-    setCheckingImage(false);
-    if (!file) return;
-    if (
-      !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-      file.size === 0 ||
-      file.size > 5 * 1024 * 1024
-    ) {
-      setImage(null);
-      setImageError(
-        "Choose one JPG, PNG or WebP image no larger than 5 MB, or remove the selection.",
-      );
-      return;
-    }
-    setCheckingImage(true);
-    try {
-      const bitmap = await createImageBitmap(file);
-      const valid =
-        bitmap.width <= 8000 &&
-        bitmap.height <= 8000 &&
-        bitmap.width * bitmap.height <= 16000000;
-      bitmap.close();
-      if (!valid) throw new Error();
-      if (sequence === imageSequence.current) setImage(file);
-    } catch {
-      if (sequence === imageSequence.current) {
-        setImage(null);
-        setImageError(
-          "Choose a valid image up to 8,000 pixels per side and 16 megapixels, or remove the selection.",
-        );
-      }
-    } finally {
-      if (sequence === imageSequence.current) setCheckingImage(false);
-    }
-  }
-
-  function removeImage() {
-    imageSequence.current++;
-    setImage(null);
-    setImageError("");
-    setCheckingImage(false);
-    if (fileInput.current) fileInput.current.value = "";
-  }
-
   const load = () => api<any[]>("/reports").then(setReports);
 
   useEffect(() => {
@@ -139,27 +61,18 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
 
   async function submit(e: FormEvent) {
     e.preventDefault();
-    if (!target || busy || checkingImage || imageError) return;
+    if (!target || busy || evidence.checking || evidence.error) return;
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      if (image) {
+      if (evidence.image) {
         const form = new FormData();
         form.set("targetId", target.id);
         form.set("reason", reason);
         form.set("description", description);
-        form.set("evidence", image);
-        const response = await authenticatedFetch(`${API_BASE_URL}/reports`, {
-          method: "POST",
-          body: form,
-        });
-        if (!response.ok) {
-          throw new Error(
-            (await response.json()).error ||
-              "Report upload failed. Your selected image has been retained.",
-          );
-        }
+        form.set("evidence", evidence.image);
+        await submitReportImage("/reports", form);
       } else {
         await api("/reports", {
           method: "POST",
@@ -168,8 +81,8 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
       }
       setNotice("Report saved for administrator review.");
       setDescription("");
-      removeImage();
-      await load();
+      evidence.remove();
+      void load().catch(() => setError("Report saved. Could not refresh report history."));
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -177,7 +90,7 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
     }
   }
 
-  const targetAcademic = target && [target.program?.label, target.yearLevel?.name, target.department?.name].filter(Boolean).join(" · ");
+  const targetAcademic = target && [target.program?.label, target.yearLevel?.name, target.department?.name].filter(Boolean).join(" Â· ");
 
   return (
     <main className="knoxite-surface min-h-screen text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
@@ -260,7 +173,7 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
                 isSelf ? "You cannot report your own account. Your earlier reports remain available below." :
                 !validTargetId || lookup.kind === "invalid" ? "This report link does not identify a student you can report. Start again from the student's profile." :
                 student?.role !== "USER" ? "Only signed-in students can file a report." :
-                lookup.kind === "unavailable" ? "We couldn't load this student's profile." : "Loading student profile…"}
+                lookup.kind === "unavailable" ? "We couldn't load this student's profile." : "Loading student profileâ€¦"}
             </p>}
             {lookup.kind === "unavailable" && (
               <Button type="button" variant="outline" size="sm" onClick={() => {
@@ -302,62 +215,8 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
             />
           </div>
 
-          {evidenceEnabled ? (
-            <div className="space-y-3">
-              <label
-                htmlFor="report-evidence"
-                className="block text-sm font-semibold"
-              >
-                Supporting Evidence (Optional)
-              </label>
-              <input
-                ref={fileInput}
-                id="report-evidence"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                disabled={busy}
-                aria-describedby="report-evidence-help"
-                className="block w-full min-w-0 text-sm"
-                onChange={(e) => void selectImage(e.target.files?.[0])}
-              />
-              <p
-                id="report-evidence-help"
-                className="text-xs text-slate-600 dark:text-slate-300"
-              >
-                One JPG, PNG or WebP image, up to 5 MB. Images are private and available only to authorized administrators reviewing your report.
-              </p>
-              {checkingImage && (
-                <p role="status" className="text-sm">
-                  Checking image...
-                </p>
-              )}
-              {imageError && (
-                <p
-                  role="alert"
-                  className="text-sm text-red-700 dark:text-red-300"
-                >
-                  {imageError}
-                </p>
-              )}
-              {preview && (
-                <img
-                  src={preview}
-                  alt="Selected supporting evidence preview"
-                  className="max-h-48 max-w-full rounded-xl object-contain"
-                />
-              )}
-              {(image || imageError) && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  disabled={busy}
-                  onClick={removeImage}
-                >
-                  Remove Image
-                </Button>
-              )}
-            </div>
+          {evidence.available ? (
+            <ReportImageInput selection={evidence} disabled={busy} />
           ) : (
             <p className="text-xs text-slate-500 dark:text-slate-400">
               Image attachments are not available yet. You can still submit a text-only report.
@@ -365,7 +224,7 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
           )}
 
           <Button
-            disabled={busy || !target || checkingImage || !!imageError}
+            disabled={busy || !target || evidence.checking || !!evidence.error}
             className="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl shadow-xs"
           >
             {busy ? "Saving..." : "Submit Report"}
@@ -385,7 +244,7 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
               className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900 space-y-1"
             >
               <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                {r.target.name} · {r.reason.replaceAll("_", " ")} · {r.status}
+                {r.target.name} Â· {r.reason.replaceAll("_", " ")} Â· {r.status}
               </p>
               <p className="whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-200">
                 {r.description}

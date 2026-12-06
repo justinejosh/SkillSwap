@@ -33,6 +33,7 @@ import {
   Repeat,
   ChevronDown,
   Settings,
+  Shield,
   LogOut,
   Moon,
   Sun,
@@ -340,6 +341,20 @@ export default function DashboardPage() {
                         <Settings className="size-4" />
                       </div>
                       <span>Account Settings</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsProfileMenuOpen(false);
+                        navigate("/security", { state: { fromDashboard: true } });
+                      }}
+                      className="w-full flex items-center gap-3 px-3 py-2.5 text-xs font-bold text-slate-700 dark:text-slate-200 hover:text-blue-600 dark:hover:text-blue-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-colors text-left group"
+                    >
+                      <div className="size-7 rounded-lg bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 group-hover:bg-transparent group-hover:text-blue-600 flex items-center justify-center transition-colors">
+                        <Shield className="size-4" aria-hidden="true" />
+                      </div>
+                      <span>Account Security</span>
                     </button>
 
                     <button
@@ -669,9 +684,9 @@ function ActiveSwapCard({ swap, currentUserId }: any) {
   const phase = !agreed
     ? "Waiting for both parties to agree"
     : mySessions >= totalSessions && partnerSessions >= totalSessions
-      ? "Sessions confirmed — reviews pending"
+      ? "Sessions confirmed â€” reviews pending"
       : mySessions >= totalSessions
-        ? "Waiting for your partner’s confirmation"
+        ? "Waiting for your partnerâ€™s confirmation"
         : partnerSessions >= totalSessions
           ? "Waiting for your confirmation"
           : progressApplies
@@ -714,7 +729,7 @@ function ActiveSwapCard({ swap, currentUserId }: any) {
               {mySkill}
             </span>
             <span className="text-slate-400 dark:text-slate-500 font-black shrink-0">
-              ⇄
+              â‡„
             </span>
             <span className="text-emerald-600 dark:text-emerald-400 truncate">
               {partnerSkill}

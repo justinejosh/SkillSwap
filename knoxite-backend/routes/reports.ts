@@ -29,20 +29,34 @@ export function reportsRouter(db: PrismaClient, evidence?: ReportEvidenceService
       }),
     );
   });
-  router.post("/", requireStudent, async (req, res) => {
-    const multipart = !!req.is("multipart/form-data");
-    if (multipart && !evidence) throw new HttpError(503, "Image attachments are not available yet. Remove the image to submit a text-only report.");
-    if (multipart && activeUploads >= 2) throw new HttpError(429, "Image uploads are busy. Keep your image selected and retry shortly.");
-    if (multipart) activeUploads++;
-    try {
-      if (multipart) {
+  const withImageUpload = (handler: (req: express.Request, res: express.Response) => Promise<void>): express.RequestHandler =>
+    async (req, res) => {
+      if (!req.is("multipart/form-data")) { await handler(req, res); return; }
+      if (!evidence) throw new HttpError(503, "Image attachments are not available yet. Remove the image to submit a text-only report.");
+      if (activeUploads >= 2) throw new HttpError(429, "Image uploads are busy. Keep your image selected and retry shortly.");
+      activeUploads++;
+      try {
         req.setTimeout(30_000, () => req.destroy());
         await new Promise<void>((resolve, reject) => {
           const aborted = () => reject(new HttpError(400, "Image upload interrupted."));
           req.once("aborted", aborted);
-          upload(req, res, err => { req.off("aborted", aborted); if (err) reject(new HttpError(err.code === "LIMIT_FILE_SIZE" ? 413 : 422, err.code === "LIMIT_FILE_SIZE" ? "Choose one image no larger than 5 MB." : "Send one JPG, PNG or WebP image and the report fields only.")); else resolve(); });
+          upload(req, res, error => {
+            req.off("aborted", aborted);
+            if (!error) resolve();
+            else if (error.code === "LIMIT_FILE_SIZE") reject(new HttpError(413, "Choose one image no larger than 5 MiB."));
+            else reject(new HttpError(422, "Send one JPG, PNG or WebP image and the report fields only."));
+          });
         });
-      }
+        await handler(req, res);
+      } finally { activeUploads--; }
+    };
+  router.post("/:id/evidence", requireStudent, withImageUpload(async (req, res) => {
+    if (!req.file || !evidence) throw new HttpError(422, "Choose an image to attach to your safety report.");
+    onlyKeys(req.body, []);
+    await evidence.attachToSafetyReport(text(req.params.id, "Report"), actor(req), req.file);
+    res.status(201).json({ attached: true });
+  }));
+  router.post("/", requireStudent, withImageUpload(async (req, res) => {
     onlyKeys(req.body, ["targetId", "reason", "description"]);
     const targetId = text(req.body.targetId, "Student ID");
     const reason = text(req.body.reason, "Reason", 50);
@@ -70,7 +84,6 @@ export function reportsRouter(db: PrismaClient, evidence?: ReportEvidenceService
         return tx.userReport.create({ data, select: { id: true, status: true } });
       });
     res.status(201).json(saved);
-    } finally { if (multipart) activeUploads--; }
-  });
+  }));
   return router;
 }

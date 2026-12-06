@@ -1,3 +1,4 @@
+import { ReportImageInput, submitReportImage, useReportImage } from "@/app/components/ReportImageInput";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { SessionHistoryLink } from "@/app/components/SessionHistoryLink";
 import { ExchangeSummary } from "@/app/components/ExchangeSummary";
@@ -51,6 +52,21 @@ export default function SwapDetailsPage() {
   const [safety, setSafety] = useState(false);
   const [safetyDetails, setSafetyDetails] = useState("");
   const [safetyNotice, setSafetyNotice] = useState(false);
+  const [safetyReportId, setSafetyReportId] = useState<string>();
+  const evidence = useReportImage(cancelOpen && safety);
+  const upload = async (reportId: string) => {
+    if (!evidence.image || evidence.error || evidence.checking) return;
+    const form = new FormData();
+    form.set("evidence", evidence.image);
+    await submitReportImage(`/reports/${encodeURIComponent(reportId)}/evidence`, form);
+  };
+  const finishCancellation = () => {
+    setCancelOpen(false);
+    setSafetyReportId(undefined);
+    setSafetyDetails("");
+    setError("");
+    evidence.remove();
+  };
   const cancelTriggerRef = useRef<HTMLButtonElement>(null);
   const confirmationTriggerRef = useRef<HTMLButtonElement>(null);
   const statusHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -397,6 +413,8 @@ export default function SwapDetailsPage() {
                 setError("");
                 setSafety(false);
                 setSafetyDetails("");
+                setSafetyReportId(undefined);
+                evidence.remove();
                 setCancelOpen(true);
               }}
             >
@@ -410,21 +428,21 @@ export default function SwapDetailsPage() {
       <AlertDialog
         open={cancelOpen}
         onOpenChange={(open) => {
-          if (!isUpdating) setCancelOpen(open);
+          if (!isUpdating && !safetyReportId) setCancelOpen(open);
         }}
       >
         <AlertDialogContent
+          className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
           onCloseAutoFocus={(event) => {
             event.preventDefault();
             (cancelTriggerRef.current ?? statusHeadingRef.current)?.focus();
           }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>Cancel this exchange?</AlertDialogTitle>
+            <AlertDialogTitle>{safetyReportId ? "Exchange cancelled" : "Cancel this exchange?"}</AlertDialogTitle>
             <AlertDialogDescription>
-              Your exchange with {swap.partner?.name || "your partner"} will
-              end. Its agreement, sessions and reviews will remain in your
-              history.
+              {safetyReportId ? "Your confidential report was saved. You can retry the image upload or finish without it." :
+                `Your exchange with ${swap.partner?.name || "your partner"} will end. Its agreement, sessions and reviews will remain in your history.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {error && (
@@ -432,17 +450,30 @@ export default function SwapDetailsPage() {
               {error}
             </p>
           )}
-          <label className="flex items-start gap-2 text-sm">
+          {!safetyReportId && <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" checked={safety} disabled={isUpdating} onChange={event => setSafety(event.target.checked)} />
             <span>Cancel for safety and send a confidential report</span>
-          </label>
-          {safety && <label className="space-y-2 text-sm">
+          </label>}
+          {safety && !safetyReportId && <label className="space-y-2 text-sm">
             <span className="block">What happened? (optional)</span>
             <textarea className="min-h-20 w-full rounded-lg border border-slate-300 bg-transparent p-2 dark:border-slate-700"
               maxLength={4000} value={safetyDetails} disabled={isUpdating} onChange={event => setSafetyDetails(event.target.value)} />
             <span className="block text-xs text-slate-600 dark:text-slate-300">Your partner sees the cancellation. The report details go to administrators. This exchange is excluded from both completion rates while they review it.</span>
           </label>}
+          {safety && evidence.available && <ReportImageInput selection={evidence} disabled={isUpdating} />}
+          {safetyReportId && isUpdating && <p role="status" className="text-sm">Uploading image...</p>}
           <AlertDialogFooter>
+            {safetyReportId ? <>
+              <Button type="button" variant="outline" disabled={isUpdating} onClick={finishCancellation}>Finish Without Image</Button>
+              <Button type="button" disabled={isUpdating || !evidence.image || !!evidence.error || evidence.checking}
+                onClick={async () => {
+                  setIsUpdating(true);
+                  setError("");
+                  try { await upload(safetyReportId); finishCancellation(); }
+                  catch (failure) { setError(failure instanceof Error ? failure.message : "Image upload failed."); }
+                  finally { setIsUpdating(false); }
+                }}>Retry Image Upload</Button>
+            </> : <>
             <AlertDialogCancel disabled={isUpdating}>
               Keep Exchange
             </AlertDialogCancel>
@@ -456,15 +487,19 @@ export default function SwapDetailsPage() {
                 setError("");
                 try {
                   if (safety) {
-                    await api(`/swaps/${swap.id}/safety-cancellation`, {
+                    const result = await api<{ reportId: string }>(`/swaps/${swap.id}/safety-cancellation`, {
                       method: "POST", body: JSON.stringify({ description: safetyDetails }),
                     });
                     setSafetyNotice(true);
-                    setSafetyDetails("");
+                    if (evidence.available && evidence.image && !evidence.error && !evidence.checking) {
+                      setSafetyReportId(result.reportId);
+                      void fetchDetails(true, true);
+                      await upload(result.reportId);
+                    }
                   } else {
                     await api(`/swaps/cancel/swap/${swap.id}`, { method: "DELETE" });
                   }
-                  setCancelOpen(false);
+                  finishCancellation();
                   await fetchDetails(true, true);
                 } catch (e) {
                   setError(
@@ -477,8 +512,8 @@ export default function SwapDetailsPage() {
                 }
               }}
             >
-              {isUpdating ? "Cancelling..." : safety ? "Cancel and Report" : "Cancel Exchange"}
-            </AlertDialogAction>
+              {isUpdating ? "Cancelling..." : safety ? (evidence.checking || evidence.error ? "Cancel and Report Without Image" : "Cancel and Report") : "Cancel Exchange"}
+            </AlertDialogAction></>}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -178,6 +178,49 @@ test("moderation and private evidence on independently owned disposable MySQL", 
       await call("POST", "/admin/report-evidence/retention", 422, 2, {confirm:"true"});
       const result=await(await call("POST", "/admin/report-evidence/retention", 200, 2, {confirm:true})).json() as any;assert.equal(result.removed,1);assert.equal(result.failed,0);assert.equal(objects.size,0);assert.equal(await db.userReport.count(),reports);assert.ok(await db.userReport.findUnique({where:{id:reportId}}));assert.equal(await db.adminAudit.count({where:{action:"DELETE_EXPIRED_REPORT_EVIDENCE",reportId}}),1);
     });
+    await t.test("safety cancellation commits before optional evidence and remains intact after failed uploads", async () => {
+      const skills = await db.skill.findMany({ take: 2 });
+      const swap = await db.swap.create({ data: {
+        requesterId: users[0].id, receiverId: users[1].id, offeredSkillId: skills[0].id,
+        wantedSkillId: skills[1].id, status: "CONFIRMED", integrityVerified: true,
+        requesterApprovedAt: new Date(), receiverApprovedAt: new Date(),
+      } });
+      const report = await (await call("POST", `/swaps/${swap.id}/safety-cancellation`, 200, 0, { description: "Private safety concern" })).json() as { reportId: string };
+      const target = `/reports/${report.reportId}/evidence`;
+      const image = () => {
+        const body = form();
+        for (const key of ["targetId", "reason", "description"]) body.delete(key);
+        return body;
+      };
+      assert.equal((await db.swap.findUniqueOrThrow({ where: { id: swap.id } })).status, "CANCELLED");
+      await call("POST", target, 401, undefined, image());
+      await call("POST", target, 403, 2, image());
+      await call("POST", target, 404, 1, image());
+      await call("POST", `/reports/${reportId}/evidence`, 404, 0, image());
+      failPut = true;
+      await call("POST", target, 503, 0, image());
+      failPut = false;
+      changePending = true;
+      await call("POST", target, 503, 0, image());
+      changePending = false;
+      assert.equal(await db.reportEvidence.count({ where: { reportId: report.reportId } }), 0);
+      assert.equal((await db.userReport.findUniqueOrThrow({ where: { id: report.reportId } })).status, "PENDING");
+      const pending = await db.swapCancellation.findUniqueOrThrow({ where: { swapId: swap.id } });
+      assert.equal(pending.requesterEligible, false);
+      assert.equal(pending.receiverEligible, false);
+      await call("POST", target, 201, 0, image());
+      await call("POST", target, 409, 0, image());
+      const rows = await (await call("GET", "/admin/reports", 200, 2)).json() as { id: string; hasEvidence: boolean }[];
+      assert.equal(rows.find(row => row.id === report.reportId)?.hasEvidence, true);
+      await call("GET", `/admin/reports/${report.reportId}/evidence`, 403, 1);
+      await call("GET", `/admin/reports/${report.reportId}/evidence`, 200, 2);
+      assert.equal(await db.adminAudit.count({ where: { reportId: report.reportId, action: "VIEW_REPORT_EVIDENCE" } }), 1);
+      await call("PATCH", `/admin/reports/${report.reportId}/safety-decision`, 200, 2, { outcome: "MISCONDUCT_CONFIRMED", reason: "Reviewed context in fixture" });
+      await call("POST", target, 409, 0, image());
+      const reviewed = await db.swapCancellation.findUniqueOrThrow({ where: { swapId: swap.id } });
+      assert.equal(reviewed.requesterEligible, false);
+      assert.equal(reviewed.receiverEligible, true);
+    });
     await t.test("default-off server rejects attachments and preserves ordinary JSON reporting", async () => {
       const disabledConfig = { ...config, reportEvidence: undefined };
       const disabled = createApp(db, disabledConfig, async () => {}, undefined, undefined, storage).listen(0, "127.0.0.1"); await once(disabled, "listening");

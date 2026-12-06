@@ -1,5 +1,5 @@
 import { FormEvent, useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import { api } from "@/app/lib/api";
 import { passwordGuidance, passwordPolicyError } from "@/app/lib/passwordPolicy";
 import { Button } from "@/app/components/ui/button";
@@ -8,6 +8,7 @@ import { useStudentNotices } from "@/app/components/StudentNotifications";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
 export default function SecurityPage() {
   const navigate = useNavigate();
+  const fromDashboard = useLocation().state?.fromDashboard === true;
   const { sound, toggleSound } = useStudentNotices();
   const user = useVerifiedUser();
   const [sessions, setSessions] = useState<any[]>([]);
@@ -72,10 +73,10 @@ export default function SecurityPage() {
     <main className="min-h-screen bg-slate-50 p-5 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
       <div className="mx-auto max-w-2xl space-y-6">
         <Link
-          to="/profile"
+          to={fromDashboard ? "/dashboard" : "/profile"}
           className="text-blue-700 underline dark:text-blue-300"
         >
-          Back to Profile
+          {fromDashboard ? "Back to Dashboard" : "Back to Profile"}
         </Link>
         <h1 className="text-2xl font-bold">Account security</h1>
         {error && (

@@ -1,6 +1,6 @@
 # Moderation audit and optional private report evidence
 
-Status: **implemented locally; evidence disabled by default; shared rollout NOT authorized**. Work remains on `dev-justine`. Existing Session Plan, matching, scheduling and operator changes were preserved.
+Photo evidence is enabled for recovery-3 acceptance. Hosted evidence remains off by default. The original implementation notes below record the earlier work on `dev-justine`.
 
 ## Implemented
 
@@ -50,7 +50,7 @@ The later operator must independently verify the actual target history and separ
 
 Disposable migration evidence and full regression totals are recorded below. Historical migration checkpoints compare against their exact earlier models before applying this new additive migration; historical swaps/schedules/confirmations/reviews remain unchanged.
 
-## Storage configuration — server only
+## Storage configuration â€” server only
 
 There are no storage credentials or active flags added to any environment file. Never prefix these variables with `VITE_` or configure them on the frontend.
 
@@ -64,7 +64,7 @@ There are no storage credentials or active flags added to any environment file. 
 | `REPORT_EVIDENCE_S3_SECRET_ACCESS_KEY` | Server secret store only; never chat, source, CLI arguments or logs. |
 | `REPORT_EVIDENCE_S3_FORCE_PATH_STYLE` | Optional `true` for loopback/disposable S3 services or providers requiring it. |
 | `REPORT_EVIDENCE_PRIVACY_REVIEW_REFERENCE` | Actual accountable review/document reference; no placeholder approval. |
-| `REPORT_EVIDENCE_RETENTION_DAYS` | Explicit reviewed whole days (technical range 1–3650), no default. Test-only seven-day values do not establish policy. |
+| `REPORT_EVIDENCE_RETENTION_DAYS` | Explicit reviewed whole days (technical range 1â€“3650), no default. Test-only seven-day values do not establish policy. |
 
 Private bucket prerequisites before any live activation:
 
@@ -102,7 +102,7 @@ Keep evidence off during that release. Only after migration, storage privacy/ide
 | Check | Actual result |
 |---|---|
 | Complete normal Playwright config | **430 passed**, 0 failed/skipped, desktop and mobile, 15.3 minutes. |
-| Final affected dialog theme checks | **4 passed** after scoped surface/transition refinement; synthetic 320×640 screenshots visually inspected. |
+| Final affected dialog theme checks | **4 passed** after scoped surface/transition refinement; synthetic 320Ã—640 screenshots visually inspected. |
 | Complete backend `npm test` | **244 passed**, 0 failed/cancelled/skipped. Final build included the Unicode and sanitized-startup-error checks. |
 | Complete disposable `ciIntegration.cjs` | All **10 files passed**, **63** Node test results including parents; 0 failures/skips. |
 | Final affected MySQL file | **8 passed**, including the additional forced-deletion-failure rollback case; repeated successfully after canonical LF normalization. Latest distinct integration coverage is **64** results across the ten files (not 63+8). |
@@ -132,3 +132,43 @@ Detailed logs and synthetic screenshots remain in a user-only temporary regressi
 **Implemented/tested locally:** audit/API/UI and evidence processing, private storage adapter, failure recovery and configured-retention operations. **Prepared but not enabled:** evidence upload capability and shared migration. **Blocked on external configuration/human decisions:** actual private bucket/credentials, privacy and audit retention approval, provider deletion/versioning verification and cleanup scheduling. **Not implemented/provisioned:** a hosted automatic cleanup scheduler or versioned-bucket purging (the documented adapter requires an unversioned bucket). No live R2 access, hosted deployment, university approval, cryptographic database-owner tamper protection or fabricated historical audit entry is claimed.
 
 References used for compatibility: [Cloudflare R2 SDK v3 setup](https://developers.cloudflare.com/r2/examples/aws/aws-sdk-js-v3/), [Multer upload limits](https://expressjs.com/en/resources/middleware/multer/), [sharp bounded input](https://sharp.pixelplumbing.com/api-constructor/), [sharp metadata removal/output](https://sharp.pixelplumbing.com/api-output/), [S3 DeleteObject/versioning semantics](https://docs.aws.amazon.com/AWSJavaScriptSDK/v3/latest/client/s3/command/DeleteObjectCommand/).
+
+
+## Recovery-3 defense acceptance
+
+Protected cancellation creates the cancellation and confidential report together.
+Photo evidence can be attached afterward to the reporter's own pending safety
+case. If storage fails, the exchange stays cancelled and the report stays in
+the review queue. The student can retry the selected image or finish without
+it. Administrators use the same audited **View Evidence** action for either
+report type. A photo alone does not establish misconduct.
+
+From the authorized integration checkout, select the private synthetic runtime
+and run the normal launcher in PowerShell.
+
+```powershell
+Set-Location 'C:\KNOXITE\SkillSwap-Integration'
+$env:LOCALAPPDATA = 'C:\KNOXITE\recovery-backups\defense-20261204\synthetic-release-runtime'
+node knoxite-backend/development/sandbox.cjs start
+node knoxite-backend/development/sandbox.cjs check
+```
+
+The one-time `prepare-defense-review` launcher command requires stopped
+application processes, the owned recovery-3 MySQL resources, and a checksummed
+release history. It can apply only the account-deletion migration. It
+archives a stale matching checkpoint after verifying the current database
+credentials. It provisions a loopback-only S3 service with a dedicated
+persistent volume and stores test credentials with the private settings.
+Normal startup checks storage ownership and anonymous access. Test approval
+references and retention settings apply only to recovery-3.
+
+For manual acceptance, use a synthetic student on the Dashboard. Open **Account
+Menu â†’ Account Settings â†’ Danger Zone â†’ Delete Account** to inspect the
+confirmation. For a report, use **Student profile â†’ Report a concern â†’
+Supporting Evidence (Optional)**. For safety, use **Swap Tracking â†’ Cancel
+Exchange â†’ Cancel for safety and send a confidential report**. An authorized
+administrator can open **Reports â†’ View Evidence** on the filed report.
+
+Hosted evidence activation still requires an approved private bucket and
+authorization, approved retention and cleanup procedures, and hosted
+acceptance. Hosted account deletion follows its separate approval process.
