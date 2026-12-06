@@ -248,6 +248,7 @@ model UserReport {
 
   @@index([status, createdAt])
   evidence     ReportEvidence?
+  safetyCancellation SwapCancellation?
 
 }
 
@@ -311,6 +312,8 @@ model User {
   messagesReceived Message[] @relation("Receiver")
 
   boardPosts BoardPost[] @relation("UserBoardPosts")
+  accountDeletion AccountDeletion?
+  identityRestrictions IdentityRestriction[]
 }
 
 // -------------------------------------------------
@@ -451,6 +454,7 @@ model Swap {
   offeredSkill Skill @relation("ActiveOfferedSkill", fields: [offeredSkillId], references: [id])
   wantedSkill  Skill @relation("ActiveWantedSkill", fields: [wantedSkillId], references: [id])
 
+  cancellation SwapCancellation?
   reviews  Review[]
   messages Message[] // Allows chat history to be tied to this swap
 }
@@ -636,4 +640,37 @@ model SuspensionAudit {
   actorAdministrator   User? @relation("SuspensionAuditActor", fields: [actorAdministratorId], references: [id], onDelete: Restrict)
 
   @@unique([suspensionId, action])
+}
+
+model AccountDeletion {
+  userId          String   @id
+  deletedAt       DateTime @default(now())
+  policyReference String   @db.VarChar(191)
+  user            User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+}
+
+model IdentityRestriction {
+  userId      String
+  kind        String   @db.VarChar(16)
+  fingerprint String   @db.Char(64)
+  keyId       String   @db.Char(64)
+  retainedAfterFinding Boolean @default(false)
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([userId, kind])
+  @@index([kind, fingerprint, expiresAt])
+  @@index([expiresAt])
+}
+
+model SwapCancellation {
+  swapId            String   @id
+  classification    String   @db.VarChar(32)
+  reportId          String?  @unique
+  requesterEligible Boolean
+  receiverEligible  Boolean
+  outcome           String?  @db.VarChar(32)
+  swap              Swap     @relation(fields: [swapId], references: [id], onDelete: Restrict)
+  report            UserReport? @relation(fields: [reportId], references: [id], onDelete: Restrict)
 }

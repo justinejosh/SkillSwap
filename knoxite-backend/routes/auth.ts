@@ -5,6 +5,7 @@ import {
 import { PrismaClient } from "@prisma/client";
 import express from "express";
 import { registrationPolicy, requireRegistrationConsent, recordRegistrationConsent } from "../services/registrationConsent";
+import { assertIdentityNotRestricted, isDeletedAccountEmail } from "../services/deletedAccounts";
 import bcrypt from "bcrypt";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { AppConfig, studentEmailAllowed, pilotAccountAllowed } from "../lib/config";
@@ -88,27 +89,30 @@ export function authRouter(
   }) =>
     !user.isSuspended &&
     (user.role === "ADMIN" || studentEmailAllowed(user.email, config));
+  async function saveMailToken(user: { id: string; email: string }, tokenHash: string, expiresAt: Date) {
+    return db.$transaction(async tx => {
+      const [current] = await tx.$queryRaw<Array<{ email: string }>>`SELECT email FROM User WHERE id = ${user.id} FOR UPDATE`;
+      if (!current || current.email !== user.email || isDeletedAccountEmail(current.email)) return null;
+      return tx.emailVerificationToken.create({ data: { userId: user.id, tokenHash, expiresAt } });
+    });
+  }
   async function sendVerification(user: { id: string; email: string }) {
     const token = randomBytes(32).toString("base64url");
-    const saved = await db.emailVerificationToken.create({
-      data: {
-        userId: user.id,
-        tokenHash: createHash("sha256").update(token).digest("hex"),
-        expiresAt: new Date(Date.now() + 30 * 60_000),
-      },
-    });
+    const saved = await saveMailToken(user, createHash("sha256").update(token).digest("hex"), new Date(Date.now() + 30 * 60_000));
+    if (!saved) return false;
     try {
       await mailer(
         user.email,
         `${config.publicAppUrl}/verify-email#token=${token}`,
       );
-    } catch (error) {
-      await db.emailVerificationToken.update({
+    } catch {
+      await db.emailVerificationToken.updateMany({
         where: { id: saved.id },
         data: { usedAt: new Date() },
       });
-      throw error;
+      return false;
     }
+    return true;
   }
   router.post("/register", authAttemptLimit({ network: 160, aggregate: 480, window: 15 * minute, identity: { limit: 3, window: 60 * minute, key: emailKey } }), work(async (req, res) => {
     onlyKeys(req.body, [
@@ -152,16 +156,11 @@ export function authRouter(
       data: { name, email, passwordHash, programId, yearLevelId },
       select: { id: true, email: true },
       });
+      await assertIdentityNotRestricted(tx, config.accountDeletion, { email });
       await recordRegistrationConsent(tx, saved.id, consentVersion);
       return saved;
     });
-    let verificationSent = false;
-    try {
-      await sendVerification(user);
-      verificationSent = true;
-    } catch {
-      /* The account remains unverified and can request delivery again. */
-    }
+    const verificationSent = await sendVerification(user);
     res.status(201).json({
       message: verificationSent
         ? "Account created. Verify your institutional email before signing in."
@@ -191,11 +190,7 @@ export function authRouter(
       !user.isSuspended &&
       (user.role === "ADMIN" || studentEmailAllowed(user.email, config))
     ) {
-      try {
-        await sendVerification(user);
-      } catch {
-        /* Same response for all accounts. */
-      }
+      await sendVerification(user);
     }
     res.status(202).json({
       message:
@@ -213,21 +208,15 @@ export function authRouter(
     if (user?.activeSuspensionId) user = await reconcileSuspensionById(db, user.id);
     if (user && recoverable(user)) {
       const token = randomBytes(32).toString("base64url");
-      const saved = await db.emailVerificationToken.create({
-        data: {
-          userId: user.id,
-          tokenHash: resetTokenHash(token),
-          expiresAt: new Date(Date.now() + 15 * 60_000),
-        },
-      });
-      try {
+      const saved = await saveMailToken(user, resetTokenHash(token), new Date(Date.now() + 15 * 60_000));
+      if (saved) try {
         await mailer(
           user.email,
           `${config.publicAppUrl}/reset-password#token=${token}`,
           "password-reset",
         );
       } catch {
-        await db.emailVerificationToken.update({
+        await db.emailVerificationToken.updateMany({
           where: { id: saved.id },
           data: { usedAt: new Date() },
         });

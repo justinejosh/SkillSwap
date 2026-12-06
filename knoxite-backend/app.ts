@@ -11,6 +11,7 @@ import { AppConfig, studentEmailAllowed } from "./lib/config";
 import { errorHandler, HttpError } from "./lib/http";
 import { actor, authentication } from "./middleware/authMiddleware";
 import { authRouter } from "./routes/auth";
+import { accountDeletionRouter } from "./routes/accountDeletion";
 import { googleRouter } from "./routes/google";
 import { googleVerifier, GoogleVerifier } from "./services/googleIdentity";
 import { profileRouter } from "./routes/profile";
@@ -87,6 +88,7 @@ export function createApp(
   app.use("/api/auth", authRouter(db, config, mailer, authWork));
   app.use("/api/auth", googleRouter(db, config, verifyGoogle, authWork));
   app.use("/api", authentication(db, config));
+  app.use("/api/account/deletion", accountDeletionRouter(db, config, verifyGoogle, authWork));
   app.get("/api/academic-options", async (_req, res) => {
     res.json(await academicOptions(db));
   });

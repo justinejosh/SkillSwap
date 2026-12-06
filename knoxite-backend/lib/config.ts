@@ -1,5 +1,8 @@
 import { ReportEvidenceConfig, reportEvidenceConfig } from "../services/reportEvidenceConfig";
+import { accountDeletionSettings, isDeletedAccountEmail, type AccountDeletionSettings } from "../services/deletedAccounts";
+
 export interface AppConfig {
+  accountDeletion?: AccountDeletionSettings;
   advancedAssessmentsEnabled?: boolean;
   suspensionCreationEnabled?: boolean;
   reportEvidence?: ReportEvidenceConfig;
@@ -176,6 +179,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (env.NODE_ENV === "production" && (!registrationConsent.enabled || !registrationConsent.approved || /draft|placeholder|example/i.test(registrationConsent.version)))
     throw new Error("Production registration requires an approved notice version and durable consent storage.");
   return {
+    accountDeletion: accountDeletionSettings(env),
     jwtSecret,
     advancedAssessmentsEnabled: env.ADVANCED_ASSESSMENTS_ENABLED === "true",
     suspensionCreationEnabled: env.SUSPENSION_CREATION_ENABLED === "true",
@@ -211,6 +215,7 @@ export function pilotSessionAccountAllowed(
 }
 
 export function studentEmailAllowed(email: string, config: Pick<AppConfig, "institutionDomains" | "campusEmailSuffix">) {
+  if (isDeletedAccountEmail(email)) return false;
   const parts = email.trim().toLowerCase().split("@");
   const campusAllowed = (
     parts.length === 2 &&

@@ -4,7 +4,7 @@ import { VerifyEmailDialog } from "@/app/components/VerifyEmailDialog";
 import { AccountSuspensionNotice } from "@/app/components/AccountSuspensionNotice";
 import { suspensionNotice, type SuspensionNotice } from "@/app/lib/suspensionNotice";
 import { saveSession } from "@/app/lib/session";
-import { api } from "@/app/lib/api";
+import { accountDeletedNoticeKey, api } from "@/app/lib/api";
 import GoogleSignIn from "@/app/components/GoogleSignIn";
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router";
@@ -22,6 +22,8 @@ import { API_BASE_URL } from "@/config";
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const [accountDeleted] = useState(() => sessionStorage.getItem(accountDeletedNoticeKey) === "1");
+  useEffect(() => { if (accountDeleted) sessionStorage.removeItem(accountDeletedNoticeKey); }, [accountDeleted]);
   const [suspension, setSuspension] = useState<SuspensionNotice | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -155,6 +157,7 @@ export default function LoginPage() {
           </CardHeader>
 
           <CardContent className="sm:px-8 sm:pb-8 space-y-5">
+            {accountDeleted && <p role="status" className="text-center text-sm">Your account has been deleted.</p>}
             {!googleOnboarding && (
               <form
                 onSubmit={handleSubmit}

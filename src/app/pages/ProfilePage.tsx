@@ -1,3 +1,4 @@
+import { AccountDeletion } from "@/app/components/AccountDeletion";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import LegalNoticeDialog from "@/app/components/LegalNoticeDialog";
@@ -522,6 +523,7 @@ export default function ProfilePage() {
                 </div>
               </div>
             )}
+            {profile && profile.role !== "ADMIN" && <AccountDeletion key={profile.id} />}
           </>
         )}
       </main>

@@ -48,6 +48,9 @@ export default function SwapDetailsPage() {
   const [isUpdating, setIsUpdating] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [safety, setSafety] = useState(false);
+  const [safetyDetails, setSafetyDetails] = useState("");
+  const [safetyNotice, setSafetyNotice] = useState(false);
   const cancelTriggerRef = useRef<HTMLButtonElement>(null);
   const confirmationTriggerRef = useRef<HTMLButtonElement>(null);
   const statusHeadingRef = useRef<HTMLHeadingElement>(null);
@@ -392,6 +395,8 @@ export default function SwapDetailsPage() {
               ref={cancelTriggerRef}
               onClick={() => {
                 setError("");
+                setSafety(false);
+                setSafetyDetails("");
                 setCancelOpen(true);
               }}
             >
@@ -399,6 +404,7 @@ export default function SwapDetailsPage() {
             </Button>
           </section>
         )}
+        {safetyNotice && <p role="status" className="mt-4 text-sm">Exchange cancelled. Your private report was sent for administrator review.</p>}
       </main>
 
       <AlertDialog
@@ -410,7 +416,7 @@ export default function SwapDetailsPage() {
         <AlertDialogContent
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            cancelTriggerRef.current?.focus();
+            (cancelTriggerRef.current ?? statusHeadingRef.current)?.focus();
           }}
         >
           <AlertDialogHeader>
@@ -426,6 +432,16 @@ export default function SwapDetailsPage() {
               {error}
             </p>
           )}
+          <label className="flex items-start gap-2 text-sm">
+            <input type="checkbox" checked={safety} disabled={isUpdating} onChange={event => setSafety(event.target.checked)} />
+            <span>Cancel for safety and send a confidential report</span>
+          </label>
+          {safety && <label className="space-y-2 text-sm">
+            <span className="block">What happened? (optional)</span>
+            <textarea className="min-h-20 w-full rounded-lg border border-slate-300 bg-transparent p-2 dark:border-slate-700"
+              maxLength={4000} value={safetyDetails} disabled={isUpdating} onChange={event => setSafetyDetails(event.target.value)} />
+            <span className="block text-xs text-slate-600 dark:text-slate-300">Your partner sees the cancellation. The report details go to administrators. This exchange is excluded from both completion rates while they review it.</span>
+          </label>}
           <AlertDialogFooter>
             <AlertDialogCancel disabled={isUpdating}>
               Keep Exchange
@@ -439,9 +455,15 @@ export default function SwapDetailsPage() {
                 setIsUpdating(true);
                 setError("");
                 try {
-                  await api(`/swaps/cancel/swap/${swap.id}`, {
-                    method: "DELETE",
-                  });
+                  if (safety) {
+                    await api(`/swaps/${swap.id}/safety-cancellation`, {
+                      method: "POST", body: JSON.stringify({ description: safetyDetails }),
+                    });
+                    setSafetyNotice(true);
+                    setSafetyDetails("");
+                  } else {
+                    await api(`/swaps/cancel/swap/${swap.id}`, { method: "DELETE" });
+                  }
                   setCancelOpen(false);
                   await fetchDetails(true, true);
                 } catch (e) {
@@ -455,7 +477,7 @@ export default function SwapDetailsPage() {
                 }
               }}
             >
-              {isUpdating ? "Cancelling..." : "Cancel Exchange"}
+              {isUpdating ? "Cancelling..." : safety ? "Cancel and Report" : "Cancel Exchange"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

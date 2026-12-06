@@ -67,11 +67,19 @@ export async function logoutSession() {
     if (!(error instanceof ApiError && error.status === 401))
       throw new Error("Sign out was not confirmed by the server. You are still signed in on this browser. Check your connection and retry.");
   }
-  if (localStorage.getItem("knoxite_token") && localStorage.getItem("knoxite_token") !== token)
+  if (!clearConfirmedSession(token))
     throw new Error("The signed-in account changed while signing out. Please retry for the current account.");
+}
+
+export const accountDeletedNoticeKey = "knoxite:account-deleted";
+
+export function clearConfirmedSession(token: string | null, deleted = false) {
+  const current = localStorage.getItem("knoxite_token");
+  if (current && current !== token) return false;
+  if (deleted) sessionStorage.setItem(accountDeletedNoticeKey, "1");
   clearAssessmentDrafts();
   localStorage.setItem("knoxite-manual-logout", crypto.randomUUID());
   localStorage.removeItem("knoxite_token");
   localStorage.removeItem("knoxite_user");
-  window.dispatchEvent(new Event("knoxite-session-ended"));
+  window.dispatchEvent(new Event("knoxite-session-ended"));  return true;
 }

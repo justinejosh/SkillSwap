@@ -1,3 +1,4 @@
+import { assertIdentityNotRestricted, lockLiveStudent } from "../services/deletedAccounts";
 import express, { Request } from "express";
 import { requireRegistrationConsent, recordRegistrationConsent } from "../services/registrationConsent";
 import { GoogleAuthChallenge, Prisma, PrismaClient } from "@prisma/client";
@@ -137,7 +138,7 @@ export function googleRouter(
     const user = purpose === "LINK" ? await freshPassword(req) : null;
     const nonce = random();
     await cleanExpiredChallenges();
-    const saved = await db.googleAuthChallenge.create({
+    const createChallenge = (client: Prisma.TransactionClient) => client.googleAuthChallenge.create({
       data: {
         purpose,
         nonceHash: digest(nonce),
@@ -149,6 +150,12 @@ export function googleRouter(
         expiresAt: new Date(Date.now() + 5 * 60_000),
       },
     });
+    const saved = user ? await transact(async tx => {
+      await lockLiveStudent(tx, user.id);
+      const current = await tx.user.findUnique({ where: { id: user.id }, select: { passwordHash: true, tokenVersion: true } });
+      if (!current || current.passwordHash !== user.passwordHash || current.tokenVersion !== user.tokenVersion) throw invalid();
+      return createChallenge(tx);
+    }) : await createChallenge(db);
     return { challengeId: saved.id, nonce };
   }
   router.post("/google/challenge", challengeLimit, work(async (req, res) => {
@@ -364,6 +371,7 @@ export function googleRouter(
           policyVersion: config.google.policyVersion,
         },
       });
+      await assertIdentityNotRestricted(tx, config.accountDeletion, { email: user.email, googleSubject: pending.subject });
       return issueSession(
         tx,
         config,
@@ -422,6 +430,7 @@ export function googleRouter(
           policyVersion: config.google.policyVersion,
         },
       });
+      await assertIdentityNotRestricted(tx, config.accountDeletion, { email: user.email, googleSubject: identity.subject });
     });
     res.json({
       message:

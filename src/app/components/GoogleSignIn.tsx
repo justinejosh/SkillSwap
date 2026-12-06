@@ -28,7 +28,7 @@ declare global {
   }
 }
 let loadingSdk: Promise<IdentitySdk> | undefined;
-function loadSdk() {
+export function loadSdk() {
   if (window.google) return Promise.resolve(window.google.accounts.id);
   if (!loadingSdk)
     loadingSdk = new Promise<IdentitySdk>((resolve, reject) => {
@@ -60,7 +60,7 @@ function loadSdk() {
     });
   return loadingSdk;
 }
-function browserSecret() {
+export function browserSecret() {
   return btoa(
     String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32))),
   )
@@ -68,7 +68,7 @@ function browserSecret() {
     .replace(/\//g, "_")
     .replace(/=+$/, "");
 }
-async function proofHash(secret: string) {
+export async function proofHash(secret: string) {
   return Array.from(
     new Uint8Array(
       await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret)),

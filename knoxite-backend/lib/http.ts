@@ -75,7 +75,8 @@ export const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
       .json({ error: "This record already exists. Refresh before retrying." });
     return;
   }
-  if (err?.code === "P2034") {
+  if (err?.code === "P2034" ||
+      (err?.code === "P2010" && ["1205", "1213", "40001"].includes(String(err?.meta?.code)))) {
     res.status(409).json({
       error: "Another operation changed this record. Retry the request.",
     });

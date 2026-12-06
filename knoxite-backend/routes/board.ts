@@ -1,3 +1,5 @@
+import { lockLiveStudent } from "../services/deletedAccounts";
+import { transaction } from "../lib/transaction";
 import express from "express";
 import { PrismaClient } from "@prisma/client";
 import { actor } from "../middleware/authMiddleware";
@@ -26,13 +28,16 @@ export function boardRouter(db: PrismaClient) {
   });
   router.post("/post", async (req, res) => {
     onlyKeys(req.body, ["title", "content", "category"]);
-    const post = await db.boardPost.create({
-      data: {
-        authorId: actor(req),
-        looking: text(req.body.title, "Title", 150),
-        offering: text(req.body.category, "Category", 50),
-        description: text(req.body.content, "Content", 5000),
-      },
+    const post = await transaction(db, async tx => {
+      await lockLiveStudent(tx, actor(req));
+      return tx.boardPost.create({
+        data: {
+          authorId: actor(req),
+          looking: text(req.body.title, "Title", 150),
+          offering: text(req.body.category, "Category", 50),
+          description: text(req.body.content, "Content", 5000),
+        },
+      });
     });
     res.status(201).json({ message: "Post created.", post });
   });

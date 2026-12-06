@@ -1,5 +1,7 @@
 import express from "express";
 import { PrismaClient } from "@prisma/client";
+import { excludeDeletedAccounts, lockLiveStudent } from "../services/deletedAccounts";
+import { transaction } from "../lib/transaction";
 import multer from "multer";
 import { ReportEvidenceService } from "../services/reportEvidence";
 import { EVIDENCE_MAX_BYTES } from "../services/privateEvidenceStorage";
@@ -51,7 +53,7 @@ export function reportsRouter(db: PrismaClient, evidence?: ReportEvidenceService
     if (targetId === actor(req))
       throw new HttpError(422, "You cannot report yourself.");
     const target = await db.user.findFirst({
-        where: { id: targetId, role: "USER" },
+        where: { id: targetId, role: "USER", ...excludeDeletedAccounts },
         select: { id: true },
       });
     if (!target)
@@ -63,7 +65,10 @@ export function reportsRouter(db: PrismaClient, evidence?: ReportEvidenceService
     const data = { reporterId: actor(req), targetId: target.id, reason, description: text(req.body.description, "Description", 4000) };
     const saved = req.file && evidence
       ? await evidence.submit(data, req.file)
-      : await db.userReport.create({ data, select: { id: true, status: true } });
+      : await transaction(db, async tx => {
+        for (const id of [data.reporterId, data.targetId].sort()) await lockLiveStudent(tx, id);
+        return tx.userReport.create({ data, select: { id: true, status: true } });
+      });
     res.status(201).json(saved);
     } finally { if (multipart) activeUploads--; }
   });

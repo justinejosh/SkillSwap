@@ -242,6 +242,7 @@ test("additive suspension migration preserves every previous table/column and le
         "20261205010000_message_receipts",
         "20261205020000_notification_state_and_avatar_audit",
         "20261205030000_session_proposal",
+        "20261206000000_account_deletion_and_protected_cancellations",
       ];
       const tail = after.slice(5);
       assert.deepEqual(tail.map(row => row.migration_name), expectedTail);

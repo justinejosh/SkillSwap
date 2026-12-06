@@ -25,8 +25,13 @@ async function fixture(extra: NodeJS.ProcessEnv = {}, deliver?: (email: string, 
     });
   }
   const db: any = {
-    $queryRaw: async (sql: TemplateStringsArray, ...values: any[]) => sql.join("").includes("SELECT lastInteractiveAt")
-      ? state.authSession.filter((s) => s.id === values[0]).map((s) => ({ lastInteractiveAt: s.lastInteractiveAt })) : [],
+    $queryRaw: async (sql: TemplateStringsArray, ...values: any[]) => {
+      if (sql.join("").includes("SELECT lastInteractiveAt"))
+        return state.authSession.filter(s => s.id === values[0]).map(s => ({ lastInteractiveAt: s.lastInteractiveAt }));
+      if (sql.join("").includes("SELECT email FROM User"))
+        return state.user.filter(user => user.id === values[0]).map(user => ({ email: user.email }));
+      return [];
+    },
     $executeRaw: async (sql: TemplateStringsArray, ...values: any[]) => {
       if(sql.join("").includes("INSERT INTO RegistrationConsent"))state.registrationConsent.push({id:values[0],userId:values[1],noticeVersion:values[2],acceptedAt:values[3]});
       if (sql.join("").includes("UPDATE AuthSession SET lastInteractiveAt")) {

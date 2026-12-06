@@ -1,6 +1,7 @@
 import { AppConfig } from "../lib/config";
 import { overviewReviewWhere } from "../services/reviewReporting";
 import { previewStudentSuspension, suspendStudent, reconcileDueSuspensions, reconcileSuspensionById } from "../services/studentSuspensions";
+import { SAFETY_REASON, safetyOutcomes, type SafetyOutcome, clearResolvedIdentityHold, decideSafetyCancellation } from "../services/safetyCancellation";
 import { ReportEvidenceService } from "../services/reportEvidence";
 import express from "express";
 import { Prisma, PrismaClient } from "@prisma/client";
@@ -519,6 +520,10 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
     await db.adminAudit.create({ data: { administratorId: actor(req), action: "CLEANUP_EVIDENCE_ORPHANS" } });
     res.json(await evidence.cleanupOrphans());
   });
+  router.post("/identity-restrictions/cleanup", async (_req, res) => {
+    const expired = await db.identityRestriction.deleteMany({ where: { expiresAt: { lte: new Date() } } });
+    res.json({ removed: expired.count });
+  });
   router.get("/reports", async (_req, res) => {
     const rows = await db.userReport.findMany({
         where: { reason: { not: INTEGRITY_REVIEW_REASON } },
@@ -526,33 +531,94 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
           reporter: { select: { id: true, name: true } },
           target: { select: { id: true, name: true } },
           evidence: { select: { id: true, state: true } },
+          safetyCancellation: { select: { swapId: true, outcome: true, requesterEligible: true, receiverEligible: true } },
         },
         orderBy: { createdAt: "desc" },
       });
-    const pictured = await picturedStudents(db, [...new Set(rows.map(report => report.target.id))]);
+    const targets = [...new Set(rows.map(report => report.target.id))];
+    const [pictured, holds] = await Promise.all([
+      picturedStudents(db, targets),
+      targets.length ? db.identityRestriction.findMany({
+        where: { userId: { in: targets }, expiresAt: { gt: new Date() } }, distinct: ["userId"],
+        select: { userId: true, expiresAt: true },
+      }) : [],
+    ]);
+    const holdEnd = new Map(holds.map(hold => [hold.userId, hold.expiresAt]));
     res.json(rows.map(({evidence: attachment, ...report}) => ({
       ...report, target: { ...report.target, hasAvatar: pictured.has(report.target.id) },
       hasEvidence: attachment?.state === "ATTACHED",
+      identityRestrictionUntil: holdEnd.get(report.target.id) ?? null,
     })));
   });
+  router.get("/reports/:id/safety-evidence", async (req, res) => {
+    const reportId = String(req.params.id);
+    const rawBefore = req.query.before;
+    const report = await db.userReport.findFirst({
+      where: { id: reportId, reason: SAFETY_REASON },
+      select: { targetId: true, safetyCancellation: { select: {
+        swapId: true, swap: { select: { request: { select: { message: true } } } },
+      } } },
+    });
+    if (!report?.safetyCancellation) throw new HttpError(404, "Safety cancellation review not found.");
+    const swapId = report.safetyCancellation.swapId;
+    const anchor = rawBefore === undefined ? null : await db.message.findFirst({
+      where: { id: text(rawBefore, "Message cursor"), swapId }, select: { id: true, createdAt: true },
+    });
+    if (rawBefore !== undefined && !anchor) throw new HttpError(422, "Invalid evidence page.");
+    const messages = await db.message.findMany({
+      where: { swapId, ...(anchor ? { OR: [{ createdAt: { lt: anchor.createdAt } },
+        { createdAt: anchor.createdAt, id: { lt: anchor.id } }] } : {}) },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: 51,
+      select: { id: true, content: true, senderId: true, createdAt: true },
+    });
+    await db.adminAudit.create({ data: {
+      administratorId: actor(req), reportId, subjectUserId: report.targetId, action: "SAFETY_EVIDENCE_VIEW",
+    } });
+    const decision = await db.adminAudit.findFirst({
+      where: { reportId, action: "SAFETY_CANCELLATION_REVIEW" }, select: { explanation: true },
+    });
+    res.set("Cache-Control", "private, no-store").json({
+      messages: messages.slice(0, 50), hasOlder: messages.length > 50, decisionReason: decision?.explanation,
+      requestMessage: report.safetyCancellation.swap.request?.message ?? null,
+    });
+  });
+  router.patch("/reports/:id/safety-decision", async (req, res) => {
+    onlyKeys(req.body, ["outcome", "reason"]);
+    const outcome = req.body.outcome as SafetyOutcome;
+    if (!safetyOutcomes.includes(outcome)) throw new HttpError(422, "Choose a supported safety review outcome.");
+    await decideSafetyCancellation(db, String(req.params.id), actor(req), outcome, text(req.body.reason, "Decision reason", 250));
+    res.json({ message: "Safety decision recorded." });
+  });
   router.patch("/reports/:id", async (req, res) => {
-    onlyKeys(req.body, ["status", "resolution"]);
+    onlyKeys(req.body, ["status", "resolution", "retainIdentityRestriction"]);
+    const retain = req.body.retainIdentityRestriction;
+    if (retain !== undefined && (typeof retain !== "boolean" || (retain && req.body.status !== "RESOLVED")))
+      throw new HttpError(422, "A retained identity restriction requires a resolved finding.");
     if (!["RESOLVED", "DISMISSED"].includes(req.body.status))
       throw new HttpError(422, "Choose RESOLVED or DISMISSED.");
-    const result = await db.userReport.updateMany({
-      where: {
-        id: String(req.params.id),
-        status: "PENDING",
-        reason: { not: INTEGRITY_REVIEW_REASON },
-      },
-      data: {
-        status: req.body.status,
-        resolution: text(req.body.resolution, "Resolution", 2000),
-        resolvedById: actor(req),
-        resolvedAt: new Date(),
-      },
+    const reportId = String(req.params.id);
+    const resolution = text(req.body.resolution, "Resolution", 2000);
+    const report = await db.userReport.findFirst({
+      where: { id: reportId, status: "PENDING", reason: { notIn: [INTEGRITY_REVIEW_REASON, SAFETY_REASON] } },
+      select: { targetId: true },
     });
-    if (!result.count) throw new HttpError(409, "Pending report not found.");
+    if (!report) throw new HttpError(409, "Pending report not found.");
+    await transaction(db, async tx => {
+      await tx.$queryRaw`SELECT id FROM User WHERE id = ${report.targetId} FOR UPDATE`;
+      const result = await tx.userReport.updateMany({
+        where: { id: reportId, status: "PENDING" },
+        data: { status: req.body.status, resolution, resolvedById: actor(req), resolvedAt: new Date() },
+      });
+      if (!result.count) throw new HttpError(409, "Pending report not found.");
+      if (retain) {
+        const restriction = await tx.identityRestriction.updateMany({
+          where: { userId: report.targetId, expiresAt: { gt: new Date() } }, data: { retainedAfterFinding: true },
+        });
+        if (!restriction.count) throw new HttpError(409, "No active identity restriction to retain.");
+        await tx.adminAudit.create({ data: { administratorId: actor(req), reportId, subjectUserId: report.targetId, action: "RETAIN_IDENTITY_RESTRICTION" } });
+      }
+      await clearResolvedIdentityHold(tx, report.targetId);
+    });
     res.json({ message: "Report disposition saved." });
   });
   return router;

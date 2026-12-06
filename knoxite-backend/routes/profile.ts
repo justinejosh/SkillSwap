@@ -6,6 +6,7 @@ import { actor } from "../middleware/authMiddleware";
 import { HttpError, onlyKeys, text } from "../lib/http";
 import { portfolioSelect, publicPortfolio } from "../services/portfolios";
 import { loadUserMetrics } from "../services/userMetrics";
+import { lockLiveStudent } from "../services/deletedAccounts";
 import { transaction } from "../lib/transaction";
 import { listSkillCatalog, resolveSkill, resolveStudentPreset } from "../services/skillCatalog";
 
@@ -129,7 +130,10 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
       data.programId = programId;
       data.yearLevelId = yearLevelId;
     }
-    await db.user.update({ where: { id: actor(req) }, data });
+    await transaction(db, async tx => {
+      await lockLiveStudent(tx, actor(req));
+      await tx.user.update({ where: { id: actor(req) }, data });
+    });
     res.json({ message: "Profile updated." });
   });
   for (const type of ["offer", "want"] as const) {
@@ -139,6 +143,7 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
         throw new HttpError(422, "Choose a predefined skill using its preset key or canonical Skill ID. Free-text skill submission is disabled.");
       onlyKeys(req.body, student ? ["presetKey", "skillId"] : ["name", "category", "presetKey", "skillId"]);
       const result = await transaction(db, async (tx) => {
+        await lockLiveStudent(tx, actor(req));
         const skill = student || req.body.skillId !== undefined
           ? await resolveStudentPreset(tx, req.body)
           : await resolveSkill(tx, req.body);
@@ -211,6 +216,7 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
     if (type !== "offer" && type !== "want")
       throw new HttpError(422, "Invalid skill relationship.");
     await transaction(db, async (tx) => {
+      await lockLiveStudent(tx, actor(req));
       if (type === "offer")
         await tx.userOfferedSkill.updateMany({
           where: { userId: actor(req), skillId },

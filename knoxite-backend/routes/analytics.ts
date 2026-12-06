@@ -1,3 +1,4 @@
+import { isDeletedAccountEmail } from "../services/deletedAccounts";
 import { overviewReviewWhere } from "../services/reviewReporting";
 import express from "express";
 import { PrismaClient } from "@prisma/client";
@@ -40,7 +41,7 @@ export function analyticsRouter(db: PrismaClient) {
     const [users, swaps, skills, totalReviews] = await Promise.all([
       db.user.findMany({
         where: { role: "USER" },
-        select: { id: true, createdAt: true },
+        select: { id: true, createdAt: true, email: true },
       }),
       db.swap.findMany({
         select: {
@@ -54,6 +55,7 @@ export function analyticsRouter(db: PrismaClient) {
           integrityVerified: true,
           completedAt: true,
           cancelledAt: true,
+          cancellation: { select: { requesterEligible: true, receiverEligible: true } },
           requesterApprovedAt: true,
           receiverApprovedAt: true,
         },
@@ -101,45 +103,33 @@ export function analyticsRouter(db: PrismaClient) {
       const end = new Date(
         Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1),
       );
-      const concluded = swaps.filter((s) => {
+      let concluded = 0, completed = 0, excluded = 0;
+      for (const s of swaps) {
         const date =
           s.status === "COMPLETED"
             ? s.completedAt
             : s.status === "CANCELLED"
               ? s.cancelledAt
               : null;
-        return (
-          s.integrityVerified &&
-          s.requesterApprovedAt &&
-          s.receiverApprovedAt &&
-          date &&
-          date >= start &&
-          date < end &&
-          // Use the existing exchange-outcome gate, also used by WRMR and
-          // integrity review, rather than treating the status flag as proof.
-          aggregateMetrics([s.requesterId], [s]).get(s.requesterId)!
-            .eligibleConcludedSwaps === 1
-        );
-      });
-      const completed = concluded.filter(
-        (s) => s.status === "COMPLETED",
-      ).length;
-      const dated = swaps.filter(s => {
-        const date = s.status === "COMPLETED" ? s.completedAt : s.status === "CANCELLED" ? s.cancelledAt : null;
-        return date && date >= start && date < end;
-      });
+        if (!date || date < start || date >= end) continue;
+        const participants = [...aggregateMetrics([s.requesterId, s.receiverId], [s]).values()];
+        const units = participants.reduce((sum, m) => sum + m.eligibleConcludedSwaps, 0) / 2;
+        concluded += units;
+        completed += s.status === "COMPLETED" ? units : 0;
+        excluded += 1 - units;
+      }
       return {
         period: start.toISOString().slice(0, 7),
-        rate: concluded.length ? (completed / concluded.length) * 100 : null,
+        rate: concluded ? (completed / concluded) * 100 : null,
         completed,
-        eligibleConcluded: concluded.length,
-        eligibleCancelled: concluded.length - completed,
-        excludedConcluded: dated.length - concluded.length,
+        eligibleConcluded: concluded,
+        eligibleCancelled: concluded - completed,
+        excludedConcluded: excluded,
       };
     });
     res.json({
       systemHealth: {
-        totalUsers: users.length,
+        totalUsers: users.filter(user => !isDeletedAccountEmail(user.email)).length,
         totalSwaps: swaps.length,
         totalReviews,
       },

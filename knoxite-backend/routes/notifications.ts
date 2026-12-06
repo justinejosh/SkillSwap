@@ -1,3 +1,4 @@
+import { lockLiveStudent } from "../services/deletedAccounts";
 import express from "express";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { HttpError, onlyKeys } from "../lib/http";
@@ -94,7 +95,7 @@ export function notificationsRouter(db: PrismaClient) {
     const userId = actor(req);
     const selected = [...new Set<string>(ids)].sort();
     await db.$transaction(async tx => {
-      await tx.$queryRaw`SELECT id FROM User WHERE id = ${userId} FOR UPDATE`;
+      await lockLiveStudent(tx, userId);
       const authorized = new Set((await collectEvents(tx, userId)).map(event => event.id));
       if (selected.some(id => !authorized.has(id))) throw new HttpError(404, "Some activity has changed. Reload and try again.");
       await tx.notificationState.createMany({ data: selected.map(eventId => ({ userId, eventId })), skipDuplicates: true });

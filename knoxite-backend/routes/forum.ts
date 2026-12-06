@@ -1,4 +1,5 @@
 import { moderationReason } from "../services/moderationAudit";
+import { lockLiveStudent } from "../services/deletedAccounts";
 import express from "express";
 import { PrismaClient } from "@prisma/client";
 import { actor } from "../middleware/authMiddleware";
@@ -18,18 +19,16 @@ export function forumRouter(db: PrismaClient) {
   });
   router.post("/posts", async (req, res) => {
     onlyKeys(req.body, ["title", "content", "category"]);
-    res
-      .status(201)
-      .json(
-        await db.post.create({
-          data: {
-            authorId: actor(req),
-            title: text(req.body.title, "Title", 150),
-            content: text(req.body.content, "Content", 10000),
-            category: text(req.body.category ?? "GENERAL", "Category", 50),
-          },
-        }),
-      );
+    const post = await transaction(db, async tx => {
+      await lockLiveStudent(tx, actor(req));
+      return tx.post.create({ data: {
+        authorId: actor(req),
+        title: text(req.body.title, "Title", 150),
+        content: text(req.body.content, "Content", 10000),
+        category: text(req.body.category ?? "GENERAL", "Category", 50),
+      } });
+    });
+    res.status(201).json(post);
   });
   router.get("/posts/:id", async (req, res) => {
     const post = await db.post.findUnique({
@@ -48,12 +47,15 @@ export function forumRouter(db: PrismaClient) {
     const postId = String(req.params.id);
     const authorId = actor(req);
     const content = text(req.body.content, "Comment", 5000);
-    const comment = await createOnce(id,
-      () => db.comment.create({ data: { id, postId, authorId, content } }),
-      async id => {
-        const saved = await db.comment.findUnique({ where: { id } });
-        return saved?.authorId === authorId && saved.postId === postId && saved.content === content ? saved : null;
-      });
+    const comment = await transaction(db, async tx => {
+      await lockLiveStudent(tx, authorId);
+      return createOnce(id,
+        () => tx.comment.create({ data: { id, postId, authorId, content } }),
+        async id => {
+          const saved = await tx.comment.findUnique({ where: { id } });
+          return saved?.authorId === authorId && saved.postId === postId && saved.content === content ? saved : null;
+        });
+    });
     res.status(201).json(comment);
   });
   router.delete("/posts/:postId/comments/:commentId", async (req, res) => {
@@ -62,6 +64,7 @@ export function forumRouter(db: PrismaClient) {
     const review = req.userRole === "ADMIN" ? moderationReason(req.body ?? {}) : null;
     await transaction(db, async tx => {
       const postId = String(req.params.postId);
+      await lockLiveStudent(tx, userId);
       // Serialize reply removal with other removals of this thread. The existing
       // foreign key and atomic delete also protect concurrent thread deletion.
       await tx.$queryRaw`SELECT id FROM Post WHERE id = ${postId} FOR UPDATE`;
@@ -87,13 +90,14 @@ export function forumRouter(db: PrismaClient) {
     const userId = actor(req);
     onlyKeys(req.body ?? {}, []);
     const id = String(req.params.id);
-    const post = await db.post.findUnique({ where: { id }, select: { authorId: true } });
-    if (!post) throw new HttpError(404, "Post not found.");
-    if (post.authorId !== userId && req.userRole !== "ADMIN")
-      throw new HttpError(403, "Only the author or an administrator can delete this post.");
-    // Existing schema cascades only this post's comments. There are no stored likes,
-    // attachments or forum-notification relations to invent or orphan.
-    await db.post.delete({ where: { id } });
+    await transaction(db, async tx => {
+      await lockLiveStudent(tx, userId);
+      const post = await tx.post.findUnique({ where: { id }, select: { authorId: true } });
+      if (!post) throw new HttpError(404, "Post not found.");
+      if (post.authorId !== userId && req.userRole !== "ADMIN")
+        throw new HttpError(403, "Only the author or an administrator can delete this post.");
+      await tx.post.delete({ where: { id } });
+    });
     res.json({ message: "Thread removed." });
   });
   return router;

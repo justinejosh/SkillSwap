@@ -1,3 +1,5 @@
+import { lockLiveStudent } from "../services/deletedAccounts";
+import { cancelExchangeForSafety } from "../services/safetyCancellation";
 import express from "express";
 import {
   actualCompletionTime,
@@ -56,8 +58,7 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
       throw new HttpError(422, "You cannot swap with yourself.");
 
     const result = await transaction(db, async (tx) => {
-      for (const id of [requesterId, receiverId].sort())
-        await tx.$queryRaw`SELECT id FROM User WHERE id = ${id} FOR UPDATE`;
+      for (const id of [requesterId, receiverId].sort()) await lockLiveStudent(tx, id);
 
       const receiver = await tx.user.findFirst({
         where: { id: receiverId, role: "USER", isSuspended: false },
@@ -131,10 +132,16 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
         },
         include: {
           ...swapInclude,
+          requester: { select: { ...peerSelect, accountDeletion: { select: { userId: true } } } },
+          receiver: { select: { ...peerSelect, accountDeletion: { select: { userId: true } } } },
           linkedSwap: { select: { id: true, status: true } },
         },
         orderBy: { createdAt: "desc" },
-      }),
+      }).then(rows => rows.map(row => {
+        const { accountDeletion: requesterDeleted, ...requester } = row.requester;
+        const { accountDeletion: receiverDeleted, ...receiver } = row.receiver;
+        return { ...row, requester, receiver, message: requesterDeleted || receiverDeleted ? null : row.message };
+      })),
     );
   });
 
@@ -144,8 +151,12 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
     if (status !== "ACCEPTED" && status !== "REJECTED")
       throw new HttpError(422, "Only accept or reject is allowed here.");
 
+    const id = String(req.params.id);
+    const participants = await db.swapRequest.findUnique({ where: { id }, select: { requesterId: true, receiverId: true } });
+    if (!participants) throw new HttpError(404, "Request not found.");
+    if (participants.receiverId !== actor(req)) throw new HttpError(403, "Only the receiving student can accept or reject.");
     const result = await transaction(db, async (tx) => {
-      const id = String(req.params.id);
+      for (const student of [participants.requesterId, participants.receiverId].sort()) await lockLiveStudent(tx, student);
       await tx.$queryRaw`SELECT id FROM SwapRequest WHERE id = ${id} FOR UPDATE`;
       const request = await tx.swapRequest.findUnique({
         where: { id },
@@ -258,6 +269,13 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
         orderBy: { updatedAt: "desc" },
       }),
     );
+  });
+
+  swaps.post("/:id/safety-cancellation", async (req, res) => {
+    onlyKeys(req.body, ["description"]);
+    const details = text(req.body.description ?? "", "Details", 4000, true);
+    const result = await cancelExchangeForSafety(db, String(req.params.id), actor(req), details);
+    res.json(result);
   });
 
   swaps.delete("/cancel/:type/:id", async (req, res) => {

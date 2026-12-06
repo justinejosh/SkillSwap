@@ -28,6 +28,8 @@ test("distinctive vulgar roots are blocked when embedded or commonly obfuscated"
 test("a direct chat POST rejects embedded abuse before it reaches storage", async () => {
   const messages: string[] = [];
   const db = {
+    $transaction: async (run: (tx: unknown) => Promise<unknown>) => run(db),
+    $queryRaw: async () => [{ id: "swap" }],
     swap: { findUnique: async () => ({ id: "swap", requesterId: "sender", receiverId: "receiver", status: "CONFIRMED" }) },
     message: { create: async ({ data }: { data: { content: string } }) => { messages.push(data.content); return data; } },
   };

@@ -1,5 +1,6 @@
 import { AssessmentLevel, Prisma, PrismaClient } from "@prisma/client";
 import { HttpError } from "../lib/http";
+import { lockLiveStudent } from "./deletedAccounts";
 import { lockOffering, transaction } from "../lib/transaction";
 import {
   allowance,
@@ -169,6 +170,7 @@ export async function startAssessment(
   access: AssessmentAccess = {},
 ) {
   const id = await transaction(db, async (tx) => {
+    await lockLiveStudent(tx, userId);
     await lockOffering(tx, offeringId);
     const offering = await tx.userOfferedSkill.findFirst({
       where: { id: offeringId, userId, isActive: true },
@@ -288,6 +290,7 @@ export async function submitAssessment(
       select: { offeringId: true },
     });
     if (!owned) throw new HttpError(404, "Attempt not found.");
+    await lockLiveStudent(tx, userId);
     await lockOffering(tx, owned.offeringId);
     const a = await tx.assessmentAttempt.findUniqueOrThrow({
       where: { id },

@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import { restrictionKeyId } from "./deletedAccounts";
 import { AppConfig } from "../lib/config";
 
 // Inspection only. Startup must never migrate, backfill, or approve notices.
@@ -24,6 +25,14 @@ export async function assertRuntimeSchema(db: PrismaClient, config: AppConfig) {
   if (Number(activity[0]?.count) !== 2) throw new Error("Notification state schema is unavailable. Reviewed migration required; startup refused.");
   const proposal = await db.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*) AS count FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='Swap' AND COLUMN_NAME IN ('sessionProposedAt','sessionProposedById') AND IS_NULLABLE='YES'`;
   if (Number(proposal[0]?.count) !== 2) throw new Error("Session proposal schema is unavailable. Reviewed migration required; startup refused.");
+  const deletion = await db.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*) AS count FROM information_schema.tables WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('AccountDeletion','IdentityRestriction','SwapCancellation') AND TABLE_TYPE='BASE TABLE'`;
+  if (Number(deletion[0]?.count) !== 3) throw new Error("Account deletion and cancellation schema is unavailable. Reviewed migration required; startup refused.");
+  const key = config.accountDeletion?.fingerprintKey;
+  const unrecognized = await db.identityRestriction.findFirst({
+    where: { expiresAt: { gt: new Date() }, ...(key ? { keyId: { not: restrictionKeyId(key) } } : {}) },
+    select: { userId: true },
+  });
+  if (unrecognized) throw new Error("Active identity restrictions require the existing fingerprint key; startup refused.");
   if (config.sessionTimeouts) {
     const columns = await db.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*) AS count FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='AuthSession' AND COLUMN_NAME='lastInteractiveAt' AND DATA_TYPE='datetime' AND IS_NULLABLE='YES'`;
     if (Number(columns[0]?.count) !== 1) throw new Error("Session policy schema is unavailable; startup refused.");

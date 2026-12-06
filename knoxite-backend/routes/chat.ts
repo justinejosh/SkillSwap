@@ -3,6 +3,8 @@ import { Prisma, PrismaClient } from "@prisma/client";
 import { actor } from "../middleware/authMiddleware";
 import { HttpError, onlyKeys, text } from "../lib/http";
 import { assertParticipant } from "./swaps";
+import { lockLiveStudent } from "../services/deletedAccounts";
+import { lockSwap, transaction } from "../lib/transaction";
 import { validateChatContent } from "../services/chatContent";
 import { clientSubmissionId, createOnce } from "../services/clientSubmission";
 export function chatRouter(db: PrismaClient) {
@@ -44,8 +46,9 @@ export function chatRouter(db: PrismaClient) {
     swapId: string,
     userId: string,
     partnerId: string,
+    client: Prisma.TransactionClient = db,
   ) {
-    const swap = await db.swap.findUnique({ where: { id: swapId } });
+    const swap = await client.swap.findUnique({ where: { id: swapId } });
     if (!swap) throw new HttpError(404, "Swap not found.");
     assertParticipant(swap, userId);
     if (
@@ -59,21 +62,21 @@ export function chatRouter(db: PrismaClient) {
     onlyKeys(req.body, ["swapId", "receiverId", "content", "submissionId"]);
     const swapId = text(req.body.swapId, "Swap");
     const receiverId = text(req.body.receiverId, "Receiver");
-    const swap = await conversation(swapId, actor(req), receiverId);
-    if (!["PENDING_AGREEMENT", "CONFIRMED"].includes(swap.status))
-      throw new HttpError(
-        409,
-        "This conversation is read-only because the exchange has ended.",
-      );
     const id = clientSubmissionId(req.body.submissionId);
     const senderId = actor(req);
     const content = validateChatContent(req.body.content);
-    const message = await createOnce(id,
-      () => db.message.create({ data: { id, swapId, senderId, receiverId, content } }),
-      async id => {
-        const saved = await db.message.findUnique({ where: { id } });
-        return saved?.senderId === senderId && saved.receiverId === receiverId && saved.swapId === swapId && saved.content === content ? saved : null;
-      });
+    const message = await transaction(db, async tx => {
+      await lockSwap(tx, swapId);
+      const swap = await conversation(swapId, senderId, receiverId, tx);
+      if (!["PENDING_AGREEMENT", "CONFIRMED"].includes(swap.status))
+        throw new HttpError(409, "This conversation is read-only because the exchange has ended.");
+      return createOnce(id,
+        () => tx.message.create({ data: { id, swapId, senderId, receiverId, content } }),
+        async id => {
+          const saved = await tx.message.findUnique({ where: { id } });
+          return saved?.senderId === senderId && saved.receiverId === receiverId && saved.swapId === swapId && saved.content === content ? saved : null;
+        });
+    });
     res.status(201).json(message);
   });
   router.get("/conversation/:partnerId", async (req, res) => {
@@ -101,21 +104,24 @@ export function chatRouter(db: PrismaClient) {
     const throughMessageId = text(req.body.throughMessageId, "Message");
     const { seen } = req.body;
     if (typeof seen !== "boolean") throw new HttpError(422, "Choose a delivery or seen acknowledgement.");
-    await conversation(swapId, receiverId, senderId);
-    const anchor = await db.message.findFirst({
-      where: { id: throughMessageId, swapId, senderId, receiverId },
-      select: { id: true, createdAt: true },
-    });
-    if (!anchor) throw new HttpError(404, "Message unavailable for acknowledgement.");
+    await transaction(db, async tx => {
+      await lockLiveStudent(tx, receiverId);
+      await conversation(swapId, receiverId, senderId, tx);
+      const anchor = await tx.message.findFirst({
+        where: { id: throughMessageId, swapId, senderId, receiverId },
+        select: { id: true, createdAt: true },
+      });
+      if (!anchor) throw new HttpError(404, "Message unavailable for acknowledgement.");
 
-    // MySQL records the first acknowledgement and preserves it across retries.
-    await db.$executeRaw`
-      UPDATE Message
-      SET deliveredAt = COALESCE(deliveredAt, UTC_TIMESTAMP(3)),
-          seenAt = CASE WHEN ${seen} THEN COALESCE(seenAt, GREATEST(UTC_TIMESTAMP(3), deliveredAt)) ELSE seenAt END
-      WHERE swapId = ${swapId} AND receiverId = ${receiverId} AND senderId = ${senderId}
-        AND (createdAt < ${anchor.createdAt} OR (createdAt = ${anchor.createdAt} AND id <= ${anchor.id}))
-        AND (deliveredAt IS NULL OR (${seen} AND seenAt IS NULL))`;
+      // MySQL records the first acknowledgement and preserves it across retries.
+      await tx.$executeRaw`
+        UPDATE Message
+        SET deliveredAt = COALESCE(deliveredAt, UTC_TIMESTAMP(3)),
+            seenAt = CASE WHEN ${seen} THEN COALESCE(seenAt, GREATEST(UTC_TIMESTAMP(3), deliveredAt)) ELSE seenAt END
+        WHERE swapId = ${swapId} AND receiverId = ${receiverId} AND senderId = ${senderId}
+          AND (createdAt < ${anchor.createdAt} OR (createdAt = ${anchor.createdAt} AND id <= ${anchor.id}))
+          AND (deliveredAt IS NULL OR (${seen} AND seenAt IS NULL))`;
+    });
     res.status(204).end();
   });
   return router;

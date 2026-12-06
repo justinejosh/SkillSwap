@@ -1,5 +1,6 @@
 import { randomUUID, createHash } from "node:crypto";
 import { PrismaClient } from "@prisma/client";
+import { lockLiveStudent } from "./deletedAccounts";
 import { transaction } from "../lib/transaction";
 import { HttpError } from "../lib/http";
 import { EvidenceStorage } from "./privateEvidenceStorage";
@@ -18,6 +19,7 @@ export class ReportEvidenceService {
     try {
       await this.storage.put(objectKey, bytes);
       return await transaction(this.db, async tx => {
+        for (const id of [data.reporterId, data.targetId].sort()) await lockLiveStudent(tx, id);
         const report = await tx.userReport.create({ data, select: { id: true, status: true } });
         const attached = await tx.reportEvidence.updateMany({ where: { id, reportId: null, state: "PENDING" }, data: { reportId: report.id, state: "ATTACHED" } });
         if (attached.count !== 1) throw new Error("Evidence attachment changed.");

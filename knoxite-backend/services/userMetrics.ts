@@ -27,6 +27,7 @@ export interface MetricOutcome {
   sessions: number;
   requesterSessions: number;
   receiverSessions: number;
+  cancellation?: { requesterEligible: boolean; receiverEligible: boolean } | null;
   reviews: Array<{
     reviewerId: string;
     revieweeId: string;
@@ -83,6 +84,8 @@ export function aggregateMetrics(
     for (const id of people) {
       const a = accum.get(id);
       if (!a) continue;
+      if (s.status === "CANCELLED" && s.cancellation &&
+        !(s.requesterId === id ? s.cancellation.requesterEligible : s.cancellation.receiverEligible)) continue;
       if (!reliable) {
         a.legacy++;
         continue;
@@ -170,6 +173,7 @@ export async function loadMetricOutcomes(
       sessions: true,
       requesterSessions: true,
       receiverSessions: true,
+      cancellation: { select: { requesterEligible: true, receiverEligible: true } },
       reviews: {
         select: {
           reviewerId: true,

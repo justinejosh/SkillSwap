@@ -8,7 +8,7 @@ import { errorHandler } from "../lib/http";
 test("reports remain authenticated and reject unconfigured image payloads, public URLs and self reports",async()=>{
   let userId:string|undefined="reporter";let role:"USER"|"ADMIN"="USER";const saved:any[]=[];
   const users = new Map([["reporter", "USER"], ["peer", "USER"], ["staff", "ADMIN"]]);
-  const db:any={user:{findFirst:async({where}:any)=>{
+  const db:any={$transaction:async(run:any)=>run(db),$queryRaw:async(_sql:unknown,id:string)=>users.has(id)?[{email:id+"@fixture.invalid"}]:[],user:{findFirst:async({where}:any)=>{
     const id=where.id.toLowerCase();
     return users.get(id) === where.role ? {id} : null;
   }},userReport:{create:async({data}:any)=>{saved.push(data);return{id:"report",status:"PENDING"};},findMany:async({where}:any)=>saved.filter(r=>r.reporterId===where.reporterId)}};

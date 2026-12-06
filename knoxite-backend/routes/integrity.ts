@@ -1,3 +1,4 @@
+import { clearResolvedIdentityHold } from "../services/safetyCancellation";
 import express from "express";
 import { PrismaClient } from "@prisma/client";
 import { actor } from "../middleware/authMiddleware";
@@ -121,7 +122,10 @@ export function integrityRouter(db: PrismaClient) {
       throw new HttpError(422, "Choose a neutral review disposition.");
     const notes = text(req.body.notes, "Disposition notes", 3000);
     const id = String(req.params.id);
+    const review = await db.userReport.findFirst({ where: { id, reason: INTEGRITY_REVIEW_REASON }, select: { targetId: true } });
+    if (!review) throw new HttpError(404, "Integrity review not found.");
     await transaction(db, async (tx) => {
+      await tx.$queryRaw`SELECT id FROM User WHERE id = ${review.targetId} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM UserReport WHERE id = ${id} FOR UPDATE`;
       const row = await tx.userReport.findFirst({
         where: { id, reason: INTEGRITY_REVIEW_REASON },
@@ -164,6 +168,7 @@ export function integrityRouter(db: PrismaClient) {
           resolvedAt: disposition === "FOLLOW_UP" ? null : new Date(),
         },
       });
+      if (disposition !== "FOLLOW_UP") await clearResolvedIdentityHold(tx, review.targetId);
     });
     res.json({
       message:

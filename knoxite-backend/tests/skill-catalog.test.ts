@@ -116,7 +116,8 @@ test("only exact skill-linked published/validated fixtures provide assessment av
 });
 test("advanced starts require both Amateur and actual basic-pass evidence; no bank remains unavailable", async () => {
   let tier = "NOT_ASSESSED", passed = 0;
-  const tx = { $queryRaw: async () => [], userOfferedSkill: { findFirst: async () => ({ id: "offering", skillId: "skill", tier, isActive: true }) }, assessmentAttempt: { findMany: async () => [], count: async () => passed }, assessmentVersion: { findFirst: async () => null } };
+  const tx = { $queryRaw: async (sql: TemplateStringsArray) => sql.join("").includes("SELECT email FROM User")
+    ? [{ email: "owner@fixture.invalid" }] : [], userOfferedSkill: { findFirst: async () => ({ id: "offering", skillId: "skill", tier, isActive: true }) }, assessmentAttempt: { findMany: async () => [], count: async () => passed }, assessmentVersion: { findFirst: async () => null } };
   const db = { $transaction: async (fn: any) => fn(tx) } as any;
   await assert.rejects(startAssessment(db, "offering", "owner", "ADVANCED", { advancedAssessmentsEnabled: true }), (e: any) => e.status === 403);
   tier = "AMATEUR";
