@@ -51,7 +51,7 @@ test("first onboarding completion offers practice once and restores focus on dis
   await expect(invitation).toContainText("Fictional exchange. No real data is created.");
   await invitation.getByRole("button", { name: info.project.name === "mobile" ? "Close" : "Maybe later", exact: true }).click();
   await expect(invitation).toBeHidden();
-  await expect(page.getByRole("button", { name: "How Knoxite Works" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Help & Support" })).toBeFocused();
   expect(await page.evaluate(() => localStorage.getItem("knoxite:practice-invitation:v1:tour-student"))).toBe("dismissed");
   await page.reload();await expect(page.locator("#tour-knoxhub")).toBeVisible();await expect(page.locator(".driver-overlay")).toHaveCount(0);
   await expect(invitation).toHaveCount(0);
@@ -72,7 +72,7 @@ test("first onboarding invitation starts practice after closing and remembers ac
   await expect(page.getByRole("complementary", { name: "Practice instructions" })).toBeVisible();
   await expect(page.locator(".driver-overlay")).toHaveCount(0);
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("button", { name: "How Knoxite Works" })).toBeFocused();
+  await expect(page.getByRole("button", { name: "Help & Support" })).toBeFocused();
   expect(await page.evaluate(() => localStorage.getItem("knoxite:practice-invitation:v1:tour-student"))).toBe("accepted");
   await expect(invitation).toHaveCount(0);
 });
@@ -119,7 +119,7 @@ test("onboarding follows the verified student in a shared browser and can be rep
   await fixture(page);
   await page.goto("/dashboard");
   await expectTarget(page, "tour-knoxhub");
-  const help = page.getByRole("button", { name: "How Knoxite Works" });
+  const help = page.getByRole("button", { name: "Help & Support" });
   await help.dispatchEvent("click");
   await expect(page.getByRole("dialog", { name: "How Knoxite Works" })).toHaveCount(0);
   await page.keyboard.press("Escape");
@@ -133,8 +133,8 @@ test("onboarding follows the verified student in a shared browser and can be rep
   await page.getByRole("button", { name: "Skip tutorial" }).click();
   await expect(page.locator(".driver-overlay")).toHaveCount(0);
   await page.reload();
-  await page.getByRole("button", { name: "How Knoxite Works" }).click();
-  await page.getByRole("button", { name: "Replay onboarding tour" }).click();
+  await page.getByRole("button", { name: "Help & Support" }).click();
+  await page.getByRole("menuitem", { name: "Replay Onboarding Tour" }).click();
   await expectTarget(page, "tour-knoxhub");
   await page.screenshot({ path: info.outputPath("account-onboarding-replay.png") });
   await finishOnboarding(page);

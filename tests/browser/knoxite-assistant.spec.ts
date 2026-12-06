@@ -26,22 +26,34 @@ async function studentFixture(page: Page, theme: "light" | "dark") {
   return requests;
 }
 
-const helpTrigger = (page: Page) => page.getByRole("button", { name: "How Knoxite Works" });
+const helpTrigger = (page: Page) => page.getByRole("button", { name: "Help & Support" });
+const assistantEntry = (page: Page) => page.getByRole("menuitem", { name: "Knoxite Assistant" });
 
 for (const theme of ["light", "dark"] as const) {
   test(`assistant answers questions locally in ${theme}`, async ({ page }, info) => {
     const requests = await studentFixture(page, theme);
     await page.goto("/dashboard");
     await helpTrigger(page).click();
-    const entry = page.getByRole("button", { name: "Knoxite Assistant" });
+    const menu = page.getByRole("menu", { name: "Help & Support" });
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await menu.screenshot({ path: info.outputPath("help-menu.png"), animations: "disabled" });
+    const entry = assistantEntry(page);
     await entry.focus();
     await page.keyboard.press("Enter");
     const assistant = page.getByRole("dialog", { name: "Knoxite Assistant" });
     const search = assistant.getByRole("searchbox");
     await expect(search).toBeFocused();
     await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^(?!.*\bdark\b).*$/);
-    await expect(assistant.getByRole("heading", { name: "Suggested questions" })).toBeVisible();
-    await assistant.screenshot({ path: info.outputPath("suggested.png"), animations: "disabled" });
+    const capture = (name: string) => assistant.screenshot({ path: info.outputPath(name + ".png"), animations: "disabled" });
+    await expect(assistant.getByRole("tab", { name: "Suggested" })).toHaveAttribute("aria-selected", "true");
+    await capture("suggested");
+    const bounds = await assistant.boundingBox();
+    const allTopics = assistant.getByRole("tab", { name: "All Topics" });
+    await assistant.getByRole("tab", { name: "Suggested" }).press("ArrowRight");
+    await expect(allTopics).toHaveAttribute("aria-selected", "true");
+    await expect(assistant.getByRole("region", { name: "Getting started" })).toBeVisible();
+    expect(await assistant.boundingBox()).toEqual(bounds);
+    await capture("all-topics");
 
     await search.fill("  PaAnO MaG i-CONFIRM? ");
     const confirmation = assistant.getByRole("button", { name: "How do I confirm a session?" });
@@ -49,6 +61,8 @@ for (const theme of ["light", "dark"] as const) {
     await page.keyboard.press("Space");
     await expect(confirmation).toHaveAttribute("aria-expanded", "true");
     await expect(assistant.getByText(/Your partner confirms it separately/)).toBeVisible();
+    expect(await assistant.boundingBox()).toEqual(bounds);
+    await capture("expanded-answer");
     const related = assistant.getByRole("button", { name: "When can I rate my partner and finish the exchange?" });
     await related.click();
     const expanded = assistant.getByRole("button", { name: "When can I rate my partner and finish the exchange?" });
@@ -56,6 +70,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(expanded).toHaveAttribute("aria-expanded", "true");
     await expect(assistant.getByRole("region", { name: "Leaderboards" })).toBeVisible();
 
+    await capture("related-question");
     await search.fill("AsSeSsMeNt");
     await expect(assistant.getByRole("button", { name: "Are skill assessments required?" })).toBeVisible();
     await search.fill("PAGSUSULIT");
@@ -72,20 +87,28 @@ for (const theme of ["light", "dark"] as const) {
     await expect(assistant.getByText(/If it is absent, self-service deletion is unavailable/)).toBeVisible();
     await expect(assistant.getByRole("link", { name: "Read the Privacy Notice" })).toHaveAttribute("href", "/privacy");
     expect(await assistant.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
-    await assistant.screenshot({ path: info.outputPath("answer.png"), animations: "disabled" });
+    await capture("search-results");
 
     await search.fill("zzzunknownxyz");
     await expect(assistant.getByRole("status")).toContainText("No matching questions");
     await expect(confirmation).toHaveCount(0);
-    await assistant.getByRole("button", { name: "Back to Help" }).click();
-    await expect(entry).toBeFocused();
-    await entry.click();
+    await capture("empty-results");
     await assistant.getByRole("button", { name: "Read the swap guide" }).click();
     await expect(page.getByText("How to complete a skill swap", { exact: true })).toBeFocused();
     await expect(page.getByRole("list", { name: "Skill swap steps" })).toBeVisible();
-    await entry.click();
+    const guide = page.getByRole("dialog", { name: "How Knoxite Works" });
+    await guide.screenshot({ path: info.outputPath("guide-expanded.png"), animations: "disabled" });
+    await guide.getByRole("button", { name: "Open Knoxite Assistant" }).click();
+    await expect(search).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(assistant).toBeHidden();
+    await expect(helpTrigger(page)).toBeFocused();
+    await helpTrigger(page).click();
+    await menu.getByRole("menuitem", { name: "How Knoxite Works" }).click();
+    await expect(guide.getByRole("button", { name: "Skill matching" })).toHaveAttribute("aria-expanded", "false");
+    await expect(guide.getByRole("button", { name: "How to complete a skill swap" })).toHaveAttribute("aria-expanded", "false");
+    await guide.screenshot({ path: info.outputPath("guide-collapsed.png"), animations: "disabled" });
+    await page.keyboard.press("Escape");
     await expect(helpTrigger(page)).toBeFocused();
     expect(requests.filter(request => /^(?!GET )|auth\/methods|account\/deletion|chat\/conversation|\/api\/reports/.test(request))).toEqual([]);
 
@@ -106,10 +129,60 @@ test("assistant launches the existing isolated practice tutorial from KnoxHub", 
   await studentFixture(page, "light");
   await page.goto("/knox-hub");
   await helpTrigger(page).click();
-  await page.getByRole("button", { name: "Knoxite Assistant" }).click();
-  await page.getByRole("dialog", { name: "Knoxite Assistant" }).getByRole("button", { name: "Practice a skill swap" }).click();
+  await assistantEntry(page).click();
+  await page.getByRole("dialog", { name: "Knoxite Assistant" }).getByRole("button", { name: "Practice a Skill Swap" }).click();
   await expect(page).toHaveURL(/\/practice\/skill-swap$/);
   await expect(page.getByRole("heading", { name: "Find a compatible student" })).toBeVisible();
   await page.getByRole("button", { name: "Skip practice" }).click();
   await expect(helpTrigger(page)).toBeFocused();
+});
+
+test("short viewport scrolls only Help content and keeps controls in bounds", async ({ page }, info) => {
+  await page.setViewportSize(info.project.name === "mobile" ? { width: 320, height: 380 } : { width: 1024, height: 410 });
+  await studentFixture(page, "dark");
+  await page.goto("/dashboard");
+  await helpTrigger(page).click();
+  await assistantEntry(page).click();
+  const dialog = page.getByRole("dialog", { name: "Knoxite Assistant" });
+  await dialog.getByRole("tab", { name: "All Topics" }).click();
+  const body = dialog.locator("[data-help-scroll]");
+  const header = dialog.locator('[data-slot="dialog-header"]');
+  const footer = dialog.locator("[data-help-footer]");
+  const search = dialog.getByRole("searchbox");
+  const tabs = dialog.getByRole("tablist");
+  const controls = [header, search, tabs, footer, dialog];
+  await dialog.screenshot({ path: info.outputPath("short-viewport.png"), animations: "disabled" });
+  const initial = await Promise.all(controls.map(locator => locator.boundingBox()));
+  for (const box of initial) {
+    expect(box).not.toBeNull();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+    expect(box!.x).toBeGreaterThanOrEqual(0);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+  }
+  if (info.project.name === "mobile") {
+    const touch = await page.context().newCDPSession(page);
+    const content = (await body.boundingBox())!;
+    const x = content.x + content.width / 2;
+    const y = content.y + content.height - 10;
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: content.y + 10 }] });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.poll(() => body.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+    await touch.detach();
+  }
+  await body.hover();
+  await page.mouse.wheel(0, 420);
+  await expect.poll(() => body.evaluate(node => node.scrollTop)).toBeGreaterThan(0);
+  expect(await dialog.evaluate(node => ({ outerScroll: node.scrollTop, pageScroll: window.scrollY, widthFits: node.scrollWidth <= node.clientWidth })))
+    .toEqual({ outerScroll: 0, pageScroll: 0, widthFits: true });
+  expect(await Promise.all(controls.map(locator => locator.boundingBox()))).toEqual(initial);
+  await expect(footer.getByRole("button", { name: "Practice a Skill Swap" })).toBeInViewport();
+  await dialog.getByRole("tab", { name: "Suggested" }).click();
+  await expect.poll(() => body.evaluate(node => node.scrollTop)).toBe(0);
+  expect(await dialog.boundingBox()).toEqual(initial.at(-1));
+  await footer.getByRole("button", { name: "Read the swap guide" }).click();
+  const guide = page.getByRole("dialog", { name: "How Knoxite Works" });
+  expect(await guide.boundingBox()).toEqual(initial.at(-1));
+  await expect(guide.getByRole("button", { name: "Open Knoxite Assistant" })).toBeInViewport();
 });

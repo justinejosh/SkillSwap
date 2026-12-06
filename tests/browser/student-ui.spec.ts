@@ -419,15 +419,20 @@ for (const path of ["/dashboard", "/knox-hub"]) {
       expect((await card.boundingBox())!.height).toBe(collapsed);
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
       await expect(page.getByText("How matching works", { exact: true })).toHaveCount(0);
-      const help = page.getByRole("button", { name: "How Knoxite Works", exact: true });
+      const help = page.getByRole("button", { name: "Help & Support", exact: true });
       await help.focus(); await page.keyboard.press("Enter");
+      await page.getByRole("menuitem", { name: "How Knoxite Works" }).press("Enter");
       const helpDialog = page.getByRole("dialog", { name: "How Knoxite Works", exact: true });
+      await expect(helpDialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
+      await helpDialog.getByRole("button", { name: "Skill matching" }).click();
       await expect(helpDialog).toContainText("WRMR match scores");
+      await helpDialog.getByRole("button", { name: "Close", exact: true }).focus();
       await expect(helpDialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(helpDialog).toBeHidden();
       await expect(help).toBeFocused();
       await page.keyboard.press("Enter");
+      await page.getByRole("menuitem", { name: "How Knoxite Works" }).press("Enter");
       const closeHelp = helpDialog.getByRole("button", { name: "Close", exact: true });
       await expect(closeHelp).toBeFocused();
       await closeHelp.click();
@@ -451,9 +456,10 @@ test("Help handles Escape as its Close button first receives focus", async ({ pa
     }
     document.addEventListener("focusin", escapeOnInitialFocus);
   });
-  const help = page.getByRole("button", { name: "How Knoxite Works", exact: true });
+  const help = page.getByRole("button", { name: "Help & Support", exact: true });
   await help.focus();
   await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "How Knoxite Works" }).press("Enter");
   await expect(page.locator("html")).toHaveAttribute("data-escape-on-help-focus", "true");
   await expect(page.getByRole("dialog", { name: "How Knoxite Works", exact: true })).toBeHidden();
   await expect(help).toBeFocused();
@@ -462,9 +468,10 @@ test("Help handles Escape as its Close button first receives focus", async ({ pa
 test("closing Help restores focus to a replacement Help button", async ({ page }) => {
   await fixture(page);
   await page.goto("/dashboard");
-  const help = page.getByRole("button", { name: "How Knoxite Works", exact: true });
+  const help = page.getByRole("button", { name: "Help & Support", exact: true });
   await help.focus();
   await page.keyboard.press("Enter");
+  await page.getByRole("menuitem", { name: "How Knoxite Works" }).click();
   const dialog = page.getByRole("dialog", { name: "How Knoxite Works", exact: true });
   await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
   await page.locator("button[data-knoxite-help-trigger]").evaluate(trigger => {
@@ -481,8 +488,9 @@ test("closing Help restores focus to a replacement Help button", async ({ page }
 test("Help explains the reciprocal swap lifecycle and bilateral confirmations", async ({ page }) => {
   await fixture(page);
   await page.goto("/dashboard");
-  const help = page.getByRole("button", { name: "How Knoxite Works", exact: true });
+  const help = page.getByRole("button", { name: "Help & Support", exact: true });
   await help.click();
+  await page.getByRole("menuitem", { name: "How Knoxite Works" }).click();
   const dialog = page.getByRole("dialog", { name: "How Knoxite Works", exact: true });
   await dialog.getByText("How to complete a skill swap", { exact: true }).click();
   const steps = dialog.getByRole("list", { name: "Skill swap steps" });
@@ -525,8 +533,8 @@ for (const theme of ["light", "dark"] as const) {
       if (path.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(request.method())) mutations.push(path);
       if (path.includes("practice-mika")) fictionalProfileReads.push(path);
     });
-    await page.getByRole("button", { name: "How Knoxite Works" }).click();
-    await page.getByRole("button", { name: "Practice a skill swap" }).click();
+    await page.getByRole("button", { name: "Help & Support" }).click();
+    await page.getByRole("menuitem", { name: "Practice a Skill Swap" }).click();
     const workspace = page.getByRole("main", { name: "Skill swap practice" });
     const guide = page.getByRole("complementary", { name: "Practice instructions" });
     const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
@@ -658,7 +666,7 @@ for (const theme of ["light", "dark"] as const) {
     await click("Finish Tutorial");
     await expect(page).toHaveURL(/\/dashboard$/);
     await expect(workspace).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "How Knoxite Works" })).toBeFocused();
+    await expect(page.getByRole("button", { name: "Help & Support" })).toBeFocused();
     expect(mutations).toEqual([]);
     expect(fictionalProfileReads).toEqual([]);
   });
@@ -669,8 +677,8 @@ test("practice swap resets on restart and cleans up on skip, Escape, Back and se
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 320, height: 560 });
   await page.goto("/knox-hub?practice-check=return");
-  const help = page.getByRole("button", { name: "How Knoxite Works" });
-  const practice = page.getByRole("button", { name: "Practice a skill swap" });
+  const help = page.getByRole("button", { name: "Help & Support" });
+  const practice = page.getByRole("menuitem", { name: "Practice a Skill Swap" });
   const workspace = page.getByRole("main", { name: "Skill swap practice" });
   const guide = page.locator(".knoxite-practice-guide");
   const next = guide.getByRole("button", { name: "Next", exact: true });

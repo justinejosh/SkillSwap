@@ -371,7 +371,7 @@ test("portfolio contains complete lists, truthful empty metrics and badge meanin
     page.getByText("Learning topic 12", { exact: true }),
   ).toBeVisible();
   await expect(page.getByText("No reviews yet", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "How Knoxite Works", exact: true }).click();
+  await page.getByRole("button", { name: "Help & Support", exact: true }).click(); await page.getByRole("menuitem", { name: "How Knoxite Works" }).click(); await page.getByRole("dialog", { name: "How Knoxite Works" }).getByRole("button", { name: "Skill badges and assessments" }).click();
   await expect(
     page.getByText("Basic knowledge assessment passed, demonstrating foundational familiarity, not formal certification.", { exact: true }),
   ).toBeVisible();
@@ -627,7 +627,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     await first.getByRole("button", { name: "Show", exact: true }).click();
     await expect(first).not.toContainText("Peer rating:");
     await expect(page.getByText("How matching works", { exact: true })).toHaveCount(0);
-    await page.getByRole("button", { name: "How Knoxite Works", exact: true }).click();
+    await page.getByRole("button", { name: "Help & Support", exact: true }).click(); await page.getByRole("menuitem", { name: "How Knoxite Works" }).click(); await page.getByRole("dialog", { name: "How Knoxite Works" }).getByRole("button", { name: "Skill matching" }).click();
     const help = page.getByRole("dialog");
     await expect(help).toContainText("peer ratings (50%), completion (30%), and academic similarity (20%)");
     await expect(help).toContainText("maximum 100-point ranking score");
@@ -733,7 +733,7 @@ test("activity order follows distinct partners rather than larger raw swap total
   ).toBeVisible();
   await expect(page.getByText("3 distinct students · 75.0% completion", { exact: true })).toBeVisible();
   await expect(page.getByText("2 distinct students · 100.0% completion", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "How Knoxite Works", exact: true }).click();
+  await page.getByRole("button", { name: "Help & Support", exact: true }).click(); await page.getByRole("menuitem", { name: "How Knoxite Works" }).click(); await page.getByRole("dialog", { name: "How Knoxite Works" }).getByRole("button", { name: "Ratings and leaderboards" }).click();
   await expect(page.getByRole("dialog")).toContainText("Most Active ranks distinct partners, then completion.");
   await page.keyboard.press("Escape");
   expect(
@@ -777,7 +777,7 @@ test("public portfolios identify provisional colleges without presenting validat
       exact: false,
     }),
   ).toContainText("does not contribute to academic similarity in match scores");
-  await page.getByRole("button", { name: "How Knoxite Works", exact: true }).click();
+  await page.getByRole("button", { name: "Help & Support", exact: true }).click(); await page.getByRole("menuitem", { name: "How Knoxite Works" }).click(); await page.getByRole("dialog", { name: "How Knoxite Works" }).getByRole("button", { name: "Ratings and leaderboards" }).click();
   await expect(page.getByRole("dialog")).toContainText("averaged for each partner first");
   await page.keyboard.press("Escape");
   await expect(page.locator("main")).not.toContainText("WRMR");
@@ -1070,7 +1070,7 @@ for(const path of ["/dashboard","/knox-hub"]){
     state.matches.push({...unrankedPeer("two","Synthetic Scored Peer"),matchScore:88.7},unrankedPeer("three","Synthetic Third Peer"));await page.reload(); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
     await expect(page.getByText("3 matches found",{exact:true})).toBeVisible();await expect(page.getByText("88.7% Match Score",{exact:true})).toBeVisible();
     await expect(page.getByRole("region",{name:"New & Unranked Students (2)",exact:true}).getByRole("article")).toHaveCount(2);
-    await expect(page.getByText("Ranked Matches",{exact:false})).toHaveCount(0);await expect(page.getByText("How matching works",{exact:true})).toHaveCount(0);await page.getByRole("button",{name:"How Knoxite Works",exact:true}).click();await expect(page.getByRole("dialog")).toContainText("WRMR match scores combine peer ratings");
+    await expect(page.getByText("Ranked Matches",{exact:false})).toHaveCount(0);await expect(page.getByText("How matching works",{exact:true})).toHaveCount(0);await page.getByRole("button", { name: "Help & Support", exact: true }).click(); await page.getByRole("menuitem", { name: "How Knoxite Works" }).click(); await page.getByRole("dialog", { name: "How Knoxite Works" }).getByRole("button", { name: "Skill matching" }).click();await expect(page.getByRole("dialog")).toContainText("WRMR match scores combine peer ratings");
     for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
   });
 }
