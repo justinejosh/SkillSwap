@@ -15,10 +15,17 @@ test("moderation and private evidence on independently owned disposable MySQL", 
   const db = new PrismaClient({ datasources: { db: { url: requireOwnedFixtureDatabase() } } });
   const config = loadConfig({ JWT_SECRET: "synthetic-evidence-jwt-key-".repeat(3), EMAIL_VERIFICATION_REQUIRED: "false", INSTITUTION_EMAIL_DOMAINS: "fixture.example", SESSION_TIMEOUTS_ENABLED: "true", REPORT_EVIDENCE_ENABLED: "true", REPORT_EVIDENCE_S3_ENDPOINT: "https://synthetic-storage.example.invalid", REPORT_EVIDENCE_S3_BUCKET: "synthetic-evidence", REPORT_EVIDENCE_S3_REGION: "auto", REPORT_EVIDENCE_S3_ACCESS_KEY_ID: "synthetic", REPORT_EVIDENCE_S3_SECRET_ACCESS_KEY: "synthetic", REPORT_EVIDENCE_PRIVACY_REVIEW_REFERENCE: "TEST-ONLY-NOT-HUMAN-APPROVAL", REPORT_EVIDENCE_RETENTION_DAYS: "7" });
   const objects = new Map<string, Buffer>(); let failPut = false, failRemove = false, changePending = false;
+  let loseRemovalResponse = false;
+  let verifyRemovalLock: ((key: string) => Promise<void>) | undefined;
   const storage = {
     async put(key: string, bytes: Buffer) { objects.set(key, bytes); if (failPut) throw new Error("Synthetic ambiguous upload failure"); if (changePending) await db.reportEvidence.updateMany({ where: { objectKey: key }, data: { state: "CLEANUP_PENDING" } }); },
     async get(key: string) { const bytes = objects.get(key); if (!bytes) throw new Error("Synthetic missing object"); return bytes; },
-    async remove(key: string) { if (failRemove) throw new Error("Synthetic removal failure"); objects.delete(key); },
+    async remove(key: string) {
+      if (failRemove) throw new Error("Synthetic removal failure");
+      if (verifyRemovalLock) await verifyRemovalLock(key);
+      objects.delete(key);
+      if (loseRemovalResponse) throw new Error("Synthetic storage acknowledgement failure");
+    },
   };
   await assertRuntimeSchema(db, config);
   const users = await Promise.all(["owner", "peer", "admin"].map((name, i) => db.user.create({ data: { name: `SYNTHETIC ${name}`, email: `synthetic${randomUUID().replaceAll("-", "")}lag@fixture.example`, role: i === 2 ? "ADMIN" : "USER", emailVerifiedAt: new Date() } })));
@@ -169,14 +176,95 @@ test("moderation and private evidence on independently owned disposable MySQL", 
       assert.equal(cleanup.failed, 0); assert.equal(cleanup.removed, 2); assert.equal(await db.reportEvidence.count({ where: { reportId: null } }), 0); assert.ok(await db.reportEvidence.findUnique({ where: { reportId } }));
       assert.equal(objects.size, 1);
     });
-    await t.test("configured retention is dry-run by default and purges only expired evidence with audit and report preservation", async () => {
+    await t.test("preview, report list and dry run agree on the resolution-based retention window", async () => {
+      const anchor = Date.now();
+      const daysAgo = (days: number) => new Date(anchor - days * 86_400_000);
+      const cases = [
+        { label: "new unresolved", status: "PENDING", reportAge: 0, uploadAge: 0, resolvedAge: null, retained: true },
+        { label: "old unresolved", status: "PENDING", reportAge: 60, uploadAge: 60, resolvedAge: null, retained: true },
+        { label: "recently resolved", status: "RESOLVED", reportAge: 60, uploadAge: 60, resolvedAge: 1, retained: true, window: true },
+        { label: "almost expired", status: "RESOLVED", reportAge: 60, uploadAge: 60, resolvedAge: 6.99, retained: true, window: true },
+        { label: "expired", status: "RESOLVED", reportAge: 60, uploadAge: 60, resolvedAge: 8, retained: false, window: true },
+        { label: "expired dismissal", status: "DISMISSED", reportAge: 60, uploadAge: 60, resolvedAge: 8, retained: false, window: true },
+        { label: "missing resolution time", status: "RESOLVED", reportAge: 60, uploadAge: 60, resolvedAge: null, retained: true },
+        { label: "resolution predates report", status: "RESOLVED", reportAge: 10, uploadAge: 12, resolvedAge: 11, retained: true },
+        { label: "resolution predates attachment", status: "RESOLVED", reportAge: 60, uploadAge: 10, resolvedAge: 11, retained: true },
+        { label: "future resolution", status: "RESOLVED", reportAge: 60, uploadAge: 60, resolvedAge: -1, retained: true },
+        { label: "open despite stale resolution", status: "PENDING", reportAge: 60, uploadAge: 60, resolvedAge: 12, retained: true },
+      ];
+      const entries: { scenario: typeof cases[number]; id: string; attachment: { id: string; objectKey: string }; resolvedAt: Date | null }[] = [];
+      for (const [index, scenario] of cases.entries()) {
+        const id = index === 0 ? reportId : (await (await call("POST", "/reports", 201, 0, form())).json() as { id: string }).id;
+        const resolvedAt = scenario.resolvedAge === null ? null : daysAgo(scenario.resolvedAge);
+        await db.userReport.update({ where: { id }, data: { status: scenario.status, createdAt: daysAgo(scenario.reportAge), resolvedAt } });
+        const attachment = await db.reportEvidence.update({ where: { reportId: id }, data: { createdAt: daysAgo(scenario.uploadAge) } });
+        entries.push({ scenario, id, attachment, resolvedAt });
+      }
       const reports = await db.userReport.count();
-      await db.reportEvidence.update({where:{reportId},data:{createdAt:new Date(Date.now()-8*86400_000)}});
-      await call("GET", `/admin/reports/${reportId}/evidence`, 410, 2);
+      const rows = await (await call("GET", "/admin/reports", 200, 2)).json() as any[];
+      for (const { scenario, id, attachment, resolvedAt } of entries) {
+        const row = rows.find(r => r.id === id);
+        assert.equal(row.hasEvidence, true, scenario.label);
+        assert.equal(row.evidenceAvailability, scenario.retained ? "available" : "expired", scenario.label);
+        assert.equal(row.evidenceExpiresAt, scenario.window ? new Date(resolvedAt!.getTime() + 7 * 86_400_000).toISOString() : null, scenario.label);
+        assert.equal(objects.has(attachment.objectKey), true, scenario.label);
+        const audits = await db.adminAudit.count({ where: { reportId: id, action: "VIEW_REPORT_EVIDENCE" } });
+        await call("GET", `/admin/reports/${id}/evidence`, scenario.retained ? 200 : 410, 2);
+        assert.equal(await db.adminAudit.count({ where: { reportId: id, action: "VIEW_REPORT_EVIDENCE" } }), audits + Number(scenario.retained), scenario.label);
+      }
       await call("POST", "/admin/report-evidence/retention", 403, 0, {confirm:true});
-      const dry = await(await call("POST", "/admin/report-evidence/retention", 200, 2, {})).json() as any;assert.equal(dry.eligible,1);assert.equal(dry.removed,0);assert.equal(objects.size,1);
+      const dry = await (await call("POST", "/admin/report-evidence/retention", 200, 2, {})).json();
+      assert.deepEqual(dry, { eligible: 2, pastUploadWindowRetained: 8, removed: 0, failed: 0, retentionDays: 7 });
+      assert.equal(objects.size, entries.length);
       await call("POST", "/admin/report-evidence/retention", 422, 2, {confirm:"true"});
-      const result=await(await call("POST", "/admin/report-evidence/retention", 200, 2, {confirm:true})).json() as any;assert.equal(result.removed,1);assert.equal(result.failed,0);assert.equal(objects.size,0);assert.equal(await db.userReport.count(),reports);assert.ok(await db.userReport.findUnique({where:{id:reportId}}));assert.equal(await db.adminAudit.count({where:{action:"DELETE_EXPIRED_REPORT_EVIDENCE",reportId}}),1);
+
+      failRemove = true;
+      try {
+        const failed = await (await call("POST", "/admin/report-evidence/retention", 200, 2, { confirm: true })).json();
+        assert.deepEqual(failed, { eligible: 2, removed: 0, failed: 2, retentionDays: 7 });
+        assert.equal(objects.size, entries.length);
+        assert.equal(await db.reportEvidence.count(), entries.length);
+        assert.equal(await db.adminAudit.count({ where: { action: "DELETE_EXPIRED_REPORT_EVIDENCE" } }), 0);
+      } finally { failRemove = false; }
+
+      loseRemovalResponse = true;
+      try {
+        const uncertain = await (await call("POST", "/admin/report-evidence/retention", 200, 2, { confirm: true })).json();
+        assert.deepEqual(uncertain, { eligible: 2, removed: 0, failed: 2, retentionDays: 7 });
+        assert.equal(objects.size, entries.length - 2);
+        assert.equal(await db.reportEvidence.count(), entries.length);
+        assert.equal(await db.adminAudit.count({ where: { action: "DELETE_EXPIRED_REPORT_EVIDENCE" } }), 0);
+      } finally { loseRemovalResponse = false; }
+
+      const locked = new Set<string>();
+      verifyRemovalLock = async key => {
+        const entry = entries.find(({ attachment }) => attachment.objectKey === key)!;
+        // A second transaction must be unable to lock the report while bytes are being removed.
+        await assert.rejects(db.$transaction(tx => tx.$queryRaw`SELECT id FROM UserReport WHERE id = ${entry.id} FOR UPDATE NOWAIT`),
+          (error: any) => error.meta?.code === "3572");
+        locked.add(entry.id);
+      };
+      let result;
+      try { result = await (await call("POST", "/admin/report-evidence/retention", 200, 2, { confirm: true })).json(); }
+      finally { verifyRemovalLock = undefined; }
+      assert.deepEqual(result, { eligible: 2, removed: 2, failed: 0, retentionDays: 7 });
+      assert.equal(locked.size, 2);
+      assert.equal(await db.userReport.count(), reports);
+      for (const { scenario, id, attachment } of entries) {
+        assert.equal(objects.has(attachment.objectKey), scenario.retained, scenario.label);
+        const kept = await db.reportEvidence.findUnique({ where: { reportId: id } });
+        assert.equal(!!kept, scenario.retained, scenario.label);
+        assert.equal(await db.adminAudit.count({ where: { action: "DELETE_EXPIRED_REPORT_EVIDENCE", reportId: id, evidenceId: attachment.id } }), Number(!scenario.retained), scenario.label);
+        await call("GET", `/admin/reports/${id}/evidence`, scenario.retained ? 200 : 404, 2);
+      }
+      const repeated = await (await call("POST", "/admin/report-evidence/retention", 200, 2, { confirm: true })).json();
+      assert.deepEqual(repeated, { eligible: 0, removed: 0, failed: 0, retentionDays: 7 });
+
+      await call("PATCH", `/admin/reports/${reportId}`, 200, 2, { status: "RESOLVED", resolution: "Reviewed the synthetic report." });
+      const disposition = await db.userReport.findUniqueOrThrow({ where: { id: reportId } });
+      const resolvedRows = await (await call("GET", "/admin/reports", 200, 2)).json() as any[];
+      assert.equal(resolvedRows.find(row => row.id === reportId).evidenceExpiresAt,
+        new Date(disposition.resolvedAt!.getTime() + 7 * 86_400_000).toISOString());
     });
     await t.test("safety cancellation commits before optional evidence and remains intact after failed uploads", async () => {
       const skills = await db.skill.findMany({ take: 2 });
@@ -216,6 +304,11 @@ test("moderation and private evidence on independently owned disposable MySQL", 
       await call("GET", `/admin/reports/${report.reportId}/evidence`, 200, 2);
       assert.equal(await db.adminAudit.count({ where: { reportId: report.reportId, action: "VIEW_REPORT_EVIDENCE" } }), 1);
       await call("PATCH", `/admin/reports/${report.reportId}/safety-decision`, 200, 2, { outcome: "MISCONDUCT_CONFIRMED", reason: "Reviewed context in fixture" });
+      const disposition = await db.userReport.findUniqueOrThrow({ where: { id: report.reportId } });
+      assert.equal(disposition.status, "RESOLVED");
+      const reviewedRows = await (await call("GET", "/admin/reports", 200, 2)).json() as any[];
+      assert.equal(reviewedRows.find(row => row.id === report.reportId).evidenceExpiresAt,
+        new Date(disposition.resolvedAt!.getTime() + 7 * 86_400_000).toISOString());
       await call("POST", target, 409, 0, image());
       const reviewed = await db.swapCancellation.findUniqueOrThrow({ where: { swapId: swap.id } });
       assert.equal(reviewed.requesterEligible, false);

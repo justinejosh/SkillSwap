@@ -530,7 +530,7 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
         include: {
           reporter: { select: { id: true, name: true } },
           target: { select: { id: true, name: true } },
-          evidence: { select: { id: true, state: true } },
+          evidence: { select: { createdAt: true, state: true } },
           safetyCancellation: { select: { swapId: true, outcome: true, requesterEligible: true, receiverEligible: true } },
         },
         orderBy: { createdAt: "desc" },
@@ -544,11 +544,17 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
       }) : [],
     ]);
     const holdEnd = new Map(holds.map(hold => [hold.userId, hold.expiresAt]));
-    res.json(rows.map(({evidence: attachment, ...report}) => ({
-      ...report, target: { ...report.target, hasAvatar: pictured.has(report.target.id) },
-      hasEvidence: attachment?.state === "ATTACHED",
-      identityRestrictionUntil: holdEnd.get(report.target.id) ?? null,
-    })));
+    const now = new Date();
+    res.json(rows.map(({ evidence: attachment, ...report }) => {
+      const hasEvidence = attachment?.state === "ATTACHED";
+      return {
+        ...report, target: { ...report.target, hasAvatar: pictured.has(report.target.id) }, hasEvidence,
+        ...(hasEvidence && evidence
+          ? evidence.availability(report, attachment.createdAt, now)
+          : { evidenceAvailability: hasEvidence ? "disabled" : null, evidenceExpiresAt: null }),
+        identityRestrictionUntil: holdEnd.get(report.target.id) ?? null,
+      };
+    }));
   });
   router.get("/reports/:id/safety-evidence", async (req, res) => {
     const reportId = String(req.params.id);

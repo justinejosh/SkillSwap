@@ -26,7 +26,7 @@ async function fixture(page: Page, role = "USER", enabled = true) {
       }
       return route.fulfill({ json: [] });
     }
-    if (path === "/api/admin/reports") return route.fulfill({ json: [{ ...report, target: { ...report.target, hasAvatar: !!state.avatar } }] });
+    if (path === "/api/admin/reports") return route.fulfill({ json: [{ ...report, evidenceAvailability: state.evidenceAvailability, target: { ...report.target, hasAvatar: !!state.avatar } }] });
     if (path === "/api/admin/users") return route.fulfill({ json: { total: 1, users: [{
       id: "peer", name: "Synthetic Target", role: "USER", email: "synthetic@fixture.invalid", hasAvatar: !!state.avatar,
     }] } });
@@ -145,4 +145,17 @@ test("administrator private preview uses a revocable blob and shows safe storage
   for (const dark of [false,true]) { await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark); await expect(dialog).toHaveCSS("background-color",(await themeColors(page,dark)).background); }
    await dialog.screenshot({path:info.outputPath("evidence-preview-dark.png")}); await expect(dialog).toContainText("Synthetic concern with a private supporting image"); await page.keyboard.press("Escape"); await expect(dialog).toHaveCount(0); expect(await page.evaluate(value => (window as any).revokedImages.includes(value), url)).toBe(true);
   state.failPreview = true; await page.getByRole("button", { name: "View Evidence", exact: true }).click(); await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Synthetic private storage unavailable"); await expect(page.getByAltText("Supporting image attached to this report")).toHaveCount(0);
+});
+test("administrator report list explains expired and disabled evidence without requesting bytes", async ({ page }) => {
+  const state = await fixture(page, "ADMIN");
+  for (const [availability, message] of [
+    ["expired", "The photo has reached its configured retention limit and awaits authorized removal."],
+    ["disabled", "The photo cannot be opened while private evidence storage is turned off."],
+  ]) {
+    state.evidenceAvailability = availability;
+    await page.goto("/admin/assessments?section=reports");
+    await expect(page.getByText(message, { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "View Evidence", exact: true })).toHaveCount(0);
+  }
+  expect(state.requests).not.toContain("GET /api/admin/reports/report/evidence");
 });

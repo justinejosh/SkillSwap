@@ -57,9 +57,30 @@ test("S3 adapter uses signed private requests, bounded reads and retryable remov
 });
 test("preview never serves bytes without a successful administrator access audit", async () => {
   const bytes = Buffer.from("synthetic"), hash = (await import("node:crypto")).createHash("sha256").update(bytes).digest("hex");
-  const db: any = { reportEvidence: { findUnique: async () => ({ id: "e", state: "ATTACHED", reportId: "r", objectKey: "opaque", byteLength: bytes.length, sha256: hash, createdAt: new Date() }) }, adminAudit: { create: async () => { throw new Error("Synthetic audit write failure"); } } };
+  const createdAt = new Date();
+  const db: any = { reportEvidence: { findUnique: async () => ({ id: "e", state: "ATTACHED", reportId: "r", objectKey: "opaque", byteLength: bytes.length, sha256: hash, createdAt, report: { status: "PENDING", createdAt, resolvedAt: null } }) }, adminAudit: { create: async () => { throw new Error("Synthetic audit write failure"); } } };
   const service = new ReportEvidenceService(db, { put: async () => {}, remove: async () => {}, get: async () => bytes }, 7);
   await assert.rejects(() => service.preview("r", "admin"), /audit write failure/);
+});
+test("evidence expires at the exact configured time after final disposition", () => {
+  const service = new ReportEvidenceService({} as never, {} as never, 7);
+  const createdAt = new Date("2020-01-01T00:00:00Z");
+  const resolvedAt = new Date("2020-02-01T00:00:00Z");
+  const expiresAt = new Date("2020-02-08T00:00:00Z");
+  for (const status of ["RESOLVED", "DISMISSED"]) {
+    const report = { status, createdAt, resolvedAt };
+    assert.deepEqual(service.availability(report, createdAt, new Date(expiresAt.getTime() - 1)),
+      { evidenceAvailability: "available", evidenceExpiresAt: expiresAt });
+    assert.deepEqual(service.availability(report, createdAt, expiresAt),
+      { evidenceAvailability: "expired", evidenceExpiresAt: expiresAt });
+  }
+  for (const report of [
+    { status: "PENDING", createdAt, resolvedAt },
+    { status: "RESOLVED", createdAt, resolvedAt: null },
+    { status: "RESOLVED", createdAt, resolvedAt: new Date("2019-12-31T23:59:59Z") },
+    { status: "RESOLVED", createdAt, resolvedAt: new Date("2020-02-09T00:00:00Z") },
+  ]) assert.deepEqual(service.availability(report, createdAt, expiresAt),
+    { evidenceAvailability: "available", evidenceExpiresAt: null });
 });
 test("multipart report descriptions preserve the existing 4000-character Unicode allowance", async () => {
   let received = "";

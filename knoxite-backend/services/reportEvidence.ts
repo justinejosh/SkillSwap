@@ -8,6 +8,26 @@ import { SAFETY_REASON } from "./safetyCancellation";
 import { sanitizeEvidence } from "./evidenceImage";
 
 type EvidenceFile = { buffer: Buffer; mimetype: string };
+type EvidenceReport = { status: string; createdAt: Date; resolvedAt: Date | null };
+
+const dayMs = 86_400_000;
+const finalReportStatuses = ["RESOLVED", "DISMISSED"];
+
+function expiration(report: EvidenceReport, attachmentCreatedAt: Date, retentionDays: number, now: Date) {
+  if (!finalReportStatuses.includes(report.status) || !report.resolvedAt) return null;
+  const resolvedAt = report.resolvedAt.getTime();
+  if (!(resolvedAt >= Math.max(report.createdAt.getTime(), attachmentCreatedAt.getTime()) && resolvedAt <= now.getTime())) return null;
+  return new Date(resolvedAt + retentionDays * dayMs);
+}
+
+// Candidate selection mirrors expiration(). Recheck the same policy with both rows locked before removing bytes.
+function expiredPredicate(cutoff: Date) {
+  return Prisma.sql`CAST(r.status AS BINARY) IN (${Prisma.join(finalReportStatuses)})
+    AND r.resolvedAt >= GREATEST(r.createdAt, e.createdAt) AND r.resolvedAt <= ${cutoff}`;
+}
+
+const attachedReports = Prisma.sql`FROM ReportEvidence e JOIN UserReport r ON r.id = e.reportId
+  WHERE e.state = 'ATTACHED' AND CAST(e.state AS BINARY) = 'ATTACHED'`;
 
 export class ReportEvidenceService {
   constructor(private db: PrismaClient, private storage: EvidenceStorage, private retentionDays: number) {
@@ -94,10 +114,17 @@ export class ReportEvidenceService {
     return { inspected: rows.length, removed, failed }; // No keys or content in the response.
   }
 
+  availability(report: EvidenceReport, attachmentCreatedAt: Date, now: Date) {
+    const expiresAt = expiration(report, attachmentCreatedAt, this.retentionDays, now);
+    return { evidenceAvailability: expiresAt && expiresAt <= now ? "expired" : "available", evidenceExpiresAt: expiresAt };
+  }
+
   async preview(reportId: string, administratorId: string) {
-    const evidence = await this.db.reportEvidence.findUnique({ where: { reportId } });
-    if (!evidence || evidence.state !== "ATTACHED") throw new HttpError(404, "No image evidence is attached to this report.");
-    if (evidence.createdAt.getTime() <= Date.now() - this.retentionDays * 86400_000)
+    const evidence = await this.db.reportEvidence.findUnique({ where: { reportId }, include: {
+      report: { select: { status: true, createdAt: true, resolvedAt: true } },
+    } });
+    if (!evidence?.report || evidence.state !== "ATTACHED") throw new HttpError(404, "No image evidence is attached to this report.");
+    if (this.availability(evidence.report, evidence.createdAt, new Date()).evidenceAvailability === "expired")
       throw new HttpError(410, "This image has reached the configured retention limit and awaits authorized removal.");
     let bytes: Buffer;
     try { bytes = await this.storage.get(evidence.objectKey); }
@@ -110,19 +137,34 @@ export class ReportEvidenceService {
   }
 
   async purgeExpired(administratorId: string, confirm: boolean) {
-    const cutoff = new Date(Date.now() - this.retentionDays * 86400_000);
-    const where = { state: "ATTACHED", reportId: { not: null }, createdAt: { lte: cutoff } };
-    const eligible = await this.db.reportEvidence.count({ where });
-    if (!confirm) return { eligible, removed: 0, failed: 0, retentionDays: this.retentionDays };
-    const rows = await this.db.reportEvidence.findMany({ where, orderBy: { createdAt: "asc" }, take: 10, select: { id: true } });
+    const now = new Date();
+    const cutoff = new Date(now.getTime() - this.retentionDays * dayMs);
+    const expired = expiredPredicate(cutoff);
+    const [{ count }] = await this.db.$queryRaw<{ count: bigint }[]>`
+      SELECT COUNT(*) AS count ${attachedReports} AND (${expired})`;
+    const eligible = Number(count);
+    if (!confirm) {
+      // Estimate attachments formerly denied by upload age and retained by the current rule.
+      const [{ count: retained }] = await this.db.$queryRaw<{ count: bigint }[]>`
+        SELECT COUNT(*) AS count ${attachedReports}
+        AND e.createdAt <= ${cutoff} AND NOT COALESCE((${expired}), FALSE)`;
+      return { eligible, pastUploadWindowRetained: Number(retained), removed: 0, failed: 0, retentionDays: this.retentionDays };
+    }
+    const rows = await this.db.$queryRaw<{ id: string; reportId: string }[]>`
+      SELECT e.id, e.reportId ${attachedReports} AND (${expired})
+      ORDER BY r.resolvedAt, e.id LIMIT 10`;
     let removed = 0, failed = 0;
-    for (const { id } of rows) {
+    for (const { id, reportId } of rows) {
       try {
         const changed = await transaction(this.db, async tx => {
+          // Match the report-before-attachment lock order used by safety report uploads.
+          await tx.$queryRaw`SELECT id FROM UserReport WHERE id = ${reportId} FOR UPDATE`;
           await tx.$queryRaw`SELECT id FROM ReportEvidence WHERE id = ${id} FOR UPDATE`;
           const row = await tx.reportEvidence.findUnique({ where: { id } });
-          if (!row?.reportId || row.state !== "ATTACHED" || row.createdAt > cutoff) return false;
-          await tx.adminAudit.create({ data: { administratorId, action: "DELETE_EXPIRED_REPORT_EVIDENCE", reportId: row.reportId, evidenceId: id } });
+          if (!row || row.reportId !== reportId || row.state !== "ATTACHED") return false;
+          const report = await tx.userReport.findUnique({ where: { id: reportId }, select: { status: true, createdAt: true, resolvedAt: true } });
+          if (!report || this.availability(report, row.createdAt, now).evidenceAvailability !== "expired") return false;
+          await tx.adminAudit.create({ data: { administratorId, action: "DELETE_EXPIRED_REPORT_EVIDENCE", reportId, evidenceId: id } });
           await this.storage.remove(row.objectKey);
           await tx.reportEvidence.delete({ where: { id } });
           return true;
