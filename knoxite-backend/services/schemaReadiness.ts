@@ -27,6 +27,8 @@ export async function assertRuntimeSchema(db: PrismaClient, config: AppConfig) {
   if (Number(proposal[0]?.count) !== 2) throw new Error("Session proposal schema is unavailable. Reviewed migration required; startup refused.");
   const deletion = await db.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*) AS count FROM information_schema.tables WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME IN ('AccountDeletion','IdentityRestriction','SwapCancellation') AND TABLE_TYPE='BASE TABLE'`;
   if (Number(deletion[0]?.count) !== 3) throw new Error("Account deletion and cancellation schema is unavailable. Reviewed migration required; startup refused.");
+  const evidenceHolds = await db.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*) AS count FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='ReportEvidenceHold' AND COLUMN_NAME IN ('evidenceId','revision','reason','reviewAt','appliedById','appliedAt') AND IS_NULLABLE='NO'`;
+  if (Number(evidenceHolds[0]?.count) !== 6) throw new Error("Photo evidence retention hold schema is unavailable. Reviewed migration required; startup refused.");
   const key = config.accountDeletion?.fingerprintKey;
   const unrecognized = await db.identityRestriction.findFirst({
     where: { expiresAt: { gt: new Date() }, ...(key ? { keyId: { not: restrictionKeyId(key) } } : {}) },

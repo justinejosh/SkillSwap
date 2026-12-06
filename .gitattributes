@@ -2,3 +2,4 @@
 knoxite-backend/prisma/release/migrations/20261123000000_moderation_and_report_evidence/migration.sql text eol=lf
 knoxite-backend/prisma/release/migrations/20261126000000_temporary_student_suspensions/migration.sql text eol=lf
 knoxite-backend/prisma/release/migrations/20261129000000_hourly_student_suspensions/migration.sql text eol=lf
+knoxite-backend/prisma/release/migrations/20261206010000_report_evidence_retention_holds/migration.sql text eol=lf

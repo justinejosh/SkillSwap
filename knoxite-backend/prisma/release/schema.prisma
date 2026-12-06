@@ -589,8 +589,19 @@ model ReportEvidence {
   height      Int
   sha256      String      @db.Char(64)
   createdAt   DateTime    @default(now())
+  retentionHold ReportEvidenceHold?
 
   @@index([state, createdAt])
+}
+
+model ReportEvidenceHold {
+  evidenceId String   @id
+  revision   String   @default(uuid())
+  reason     String   @db.VarChar(200)
+  reviewAt   DateTime
+  appliedById String
+  appliedAt  DateTime @default(now())
+  evidence   ReportEvidence @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
 }
 
 // Temporary restrictions are separate from legacy User.isSuspended flags.

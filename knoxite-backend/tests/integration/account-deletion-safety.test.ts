@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { once } from "node:events";
 import test from "node:test";
 import bcrypt from "bcrypt";
@@ -12,6 +12,7 @@ import { seedAcademicCatalog } from "../../services/academics";
 import { issueSession } from "../../services/authSessions";
 import { assertRuntimeSchema } from "../../services/schemaReadiness";
 import { loadUserMetrics } from "../../services/userMetrics";
+import { restrictionKeyId } from "../../services/deletedAccounts";
 import { googleTestEnvironment } from "../googleFixture";
 import { requireOwnedFixtureDatabase } from "./fixtureDatabase";
 
@@ -151,8 +152,55 @@ test("account deletion and confidential safety cancellation on independently dis
     await disabledApp("/auth/register", "POST", undefined, register(retainedStudent.email), 403);
     await db.identityRestriction.updateMany({ where: { userId: retainedStudent.id }, data: { expiresAt: new Date(0) } });
     await disabledApp("/auth/register", "POST", undefined, register(retainedStudent.email), 201);
-    await call("/admin/identity-restrictions/cleanup", "POST", admin.token, undefined, 200);
+    await call("/admin/identity-restrictions/cleanup", "POST", admin.token, { confirm: true }, 200);
     assert.equal(await db.identityRestriction.count({ where: { userId: retainedStudent.id } }), 0);
+  });
+
+  await t.test("restriction cleanup is authorized, dry-run by default, bounded and audited atomically", async () => {
+    const endpoint = "/admin/identity-restrictions/cleanup";
+    const identities = Array.from({ length: 103 }, () => randomUUID());
+    await db.user.createMany({ data: identities.map(id => ({ id, name: "Synthetic cleanup fixture", email: `${id}@fixture.example` })) });
+    await db.identityRestriction.createMany({ data: identities.map((userId, index) => ({
+      userId, kind: "EMAIL", fingerprint: createHash("sha256").update(userId).digest("hex"), keyId: restrictionKeyId(key),
+      expiresAt: index === 102 ? new Date(Date.now() + 86_400_000) : new Date(0),
+    })) });
+    const audits = () => db.adminAudit.findMany({ where: { action: "CLEANUP_IDENTITY_RESTRICTIONS" }, orderBy: { createdAt: "asc" } });
+    const initialAudits = (await audits()).length;
+    await call(endpoint, "POST", undefined, { confirm: true }, 401);
+    await call(endpoint, "POST", partner.token, { confirm: true }, 403);
+    await call(endpoint, "POST", admin.token, { confirm: "true" }, 422);
+    await call(endpoint, "POST", admin.token, { confirm: true, userId: identities[0] }, 422);
+    for (const body of [undefined, {}, { confirm: false }]) {
+      assert.deepEqual((await call(endpoint, "POST", admin.token, body, 200)).json, { eligible: 102, removed: 0, limit: 100 });
+    }
+    assert.equal(await db.identityRestriction.count(), 103);
+    assert.equal((await audits()).length, initialAudits);
+
+    const infrastructure = require("../../../development/fourBlockersEnvironment.cjs");
+    const owned = infrastructure.open(process.env.KNOXITE_CI_FIXTURE_MANIFEST);
+    const owner = new PrismaClient({ datasources: { db: { url: owned.url } } });
+    try {
+      // This disposable-only constraint forces the audit write to fail after DELETE.
+      await owner.$executeRaw`ALTER TABLE AdminAudit ADD CONSTRAINT SyntheticRestrictionAudit CHECK (action <> 'CLEANUP_IDENTITY_RESTRICTIONS' OR explanation <> 'Removed 100 expired registration restrictions.')`;
+      try {
+        await call(endpoint, "POST", admin.token, { confirm: true }, 500);
+        assert.equal(await db.identityRestriction.count(), 103);
+        assert.equal((await audits()).length, initialAudits);
+      } finally { await owner.$executeRaw`ALTER TABLE AdminAudit DROP CHECK SyntheticRestrictionAudit`; }
+    } finally { await owner.$disconnect(); }
+
+    for (const [eligible, removed] of [[102, 100], [2, 2], [0, 0]]) {
+      assert.deepEqual((await call(endpoint, "POST", admin.token, { confirm: true }, 200)).json, { eligible, removed, limit: 100 });
+    }
+    const remaining = await db.identityRestriction.findMany({ select: { userId: true } });
+    assert.deepEqual(remaining, [{ userId: identities.at(-1) }]);
+    const recorded = (await audits()).slice(initialAudits);
+    assert.deepEqual(recorded.map(row => row.explanation), [100, 2].map(count => `Removed ${count} expired registration restrictions.`));
+    for (const row of recorded) {
+      assert.equal(row.administratorId, admin.id);
+      assert.equal(row.subjectUserId, null);
+      assert.equal(row.reportId, null);
+    }
   });
 
   await t.test("Google deletion uses fresh, same-session, expiring, nonce-bound proof", async () => {

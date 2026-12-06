@@ -176,7 +176,10 @@ test("additive suspension migration preserves every previous table/column and le
   requireOwnedFixtureDatabase(); const m=infrastructure.open(process.env.KNOXITE_CI_FIXTURE_MANIFEST);infrastructure.verify(m);
   const prior=["20261117000000_current_release","20261121000000_flexible_session_ranges","20261122000000_actual_session_completion","20261123000000_moderation_and_report_evidence"];
   const directory=join(m.directory,"before-suspensions");mkdirSync(join(directory,"migrations"),{recursive:true});
-  let schema=readFileSync("prisma/release/schema.prisma","utf8");for(const name of ["StudentSuspension","SuspensionAudit","SuspensionReason","SuspensionStatus","SuspensionAuditAction"])schema=schema.replace(new RegExp(`^(?:model|enum) ${name} \\{[\\s\\S]*?^\\}\\r?$`,"m"),"");
+  const preHoldsSchema = readFileSync("prisma/release/schema.prisma", "utf8")
+    .replace(/^model ReportEvidenceHold \{[\s\S]*?^\}\r?$/m, "")
+    .replace(/^\s*retentionHold\s+ReportEvidenceHold\?\r?$/m, "");
+  let schema=preHoldsSchema;for(const name of ["StudentSuspension","SuspensionAudit","SuspensionReason","SuspensionStatus","SuspensionAuditAction"])schema=schema.replace(new RegExp(`^(?:model|enum) ${name} \\{[\\s\\S]*?^\\}\\r?$`,"m"),"");
   schema=schema.replace(/^\s*(?:activeSuspensionId|activeSuspension|suspensionHistory|suspensionsIssued|suspensionAuditActions)\s.*\r?$/gm,"");
   writeFileSync(join(directory,"schema.prisma"),schema);copyFileSync("prisma/release/migrations/migration_lock.toml",join(directory,"migrations/migration_lock.toml"));
   for(const name of prior){mkdirSync(join(directory,"migrations",name));copyFileSync(`prisma/release/migrations/${name}/migration.sql`,join(directory,"migrations",name,"migration.sql"));}
@@ -191,6 +194,9 @@ test("additive suspension migration preserves every previous table/column and le
     await old.$executeRaw`INSERT INTO Review(id,swapId,reviewerId,revieweeId,rating,isValidated) VALUES('prior-review','prior-swap','prior-a','prior-b',4,true)`;
     await old.$executeRaw`INSERT INTO Message(id,swapId,senderId,receiverId,content) VALUES('prior-message','prior-swap','prior-a','prior-b','Synthetic historical message')`;
     await old.$executeRaw`INSERT INTO RegistrationConsent(id,userId,noticeVersion,acceptedAt) VALUES('prior-consent','prior-a','SYNTHETIC_NOTICE',NOW(3))`;
+    await old.$executeRaw`INSERT INTO UserReport(id,reporterId,targetId,reason,description) VALUES('prior-report','prior-a','prior-b','OTHER','Synthetic historical evidence')`;
+    await old.$executeRaw`INSERT INTO ReportEvidence(id,reportId,objectKey,state,mimeType,byteLength,width,height,sha256) VALUES('prior-evidence','prior-report','report-evidence/00000000-0000-4000-8000-000000000000.webp','ATTACHED','image/webp',32,2,2,${"a".repeat(64)})`;
+    await old.$executeRaw`INSERT INTO AdminAudit(id,administratorId,reportId,evidenceId,action) VALUES('prior-evidence-audit','historical-admin','prior-report','prior-evidence','VIEW_REPORT_EVIDENCE')`;
     const columns=await old.$queryRaw<Array<{t:string;c:string}>>`SELECT TABLE_NAME AS t,COLUMN_NAME AS c FROM information_schema.columns WHERE TABLE_SCHEMA=DATABASE() ORDER BY TABLE_NAME,ORDINAL_POSITION`;
     const tables=[...new Set(columns.map(c=>c.t))].filter(t=>t!=="_prisma_migrations");
     async function fingerprints(){const result:any={};for(const table of tables){const names=columns.filter(c=>c.t===table).map(c=>c.c);assert.ok([table,...names].every(n=>/^[A-Za-z0-9_]+$/.test(n)));const rows:any[]=await old.$queryRawUnsafe(`SELECT ${names.map(n=>`\`${n}\``).join(",")} FROM \`${table}\``);result[table]={count:rows.length,sha256:digest(rows.map(r=>JSON.stringify(r)).sort())};}return result;}
@@ -198,7 +204,7 @@ test("additive suspension migration preserves every previous table/column and le
     const before=await fingerprints(),history=await migrationHistory();
     mkdirSync(join(directory,"migrations",dailyMigration));
     copyFileSync(`prisma/release/migrations/${dailyMigration}/migration.sql`,join(directory,"migrations",dailyMigration,"migration.sql"));
-    const priorSchema = readFileSync("prisma/release/schema.prisma","utf8")
+    const priorSchema = preHoldsSchema
       .replace(/durationDays\s+Int\?/, "durationDays Int")
       .replace(/^\s*durationMinutes\s+Int\?\r?$/m, "");
     writeFileSync(join(directory,"schema.prisma"), priorSchema);
@@ -231,6 +237,7 @@ test("additive suspension migration preserves every previous table/column and le
       await daily.$disconnect();
       await old.$disconnect(); infrastructure.cli(m,["migrate","deploy","--schema","prisma/release/schema.prisma"],m.legacyUrl);old=new PrismaClient({datasources:{db:{url:m.legacyUrl}}});
       assert.deepEqual(await fingerprints(),seeded);
+      assert.equal(await old.reportEvidenceHold.count(), 0);
       assert.deepEqual(await old.studentSuspension.findUniqueOrThrow({where}), {...historical,durationMinutes:null});
       assert.deepEqual(await daily.studentSuspension.findUniqueOrThrow({where}), historical);
       assert.deepEqual(await old.suspensionAudit.findUniqueOrThrow({where:{id:audit.id}}),audit);
@@ -243,6 +250,7 @@ test("additive suspension migration preserves every previous table/column and le
         "20261205020000_notification_state_and_avatar_audit",
         "20261205030000_session_proposal",
         "20261206000000_account_deletion_and_protected_cancellations",
+        "20261206010000_report_evidence_retention_holds",
       ];
       const tail = after.slice(5);
       assert.deepEqual(tail.map(row => row.migration_name), expectedTail);

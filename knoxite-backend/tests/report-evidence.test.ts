@@ -7,7 +7,7 @@ import { sanitizeEvidence } from "../services/evidenceImage";
 import { reportEvidenceConfig } from "../services/reportEvidenceConfig";
 import { s3EvidenceStorage } from "../services/privateEvidenceStorage";
 import { moderationReason } from "../services/moderationAudit";
-import { ReportEvidenceService } from "../services/reportEvidence";
+import { ReportEvidenceService, evidenceHoldMetadata } from "../services/reportEvidence";
 import express from "express";
 import { reportsRouter } from "../routes/reports";
 import { errorHandler } from "../lib/http";
@@ -73,6 +73,8 @@ test("evidence expires at the exact configured time after final disposition", ()
       { evidenceAvailability: "available", evidenceExpiresAt: expiresAt });
     assert.deepEqual(service.availability(report, createdAt, expiresAt),
       { evidenceAvailability: "expired", evidenceExpiresAt: expiresAt });
+    assert.deepEqual(service.availability(report, createdAt, expiresAt, true),
+      { evidenceAvailability: "available", evidenceExpiresAt: expiresAt });
   }
   for (const report of [
     { status: "PENDING", createdAt, resolvedAt },
@@ -81,6 +83,15 @@ test("evidence expires at the exact configured time after final disposition", ()
     { status: "RESOLVED", createdAt, resolvedAt: new Date("2020-02-09T00:00:00Z") },
   ]) assert.deepEqual(service.availability(report, createdAt, expiresAt),
     { evidenceAvailability: "available", evidenceExpiresAt: null });
+});
+test("a review date is due for the full UTC day, then overdue while the hold remains active", () => {
+  const reviewAt = new Date("2020-02-08T00:00:00Z");
+  const hold = { evidenceId: "synthetic", revision: "latest", reason: "Synthetic hold", reviewAt,
+    appliedById: "admin", appliedAt: new Date("2020-02-01T00:00:00Z") };
+  assert.equal(evidenceHoldMetadata(hold, new Date("2020-02-08T23:59:59.999Z"))?.reviewOverdue, false);
+  assert.equal(evidenceHoldMetadata(hold, new Date("2020-02-09T00:00:00Z"))?.reviewOverdue, true);
+  assert.equal(evidenceHoldMetadata(hold, new Date("2020-02-09T00:00:00Z"))?.reason, hold.reason);
+  assert.equal(evidenceHoldMetadata(null, reviewAt), null);
 });
 test("multipart report descriptions preserve the existing 4000-character Unicode allowance", async () => {
   let received = "";

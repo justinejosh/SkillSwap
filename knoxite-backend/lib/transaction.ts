@@ -11,9 +11,10 @@ export async function lockSwap(tx: Prisma.TransactionClient, id: string) {
 export function transaction<T>(
   db: PrismaClient,
   fn: (tx: Prisma.TransactionClient) => Promise<T>,
+  isolationLevel: Prisma.TransactionIsolationLevel = Prisma.TransactionIsolationLevel.Serializable,
 ) {
   return db.$transaction(fn, {
-    isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+    isolationLevel,
     timeout: 15000,
   });
 }

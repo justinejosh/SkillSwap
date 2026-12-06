@@ -280,7 +280,7 @@ test("exact flexible migration preserves historical agreements, schedules, ackno
     const beforeSuspensions=releaseSchema.replace(/^(?:model|enum) (StudentSuspension|SuspensionAudit|SuspensionReason|SuspensionStatus|SuspensionAuditAction) \{[\s\S]*?^\}/gm, "").replace(/^\s*(activeSuspensionId|activeSuspension|suspensionHistory|suspensionsIssued|suspensionAuditActions|cancelledById|sessionProposedById|sessionProposedAt|deliveredAt|seenAt)\s.*\r?$/gm, "").replace(/^\s*@@index\(\[swapId, receiverId, createdAt, id\]\)\r?$/gm, "");
     const beforeDeletion = beforeSuspensions.replace(/^model (AccountDeletion|IdentityRestriction|SwapCancellation) \{[\s\S]*?^\}/gm, "")
       .replace(/^\s*(accountDeletion|identityRestrictions|cancellation|safetyCancellation)\s.*\r?$/gm, "");
-    const beforeModeration=beforeDeletion.replace(/^model (AdminAudit|ReportEvidence|NotificationState) \{[\s\S]*?^\}/gm, "").replace(/^\s*evidence\s+ReportEvidence\?\r?\n/gm, "");
+    const beforeModeration=beforeDeletion.replace(/^model (AdminAudit|ReportEvidence|ReportEvidenceHold|NotificationState) \{[\s\S]*?^\}/gm, "").replace(/^\s*evidence\s+ReportEvidence\?\r?\n/gm, "");
     writeFileSync(intermediate,beforeModeration.replace(actualField,""));
     assert.equal(infrastructure.schemaDiff(target,intermediate),0);
     await old.$disconnect();
@@ -306,6 +306,7 @@ test("exact flexible migration preserves historical agreements, schedules, ackno
     infrastructure.cli(target,["db","execute","--file","prisma/release/migrations/20261205020000_notification_state_and_avatar_audit/migration.sql","--schema","prisma/release/schema.prisma"]);
     infrastructure.cli(target,["db","execute","--file","prisma/release/migrations/20261205030000_session_proposal/migration.sql","--schema","prisma/release/schema.prisma"]);
     infrastructure.cli(target,["db","execute","--file","prisma/release/migrations/20261206000000_account_deletion_and_protected_cancellations/migration.sql","--schema","prisma/release/schema.prisma"]);
+    infrastructure.cli(target,["db","execute","--file","prisma/release/migrations/20261206010000_report_evidence_retention_holds/migration.sql","--schema","prisma/release/schema.prisma"]);
     assert.equal(infrastructure.schemaDiff(target,"prisma/release/schema.prisma"),0);
     assert.equal(await old.adminAudit.count(),0);assert.equal(await old.reportEvidence.count(),0);
     const preserved=await snapshot();preserved.User=preserved.User.map(({activeSuspensionId,...row}:any)=>row);preserved.SessionConfirmation=preserved.SessionConfirmation.map(({actualCompletedAt,...row}:any)=>row);preserved.SwapSession=preserved.SwapSession.map(({endsAt,...row}:any)=>row);

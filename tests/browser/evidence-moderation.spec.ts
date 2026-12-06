@@ -26,7 +26,26 @@ async function fixture(page: Page, role = "USER", enabled = true) {
       }
       return route.fulfill({ json: [] });
     }
-    if (path === "/api/admin/reports") return route.fulfill({ json: [{ ...report, evidenceAvailability: state.evidenceAvailability, target: { ...report.target, hasAvatar: !!state.avatar } }] });
+    if (path === "/api/admin/reports") return route.fulfill({ json: [{ ...report,
+      evidenceAvailability: state.evidenceAvailability, evidenceExpiresAt: state.evidenceExpiresAt,
+      evidenceHold: state.evidenceHold, resolvedAt: state.resolvedAt, status: state.resolvedAt ? "RESOLVED" : report.status,
+      target: { ...report.target, hasAvatar: !!state.avatar },
+    }] });
+    if (path === "/api/admin/reports/report/evidence-hold" && method === "PATCH") {
+      const change = route.request().postDataJSON();
+      state.holdMutations.push(change);
+      if (change.action === "release") {
+        state.evidenceHold = null;
+        state.evidenceAvailability = "expired";
+      } else {
+        state.evidenceHold = {
+          revision: `revision-${state.holdMutations.length}`, reason: change.action === "review" ? state.evidenceHold.reason : change.reason,
+          reviewAt: `${change.reviewDate}T00:00:00Z`, reviewOverdue: false, appliedAt: state.resolvedAt, appliedById: "synthetic-admin",
+        };
+        state.evidenceAvailability = "available";
+      }
+      return route.fulfill({ json: { evidenceHold: state.evidenceHold } });
+    }
     if (path === "/api/admin/users") return route.fulfill({ json: { total: 1, users: [{
       id: "peer", name: "Synthetic Target", role: "USER", email: "synthetic@fixture.invalid", hasAvatar: !!state.avatar,
     }] } });
@@ -158,4 +177,51 @@ test("administrator report list explains expired and disabled evidence without r
     await expect(page.getByRole("button", { name: "View Evidence", exact: true })).toHaveCount(0);
   }
   expect(state.requests).not.toContain("GET /api/admin/reports/report/evidence");
+});
+test("administrator evidence retention shows overdue review and records apply, review, edit and release", async ({ page }, info) => {
+  const state = await fixture(page, "ADMIN");
+  const date = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+  state.holdMutations = [];
+  state.evidenceHold = null;
+  state.evidenceAvailability = "expired";
+  state.resolvedAt = "2026-11-23T00:00:00Z";
+  state.evidenceExpiresAt = "2026-11-30T00:00:00Z";
+  await page.goto("/admin/assessments?section=reports");
+  const panel = page.getByRole("region", { name: "Evidence retention" });
+  const trigger = panel.getByRole("button", { name: "Apply retention hold" });
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Apply retention hold" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  const save = async (label: string, reason: string, needsDate = true) => {
+    await panel.getByRole("button", { name: label }).click();
+    await dialog.getByLabel(/Reason for retention|Decision reason/).fill(reason);
+    if (needsDate) await dialog.getByLabel("Next review date (UTC)").fill(date);
+    await dialog.getByRole("button", { name: label }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await save("Apply retention hold", "Synthetic investigation review");
+  await expect(panel.getByText("Synthetic investigation review")).toBeVisible();
+  state.evidenceHold = { ...state.evidenceHold, reviewAt: "2026-11-24T00:00:00Z", reviewOverdue: true };
+  await page.reload();
+  await expect(panel.getByText("Review overdue")).toBeVisible();
+  await expect(panel.getByText("Photo available for administrator review.")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "View Evidence" })).toBeVisible();
+  for (const dark of [false, true]) {
+    await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
+    await panel.screenshot({ path: info.outputPath(`evidence-hold-${dark ? "dark" : "light"}.png`), animations: "disabled" });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(await page.evaluate(() => innerWidth));
+  }
+  await save("Record hold review", "Reviewed the continuing purpose");
+  await expect(panel.getByText("Synthetic investigation review")).toBeVisible();
+  await expect(panel.getByText("Review overdue")).toHaveCount(0);
+  await save("Edit retention hold", "Updated synthetic retention purpose");
+  await expect(panel.getByText("Updated synthetic retention purpose")).toBeVisible();
+  await save("Release retention hold", "Synthetic investigation ended", false);
+  await expect(panel.getByText("No active hold")).toBeVisible();
+  await expect(panel.getByRole("button", { name: "View Evidence" })).toHaveCount(0);
+  expect(state.holdMutations.map((change: { action: string; revision: string }) => [change.action, change.revision])).toEqual([
+    ["apply", undefined], ["review", "revision-1"], ["modify", "revision-2"], ["release", "revision-3"],
+  ]);
 });

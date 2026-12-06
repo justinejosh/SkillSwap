@@ -2,7 +2,7 @@ import { AppConfig } from "../lib/config";
 import { overviewReviewWhere } from "../services/reviewReporting";
 import { previewStudentSuspension, suspendStudent, reconcileDueSuspensions, reconcileSuspensionById } from "../services/studentSuspensions";
 import { SAFETY_REASON, safetyOutcomes, type SafetyOutcome, clearResolvedIdentityHold, decideSafetyCancellation } from "../services/safetyCancellation";
-import { ReportEvidenceService } from "../services/reportEvidence";
+import { ReportEvidenceService, evidenceHoldMetadata } from "../services/reportEvidence";
 import express from "express";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { actor, requireAdmin } from "../middleware/authMiddleware";
@@ -508,6 +508,26 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
     res.set({ "Content-Type": "image/webp", "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff", "Content-Security-Policy": "default-src 'none'; sandbox", "Content-Disposition": "inline; filename=report-evidence.webp" });
     res.send(bytes);
   });
+  router.patch("/reports/:id/evidence-hold", async (req, res) => {
+    onlyKeys(req.body, ["action", "reason", "reviewDate", "revision"]);
+    if (!evidence) throw new HttpError(503, "Private evidence storage is not enabled.");
+    const { action, reviewDate, revision } = req.body;
+    if (action !== "apply" && action !== "review" && action !== "modify" && action !== "release")
+      throw new HttpError(422, "Choose a retention hold action.");
+    const reason = text(req.body.reason, "Decision reason", 200);
+    const expectedRevision = action === "apply" ? undefined : text(revision, "Hold revision", 36);
+    let reviewAt: Date | undefined;
+    if (action !== "release") {
+      if (typeof reviewDate !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(reviewDate))
+        throw new HttpError(422, "Choose a valid review date (UTC).");
+      reviewAt = new Date(`${reviewDate}T00:00:00.000Z`);
+      if (!Number.isFinite(reviewAt.getTime()) || reviewAt.toISOString().slice(0, 10) !== reviewDate)
+        throw new HttpError(422, "Choose a valid review date (UTC).");
+    }
+    res.set("Cache-Control", "private, no-store").json(await evidence.changeHold(String(req.params.id), actor(req), {
+      action, reason, reviewAt, revision: expectedRevision,
+    }));
+  });
   router.post("/report-evidence/retention", async (req, res) => {
     onlyKeys(req.body, ["confirm"]);
     if (req.body.confirm !== undefined && typeof req.body.confirm !== "boolean") throw new HttpError(422, "Confirm must be a boolean.");
@@ -520,9 +540,22 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
     await db.adminAudit.create({ data: { administratorId: actor(req), action: "CLEANUP_EVIDENCE_ORPHANS" } });
     res.json(await evidence.cleanupOrphans());
   });
-  router.post("/identity-restrictions/cleanup", async (_req, res) => {
-    const expired = await db.identityRestriction.deleteMany({ where: { expiresAt: { lte: new Date() } } });
-    res.json({ removed: expired.count });
+  router.post("/identity-restrictions/cleanup", async (req, res) => {
+    const body = req.body ?? {};
+    onlyKeys(body, ["confirm"]);
+    if (body.confirm !== undefined && typeof body.confirm !== "boolean") throw new HttpError(422, "Confirm must be a boolean.");
+    const cutoff = new Date();
+    const limit = 100;
+    const eligible = await db.identityRestriction.count({ where: { expiresAt: { lte: cutoff } } });
+    const removed = body.confirm === true ? await transaction(db, async tx => {
+      const count = await tx.$executeRaw`DELETE FROM IdentityRestriction WHERE expiresAt <= ${cutoff}
+        ORDER BY expiresAt, userId, kind LIMIT ${limit}`;
+      if (count) await tx.adminAudit.create({ data: { administratorId: actor(req),
+        action: "CLEANUP_IDENTITY_RESTRICTIONS", explanation: `Removed ${count} expired registration restrictions.`,
+      } });
+      return count;
+    }) : 0;
+    res.json({ eligible, removed, limit });
   });
   router.get("/reports", async (_req, res) => {
     const rows = await db.userReport.findMany({
@@ -530,7 +563,7 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
         include: {
           reporter: { select: { id: true, name: true } },
           target: { select: { id: true, name: true } },
-          evidence: { select: { createdAt: true, state: true } },
+          evidence: { select: { createdAt: true, state: true, retentionHold: true } },
           safetyCancellation: { select: { swapId: true, outcome: true, requesterEligible: true, receiverEligible: true } },
         },
         orderBy: { createdAt: "desc" },
@@ -545,13 +578,14 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
     ]);
     const holdEnd = new Map(holds.map(hold => [hold.userId, hold.expiresAt]));
     const now = new Date();
-    res.json(rows.map(({ evidence: attachment, ...report }) => {
+    res.set("Cache-Control", "private, no-store").json(rows.map(({ evidence: attachment, ...report }) => {
       const hasEvidence = attachment?.state === "ATTACHED";
       return {
         ...report, target: { ...report.target, hasAvatar: pictured.has(report.target.id) }, hasEvidence,
         ...(hasEvidence && evidence
-          ? evidence.availability(report, attachment.createdAt, now)
+          ? evidence.availability(report, attachment.createdAt, now, !!attachment.retentionHold)
           : { evidenceAvailability: hasEvidence ? "disabled" : null, evidenceExpiresAt: null }),
+        evidenceHold: hasEvidence ? evidenceHoldMetadata(attachment.retentionHold, now) : null,
         identityRestrictionUntil: holdEnd.get(report.target.id) ?? null,
       };
     }));

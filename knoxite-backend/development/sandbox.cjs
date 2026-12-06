@@ -791,7 +791,7 @@ async function prepareDefenseReview(s) {
   const { assertRuntimeSchema } = require("../dist/services/schemaReadiness.js");
   const { loadConfig } = require("../dist/lib/config.js");
   const db = new PrismaClient({ datasources: { db: { url: s.environment.DATABASE_URL } } });
-  const migration = "20261206000000_account_deletion_and_protected_cancellations";
+  const allowedPending = new Set(["20261206000000_account_deletion_and_protected_cancellations", "20261206010000_report_evidence_retention_holds"]);
   try {
     const [sql] = await db.$queryRaw`SELECT DATABASE() AS schemaName, @@hostname AS hostname, CURRENT_USER() AS principal`;
     if (sql.schemaName !== profile.dbName || sql.hostname !== metadata.container.Config.Hostname ||
@@ -803,8 +803,8 @@ async function prepareDefenseReview(s) {
     const names = fs.readdirSync(path.join(backend, "prisma/release/migrations"), { withFileTypes: true })
       .filter(entry => entry.isDirectory()).map(entry => entry.name);
     const pending = names.filter(name => !applied.some(row => row.migration_name === name));
-    if (pending.length && (pending.length !== 1 || pending[0] !== migration))
-      throw new SandboxError("DEFENSE_MIGRATION_HISTORY_REFUSED", "Only the account deletion and protected cancellation migration may be pending.");
+    if (pending.some(name => !allowedPending.has(name)))
+      throw new SandboxError("DEFENSE_MIGRATION_HISTORY_REFUSED", "Only the account deletion/protected cancellation and evidence retention hold migrations may be pending.");
     if (pending.length) {
       const latest = dockerMetadata();
       assertDatabaseIdentity(s, latest);
@@ -813,8 +813,8 @@ async function prepareDefenseReview(s) {
       run(process.execPath, [require.resolve("prisma/build/index.js"), "migrate", "deploy", "--schema", "prisma/release/schema.prisma"], {
         env: { ...cleanEnvironment(), DATABASE_URL: s.environment.DATABASE_URL },
       });
-      console.log("Applied the single additive migration to recovery-3.");
-    } else console.log("The recovery-3 account deletion migration is already recorded.");
+      console.log("Applied the reviewed additive migrations to recovery-3.");
+    } else console.log("The recovery-3 defense migrations are already recorded.");
     await inspectFreshReleaseTarget(db);
     if (!s.environment.ACCOUNT_DELETION_FINGERPRINT_KEY && await db.identityRestriction.count())
       throw new SandboxError("DEFENSE_FINGERPRINT_KEY_REQUIRED", "Existing identity restrictions require their original key. No key was rotated.");

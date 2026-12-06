@@ -214,7 +214,7 @@ test("moderation and private evidence on independently owned disposable MySQL", 
       }
       await call("POST", "/admin/report-evidence/retention", 403, 0, {confirm:true});
       const dry = await (await call("POST", "/admin/report-evidence/retention", 200, 2, {})).json();
-      assert.deepEqual(dry, { eligible: 2, pastUploadWindowRetained: 8, removed: 0, failed: 0, retentionDays: 7 });
+      assert.deepEqual(dry, { eligible: 2, heldExpired: 0, pastUploadWindowRetained: 8, removed: 0, failed: 0, retentionDays: 7 });
       assert.equal(objects.size, entries.length);
       await call("POST", "/admin/report-evidence/retention", 422, 2, {confirm:"true"});
 
@@ -265,6 +265,93 @@ test("moderation and private evidence on independently owned disposable MySQL", 
       const resolvedRows = await (await call("GET", "/admin/reports", 200, 2)).json() as any[];
       assert.equal(resolvedRows.find(row => row.id === reportId).evidenceExpiresAt,
         new Date(disposition.resolvedAt!.getTime() + 7 * 86_400_000).toISOString());
+    });
+    async function expireEvidence(id: string, resolutionAgeDays: number) {
+      const now = Date.now(), day = 86_400_000;
+      await db.userReport.update({ where: { id }, data: {
+        status: "RESOLVED", createdAt: new Date(now - 30 * day), resolvedAt: new Date(now - resolutionAgeDays * day),
+      } });
+      return db.reportEvidence.update({ where: { reportId: id }, data: { createdAt: new Date(now - 30 * day) } });
+    }
+    const reviewDate = () => new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+    const apply = () => ({ action: "apply", reason: "Synthetic investigation exception", reviewDate: reviewDate() });
+    await t.test("holds keep expired photos private and reviewable until an authorized, audited release", async () => {
+      const row = await expireEvidence(reportId, 8);
+      const endpoint = `/admin/reports/${reportId}/evidence-hold`;
+      const preview = `/admin/reports/${reportId}/evidence`;
+      await call("GET", preview, 410, 2);
+      await call("PATCH", endpoint, 401, undefined, apply());
+      await call("PATCH", endpoint, 403, 0, apply());
+      for (const change of [{ ...apply(), reason: " " }, { ...apply(), reviewDate: "2027-02-30" }, { ...apply(), reviewDate: "2000-01-01" }])
+        await call("PATCH", endpoint, 422, 2, change);
+      const applied = await (await call("PATCH", endpoint, 200, 2, apply())).json() as any;
+      assert.equal(applied.evidenceAvailability, "available");
+      assert.equal(applied.evidenceHold.appliedById, users[2].id);
+      assert.equal(applied.evidenceHold.reviewOverdue, false);
+      await call("PATCH", endpoint, 409, 2, apply());
+      await db.reportEvidenceHold.update({ where: { evidenceId: row.id }, data: { reviewAt: new Date("2000-01-01T00:00:00Z") } });
+      const listing = await (await call("GET", "/admin/reports", 200, 2)).json() as any[];
+      assert.equal(listing.find(report => report.id === reportId)?.evidenceHold.reviewOverdue, true);
+      const student = await (await call("GET", "/reports", 200, 0)).json();
+      assert.doesNotMatch(JSON.stringify(student), /evidenceHold|Synthetic investigation exception/);
+      await call("GET", preview, 403, 1);
+      await call("GET", preview, 200, 2);
+      const dry = await (await call("POST", "/admin/report-evidence/retention", 200, 2, {})).json() as any;
+      assert.equal(dry.eligible, 0);
+      assert.equal(dry.heldExpired, 1);
+      const cleanup = await (await call("POST", "/admin/report-evidence/retention", 200, 2, { confirm: true })).json() as any;
+      assert.equal(cleanup.removed, 0);
+      assert.ok(objects.has(row.objectKey));
+      const revision = applied.evidenceHold.revision;
+      const review = await (await call("PATCH", endpoint, 200, 2, { action: "review", revision, reason: "Reviewed supporting circumstances", reviewDate: reviewDate() })).json() as any;
+      assert.equal(review.evidenceHold.reviewOverdue, false);
+      assert.equal(review.evidenceHold.reason, apply().reason);
+      assert.notEqual(review.evidenceHold.revision, revision);
+      await call("PATCH", endpoint, 409, 2, { action: "release", revision, reason: "Stale operator view" });
+      const modified = await (await call("PATCH", endpoint, 200, 2, {
+        action: "modify", revision: review.evidenceHold.revision, reason: "Updated authorized purpose", reviewDate: reviewDate(),
+      })).json() as any;
+      assert.equal(modified.evidenceHold.reason, "Updated authorized purpose");
+      const release = { action: "release", revision: modified.evidenceHold.revision, reason: "Investigation exception ended" };
+      await call("PATCH", endpoint, 401, undefined, release);
+      await call("PATCH", endpoint, 403, 1, release);
+      const released = await (await call("PATCH", endpoint, 200, 2, release)).json() as any;
+      assert.equal(released.evidenceHold, null);
+      assert.equal(released.evidenceAvailability, "expired");
+      assert.equal(released.evidenceExpiresAt, applied.evidenceExpiresAt);
+      await call("GET", preview, 410, 2);
+      const audits = await db.adminAudit.findMany({ where: { reportId, evidenceId: row.id, action: { endsWith: "EVIDENCE_RETENTION_HOLD" } }, orderBy: { createdAt: "asc" } });
+      assert.deepEqual(audits.map(entry => entry.action), ["APPLY", "REVIEW", "MODIFY", "RELEASE"].map(action => `${action}_EVIDENCE_RETENTION_HOLD`));
+      assert.ok(audits.every(entry => entry.administratorId === users[2].id && entry.explanation));
+      await call("POST", "/admin/report-evidence/retention", 200, 2, { confirm: true });
+      assert.equal(objects.has(row.objectKey), false);
+      await call("PATCH", endpoint, 404, 2, apply());
+    });
+    await t.test("purge and hold serialize, and a hold applied after selection still prevents removal", async () => {
+      const submit = async () => (await (await call("POST", "/reports", 201, 0, form())).json() as { id: string }).id;
+      const first = await submit(), second = await submit();
+      const older = await expireEvidence(first, 10), next = await expireEvidence(second, 9);
+      let allowRemoval!: () => void, enteredRemoval!: () => void;
+      const atRemoval = new Promise<void>(resolve => { enteredRemoval = resolve; });
+      const removalAllowed = new Promise<void>(resolve => { allowRemoval = resolve; });
+      verifyRemovalLock = async key => {
+        if (key !== older.objectKey) return;
+        enteredRemoval();
+        await removalAllowed;
+      };
+      const purging = call("POST", "/admin/report-evidence/retention", 200, 2, { confirm: true });
+      let tooLate: Promise<Response> | undefined;
+      try {
+        await Promise.race([atRemoval, purging.then(() => { throw new Error("Purge skipped the oldest attachment."); })]);
+        await call("PATCH", `/admin/reports/${second}/evidence-hold`, 200, 2, apply());
+        tooLate = call("PATCH", `/admin/reports/${first}/evidence-hold`, 404, 2, apply());
+      } finally { allowRemoval(); verifyRemovalLock = undefined; }
+      const result = await (await purging).json();
+      await tooLate;
+      assert.deepEqual(result, { eligible: 2, removed: 1, failed: 0, retentionDays: 7 });
+      assert.equal(objects.has(older.objectKey), false);
+      assert.equal(objects.has(next.objectKey), true);
+      assert.ok(await db.reportEvidenceHold.findUnique({ where: { evidenceId: next.id } }));
     });
     await t.test("safety cancellation commits before optional evidence and remains intact after failed uploads", async () => {
       const skills = await db.skill.findMany({ take: 2 });
