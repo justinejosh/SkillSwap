@@ -32,7 +32,7 @@ async function fixture(page: Page, unavailable = false) {
     return route.fulfill({ json: data });
   });
   await page.goto("/my-skills");
-  await page.getByRole("button", { name: "+ Add Skill", exact: true }).click();
+  await page.getByRole("button", { name: "Add Skill", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
   return state;
 }

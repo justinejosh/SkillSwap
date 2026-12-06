@@ -37,7 +37,7 @@ async function fixture(page: Page, inactive = false, wantedOnly = false) {
 }
 test("My Skills resumes a pinned attempt even without a currently published bank", async ({ page }) => {
   await fixture(page); await page.goto("/my-skills");
-  await page.getByRole("button", { name: "Resume Assessment", exact: true }).click();
+  await page.getByRole("link", { name: "Resume Assessment", exact: true }).click();
   await expect(page).toHaveURL(/\/assessments\/resume$/);
   await expect(page.getByRole("radio", { name: "Synthetic choice" })).toBeEnabled();
 });

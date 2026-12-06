@@ -154,6 +154,7 @@ async function fixture(page: Page, initialTier = "NOT_ASSESSED") {
         category: selected.category,
         tier: state.tier,
         basicAvailable: supported,
+        basicStartEligible: supported,
         advancedAvailable: supported,
       };
       if (!state.offered.length) state.offered.push(skill);
@@ -164,6 +165,7 @@ async function fixture(page: Page, initialTier = "NOT_ASSESSED") {
           id: "offering",
           tier: state.tier,
           basicAvailable: supported,
+        basicStartEligible: supported,
           basicPromptDismissed: state.basicDismissed,
         },
       };
@@ -241,7 +243,7 @@ async function fixture(page: Page, initialTier = "NOT_ASSESSED") {
   return state;
 }
 async function addSkill(page: Page, name: string) {
-  await page.getByRole("button", { name: "+ Add Skill", exact: true }).click();
+  await page.getByRole("button", { name: "Add Skill", exact: true }).click();
   await page.getByLabel("Choose a Skill", { exact: true }).fill(name);
   await page.getByRole("option", { name, exact: true }).click();
   await page.getByRole("button", { name: "Save Skill", exact: true }).click();
@@ -265,7 +267,7 @@ test("saving a supported offering precedes a persistent skip confirmation", asyn
   expect(state.basicDismissed).toBe(true);
   await page.reload();
   await expect(
-    page.getByRole("button", { name: "Take Assessment", exact: true }),
+    page.getByRole("link", { name: "Take Assessment", exact: true }),
   ).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(
@@ -285,7 +287,7 @@ test("unsupported teaching skills remain available without invented assessments"
   );
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Take Assessment", exact: true }),
+    page.getByRole("link", { name: "Take Assessment", exact: true }),
   ).toHaveCount(0);
 });
 test("Basic pass ends at Amateur while an authorized internal Advanced attempt retains secure result behavior", async ({
@@ -1074,8 +1076,8 @@ for(const path of ["/dashboard","/knox-hub"]){
 }
 
 test("supported assessment navigation keeps its destination and shows the empty history on the assessment page",async({page})=>{
-  const state=await fixture(page);state.offered.push({id:"skill",offeringId:"offering",name:"Fixture Supported",category:"technology",basicAvailable:true,hasAssessmentHistory:false,tier:"NOT_ASSESSED"});
-  await page.goto("/my-skills");await expect(page.getByRole("button",{name:"Assessment History",exact:true})).toHaveCount(0);await page.getByRole("button",{name:"Take Assessment",exact:true}).press("Enter");await expect(page).toHaveURL(/assessments\/offerings\/offering$/);
+  const state=await fixture(page);state.offered.push({id:"skill",offeringId:"offering",name:"Fixture Supported",category:"technology",basicAvailable:true,basicStartEligible:true,hasAssessmentHistory:false,tier:"NOT_ASSESSED"});
+  await page.goto("/my-skills");await expect(page.getByRole("link",{name:"Assessment History",exact:true})).toHaveCount(0);await page.getByRole("link",{name:"Take Assessment",exact:true}).press("Enter");await expect(page).toHaveURL(/assessments\/offerings\/offering$/);
   await expect(page.getByRole("heading",{name:"Your assessment history",exact:true})).toBeVisible();await expect(page.getByText("No attempts yet.",{exact:true})).toBeVisible();
   const back=page.getByRole("link",{name:"Back to My Skills",exact:true});await expect(back).toHaveAttribute("data-slot","button");await back.focus();await page.keyboard.press("Enter");await expect(page).toHaveURL(/my-skills$/);
 });

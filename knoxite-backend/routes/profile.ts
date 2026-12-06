@@ -1,6 +1,7 @@
 import { validateAcademicSelection } from "../services/academics";
 import express from "express";
 import { AssessmentAccess, publishedReviewedVersion } from "../services/assessmentService";
+import { allowance, RETAKE_POLICY } from "../services/assessmentRules";
 import { PrismaClient } from "@prisma/client";
 import { actor } from "../middleware/authMiddleware";
 import { HttpError, onlyKeys, text } from "../lib/http";
@@ -14,6 +15,7 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
   const router = express.Router();
   router.get("/skill-catalog", async (_req, res) => { res.json(await listSkillCatalog(db)); });
   router.get("/", async (req, res) => {
+    const now = new Date();
     const user = await db.user.findUnique({
       where: { id: actor(req) },
       select: {
@@ -25,7 +27,9 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
         offeringLinks: {
           where: { isActive: true },
           orderBy: { createdAt: "asc" },
-          include: { skill: true, _count: { select: { attempts: true } } },
+          include: { skill: true, _count: { select: { attempts: { where: {
+            OR: [{ status: { not: "IN_PROGRESS" } }, { expiresAt: { lte: now } }],
+          } } } } },
         },
       },
     });
@@ -37,30 +41,54 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
       },
       select: { skillId: true, level: true },
     });
-    // Retirement closes new starts, not an already-issued attempt on its pinned version.
-    const activeAttempts = await db.assessmentAttempt.findMany({
-      where: { offeringId: { in: user.offeringLinks.map((o) => o.id) }, status: "IN_PROGRESS", expiresAt: { gt: new Date() } },
+    const cooldownStart = new Date(+now - RETAKE_POLICY.cooldownHours * 3600000);
+    const retakeWindowStart = new Date(+now - RETAKE_POLICY.windowHours * 3600000);
+    // Only rows that can affect a start or resume decision are needed here.
+    const attempts = await db.assessmentAttempt.findMany({
+      where: {
+        offeringId: { in: user.offeringLinks.map(o => o.id) },
+        OR: [
+          { level: "BASIC", OR: [
+            { startedAt: { gt: retakeWindowStart } },
+            { status: "FAILED", gradedAt: { gt: cooldownStart } },
+            { status: { in: ["IN_PROGRESS", "EXPIRED"] }, expiresAt: { gt: cooldownStart } },
+          ] },
+          ...(access.advancedAssessmentsEnabled === true ? [
+            { level: "ADVANCED" as const, status: "IN_PROGRESS" as const, expiresAt: { gt: now } },
+          ] : []),
+        ],
+      },
       orderBy: { startedAt: "desc" },
-      select: { id: true, offeringId: true, level: true },
+      select: { id: true, offeringId: true, level: true, status: true, startedAt: true, expiresAt: true, gradedAt: true },
     });
-    const offeredSkills = user.offeringLinks.map((o) => ({
-      id: o.skill.id,
-      name: o.skill.name,
-      category: o.skill.category,
-      offeringId: o.id,
-      tier: o.tier,
-      hasAssessmentHistory: (o._count?.attempts ?? 0) > 0,
-      activeBasicAttemptId: activeAttempts.find((a) => a.offeringId === o.id && a.level === "BASIC")?.id ?? null,
-      activeAdvancedAttemptId: access.advancedAssessmentsEnabled === true ? activeAttempts.find((a) => a.offeringId === o.id && a.level === "ADVANCED")?.id ?? null : null,
-      basicAvailable: banks.some(
-        (b) => b.skillId === o.skillId && b.level === "BASIC",
-      ),
-      advancedAvailable: access.advancedAssessmentsEnabled === true && banks.some(
-        (b) => b.skillId === o.skillId && b.level === "ADVANCED",
-      ),
-      basicPromptDismissed: !!o.basicPromptDismissedAt,
-      advancedPromptDismissed: !!o.advancedPromptDismissedAt,
-    }));
+    const offeredSkills = user.offeringLinks.map(o => {
+      const ownAttempts = attempts.filter(a => a.offeringId === o.id);
+      const basicAttempts = ownAttempts.filter(a => a.level === "BASIC");
+      const resumable = (attempt: (typeof attempts)[number]) =>
+        attempt.status === "IN_PROGRESS" && attempt.expiresAt > now;
+      const basicAvailable = banks.some(b => b.skillId === o.skillId && b.level === "BASIC");
+      // Retirement closes new starts. A valid attempt keeps its pinned version.
+      const activeBasicAttemptId = basicAttempts.find(resumable)?.id ?? null;
+      const retake = allowance(basicAttempts, now);
+      return {
+        id: o.skill.id,
+        name: o.skill.name,
+        category: o.skill.category,
+        offeringId: o.id,
+        tier: o.tier,
+        hasAssessmentHistory: (o._count?.attempts ?? 0) > 0,
+        activeBasicAttemptId,
+        basicAvailable,
+        basicStartEligible: basicAvailable && o.tier === "NOT_ASSESSED" && !activeBasicAttemptId && retake.allowed,
+        basicNextEligibleAt: basicAvailable && o.tier === "NOT_ASSESSED" ? retake.nextEligibleAt : null,
+        activeAdvancedAttemptId: access.advancedAssessmentsEnabled === true
+          ? ownAttempts.find(a => a.level === "ADVANCED" && resumable(a))?.id ?? null : null,
+        advancedAvailable: access.advancedAssessmentsEnabled === true &&
+          banks.some(b => b.skillId === o.skillId && b.level === "ADVANCED"),
+        basicPromptDismissed: !!o.basicPromptDismissedAt,
+        advancedPromptDismissed: !!o.advancedPromptDismissedAt,
+      };
+    });
     const metrics = (await loadUserMetrics(db, [user.id])).get(user.id)!;
     res.json({
       ...publicPortfolio(user),

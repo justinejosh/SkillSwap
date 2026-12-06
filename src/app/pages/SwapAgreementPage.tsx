@@ -5,8 +5,9 @@ import { bilateralApproval, exchangeNoticeClass, ExchangeSkills, ExchangeSummary
 import { api } from "@/app/lib/api";
 import { useLiveSwap } from "@/app/lib/useLiveSwap";
 import { useState, useEffect, useRef } from "react";
-import { useLocation, useNavigate, useParams, useSearchParams } from "react-router";
+import { Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router";
 import { Button } from "@/app/components/ui/button";
+import { Progress } from "@/app/components/ui/progress";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import {
@@ -34,6 +35,7 @@ import {
   CalendarDays,
   Check,
   CheckCircle2,
+  Clock3,
   MessageSquare,
   Minus,
   Plus,
@@ -51,7 +53,8 @@ export default function SwapAgreementPage() {
   const navigate = useNavigate();
   const { swapId } = useParams();
   const { state: navigationState } = useLocation();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const wantsSavedTerms = searchParams.get("view") === "saved" || navigationState?.savedAgreement === true;
   const {
     swap,
     loading: isLoading,
@@ -65,6 +68,9 @@ export default function SwapAgreementPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [approvalOpen, setApprovalOpen] = useState(false);
   const [proposing, setProposing] = useState(false);
+  const [revising, setRevising] = useState<string>();
+  const openedPending = useRef<string>();
+  const priorApproval = useRef<{ id: string; version: number; own: boolean }>();
   const dirtyPlan = useRef(false);
   const planExchange = useRef("");
   const [agreement, setAgreement] = useState({
@@ -98,6 +104,11 @@ export default function SwapAgreementPage() {
   };
 
   const returnLabel = cameFromChat ? "Back to Chat" : "Back to Swap Tracking";
+  function showWaitingTerms(saved: boolean) {
+    const next = new URLSearchParams(searchParams);
+    if (saved) next.set("view", "saved"); else next.delete("view");
+    setSearchParams(next, { state: { savedAgreement: saved } });
+  }
 
   const agreementVersion = swap?.agreementVersion;
   const requester = swap?.requesterId === swap?.me?.id;
@@ -109,12 +120,31 @@ export default function SwapAgreementPage() {
     ? swap?.receiverApprovedAt
     : swap?.requesterApprovedAt;
   const partnerOnlyApproved = !!theirApproval && !myApproval;
+  const pending = swap?.status === "PENDING_AGREEMENT";
+  const confirmed = swap?.status === "CONFIRMED" && bilateralApproval(swap);
+  const closed = swap?.status === "CANCELLED" || swap?.status === "COMPLETED";
+  const currentApproval = pending && swap.integrityVerified === true &&
+    Number.isInteger(agreementVersion) && !!swap.me?.id && !!myApproval;
+  const awaitingPartner = currentApproval && !theirApproval;
+  const approvalCount = Number(!!myApproval) + Number(!!theirApproval);
+  const revisionKey = swap ? `${swap.id}:${agreementVersion}` : undefined;
+  const revisionOpen = awaitingPartner && revising === revisionKey;
+  const readSavedTerms = wantsSavedTerms && awaitingPartner && !revisionOpen;
   const approvalNotice = myApproval
-    ? "Your approval is saved. Waiting for your partner to approve these terms."
+    ? "Your approval is saved. Saving revised terms clears previous approvals."
     : "Both students must approve the same terms. Changing pending terms clears earlier approvals.";
 
   useEffect(() => {
-    if (!swap) return;
+    if (!swap || swap.id !== swapId) return;
+    if (pending) openedPending.current = swap.id;
+    const previousApproval = priorApproval.current;
+    if (previousApproval && previousApproval.id === swap.id && previousApproval.own && !myApproval &&
+        previousApproval.version !== agreementVersion && pending) {
+      setStep(1);
+      setApprovalOpen(false);
+      setNotice("");
+    }
+    priorApproval.current = { id: swap.id, version: agreementVersion, own: !!myApproval };
     if (planExchange.current !== swap.id) {
       planExchange.current = swap.id;
       dirtyPlan.current = false;
@@ -132,7 +162,7 @@ export default function SwapAgreementPage() {
       skillA: requester ? swap.offeredSkill.name : swap.wantedSkill.name,
       skillB: requester ? swap.wantedSkill.name : swap.offeredSkill.name,
     }));
-  }, [swap?.id, swap?.agreementVersion, swap?.status]);
+  }, [swapId, swap?.id, swap?.agreementVersion, swap?.status, myApproval]);
 
   const sessionCount = Number(agreement.sessions);
   const validSessionCount =
@@ -150,10 +180,9 @@ export default function SwapAgreementPage() {
     });
   };
 
-  const canEdit =
-    swap?.status === "PENDING_AGREEMENT" &&
-    swap.integrityVerified === true &&
-    !syncError;
+  const canNegotiate = pending && swap.integrityVerified === true && !syncError;
+  const canEdit = canNegotiate && (!currentApproval || revisionOpen);
+  const unchangedRevision = revisionOpen && sessionCount === swap.sessions && swap.duration == null;
   const hasProposal = !!swap?.sessionProposedAt;
   const proposalMismatch = hasProposal && sessionCount !== swap.sessions;
   const proposalAuthor = swap?.sessionProposedById;
@@ -165,7 +194,7 @@ export default function SwapAgreementPage() {
       : "Saved session proposal";
 
   async function proposeSessions() {
-    if (!canEdit || !validSessionCount || isSubmitting || proposing) return;
+    if (!canEdit || !validSessionCount || unchangedRevision || isSubmitting || proposing) return;
     setProposing(true);
     setDebugError(null);
     try {
@@ -184,7 +213,7 @@ export default function SwapAgreementPage() {
   }
 
   const handleSubmit = async () => {
-    if (isSubmitting || proposing || proposalMismatch) return;
+    if (isSubmitting || proposing || proposalMismatch || currentApproval) return;
     setDebugError(null);
     setNotice("");
     if (!canEdit || !agreement.agreedToTerms) {
@@ -209,7 +238,8 @@ export default function SwapAgreementPage() {
       }
       if (
         latest.status !== "PENDING_AGREEMENT" ||
-        latest.agreementVersion !== agreementVersion
+        latest.agreementVersion !== agreementVersion ||
+        (latest.requesterId === latest.me?.id ? latest.requesterApprovedAt : latest.receiverApprovedAt)
       ) {
         setDebugError(
           "This agreement changed. Review its latest status and terms before continuing.",
@@ -227,6 +257,7 @@ export default function SwapAgreementPage() {
       setNotice("Your agreement approval was recorded.");
       dirtyPlan.current = false;
       applyMutation(result.swap);
+      if (wantsSavedTerms && result.swap?.status === "PENDING_AGREEMENT") showWaitingTerms(false);
       setApprovalOpen(true);
       await refresh(true, true);
     } catch (e) {
@@ -241,11 +272,15 @@ export default function SwapAgreementPage() {
     }
   };
 
-  if (isLoading)
-    return <PageSkeleton layout={navigationState?.savedAgreement ? "saved-agreement" : "agreement"} width="agreement" label="Loading swap agreement..." />;
+  if (isLoading || (swap && swap.id !== swapId))
+    return <PageSkeleton layout={wantsSavedTerms ? "saved-agreement" : "agreement"} width="agreement" label="Loading swap agreement..." />;
 
-  const confirmed = swap?.status === "CONFIRMED" && bilateralApproval(swap);
-  const closed = swap?.status === "CANCELLED" || swap?.status === "COMPLETED";
+  if (confirmed && !syncError && !wantsSavedTerms && openedPending.current !== swap.id)
+    return <Navigate replace to={`/swap-details/${encodeURIComponent(swap.id)}`} />;
+
+  const showWaiting = awaitingPartner && !readSavedTerms && !revisionOpen;
+  const readOnlyBackLabel = showWaiting ? (cameFromChat ? "Back to Chat" : "Back to Dashboard")
+    : readSavedTerms ? "Back to awaiting approval" : returnLabel;
   const confirmationDialog = (
     <Dialog open={approvalOpen} onOpenChange={setApprovalOpen}>
       <DialogContent className="max-w-[90vw] sm:max-w-md rounded-3xl border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
@@ -266,7 +301,7 @@ export default function SwapAgreementPage() {
         </DialogHeader>
 
         <DialogFooter className="flex-col sm:flex-row gap-2.5 pt-2">
-          {!closed && (
+          {!closed && !syncError && (confirmed || canNegotiate) && (
             <Button
               onClick={() => {
                 setApprovalOpen(false);
@@ -296,9 +331,13 @@ export default function SwapAgreementPage() {
               <Button
                 variant="ghost"
                 size="icon"
-                onClick={handleReturnFromReadOnly}
-                title={returnLabel}
-                aria-label={returnLabel}
+                onClick={() => {
+                  if (readSavedTerms) showWaitingTerms(false);
+                  else if (showWaiting && !cameFromChat) navigate("/dashboard");
+                  else handleReturnFromReadOnly();
+                }}
+                title={readOnlyBackLabel}
+                aria-label={readOnlyBackLabel}
                 className="size-9 shrink-0 rounded-xl text-blue-600 transition-colors hover:bg-blue-50 hover:text-blue-700 dark:text-blue-400 dark:hover:bg-slate-800"
               >
                 <ArrowLeft className="size-5" />
@@ -322,13 +361,62 @@ export default function SwapAgreementPage() {
         </div>
 
         <main className="mx-auto w-full max-w-xl space-y-4 px-4 pt-4">
+          {showWaiting ? <Card className="gap-4 rounded-2xl border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
+            <CardHeader className="justify-items-center px-4 pt-5 text-center sm:px-5">
+              <span className="mb-1 grid size-11 place-items-center rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                <Clock3 className="size-5" aria-hidden="true" />
+              </span>
+              <h2 className="text-xl font-bold">Awaiting Partner Approval</h2>
+              <p className="text-sm text-slate-600 dark:text-slate-300">
+                {syncError ? "The last recorded approval is shown. The latest agreement status could not be checked." :
+                  "Your approval is saved. Waiting for your partner to approve the terms."}
+              </p>
+            </CardHeader>
+            <CardContent className="space-y-4 px-4 sm:px-5">
+              <ExchangeSummary swap={swap} compact />
+              <section className="space-y-3 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/70" aria-label="Approval progress">
+                <div className="flex flex-wrap justify-between gap-1 text-sm">
+                  <span>Proposed sessions</span><strong>{sessionLabel(swap.sessions)}</strong>
+                </div>
+                <div className="space-y-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-700">
+                  <p className="flex items-center justify-between gap-2"><span>Your approval</span>
+                    <span className="flex items-center gap-1 font-medium text-emerald-700 dark:text-emerald-300"><CheckCircle2 className="size-4" aria-hidden="true" />Approved</span>
+                  </p>
+                  <p className="flex items-center justify-between gap-2"><span>Partner’s approval</span><span>Pending</span></p>
+                  <Progress value={approvalCount * 50} aria-label="Approvals recorded" aria-valuetext={`${approvalCount} of 2 approvals recorded`}
+                    className="h-2 bg-blue-100 dark:bg-slate-700 [&>div]:bg-blue-600 dark:[&>div]:bg-blue-400" />
+                  <p className="text-xs text-slate-600 dark:text-slate-300">{approvalCount} of 2 approvals recorded</p>
+                </div>
+              </section>
+              <p className={`rounded-xl border p-3 text-sm ${exchangeNoticeClass.blue}`}>Your exchange begins once both students approve the same terms.</p>
+              {syncError ? <Button variant="outline" onClick={() => void refresh()}>Retry status check</Button> : null}
+              <div className="grid gap-2">
+                <Button className={primaryButtonClass} onClick={() => showWaitingTerms(true)}>View Agreement</Button>
+                <div className="grid gap-2 min-[400px]:grid-cols-2">
+                  {canNegotiate && <Button variant="outline" onClick={() => navigate(getChatUrl())}>Open Chat</Button>}
+                  <Button variant="outline" onClick={() => navigate("/dashboard")}>Back to Dashboard</Button>
+                </div>
+                {canNegotiate && <div className="border-t border-slate-200 pt-2 dark:border-slate-700">
+                  <p className="text-xs text-slate-600 dark:text-slate-300">Saving revised terms clears both approvals.</p>
+                  <Button variant="ghost" className="mt-1 text-blue-700 dark:text-blue-300" onClick={() => {
+                    dirtyPlan.current = false;
+                    setAgreement(value => ({ ...value, sessions: String(swap.sessions), agreedToTerms: false }));
+                    setRevising(revisionKey);
+                    setStep(2);
+                  }}>Revise session plan</Button>
+                </div>}
+              </div>
+            </CardContent>
+          </Card> : <>
           {swap && <div role="status" className={`rounded-xl border p-3 text-sm ${confirmed ? exchangeNoticeClass.green : exchangeNoticeClass.slate}`}>
             {confirmed ? <>
               <CheckCircle2 className="mr-1.5 inline size-4" aria-hidden="true" />
               Agreement confirmed. Your exchange is active—head to Chat to coordinate your sessions.
             </> : swap.status === "COMPLETED" ? "Exchange completed. Your agreement and approvals are kept for your records."
               : swap.status === "CANCELLED" ? "Exchange cancelled. The saved terms and approvals remain available."
-                : "This agreement is read-only. Contact an administrator if its status needs review."}
+                : readSavedTerms ? "These are the saved terms for the current agreement version."
+                  : syncError ? "The latest agreement status could not be checked."
+                    : "This agreement is read-only. Contact an administrator if its status needs review."}
           </div>}
           <Card className="gap-3 overflow-hidden rounded-2xl border-slate-200 bg-white shadow-sm dark:border-slate-700 dark:bg-slate-900">
             <CardHeader className="px-4 pt-4 sm:px-5 sm:pt-5">
@@ -351,7 +439,7 @@ export default function SwapAgreementPage() {
                 <>
                   <ExchangeSummary swap={swap} />
                   <div className="flex flex-wrap gap-3">
-                      {confirmed && (
+                      {(confirmed || readSavedTerms) && !syncError && (
                       <Button
                         className={primaryButtonClass}
                         onClick={() => navigate(getChatUrl())}
@@ -361,9 +449,9 @@ export default function SwapAgreementPage() {
                       <Button
                         variant="outline"
                         className={secondaryButtonClass}
-                        onClick={() => navigate(`/swap-details/${swap.id}`)}
+                        onClick={() => readSavedTerms ? showWaitingTerms(false) : navigate(`/swap-details/${swap.id}`)}
                       >
-                        {confirmed ? "View Swap Tracking" : "View Exchange"}
+                        {readSavedTerms ? "Back to awaiting approval" : confirmed ? "View Swap Tracking" : "View Exchange"}
                       </Button>
                     </div>
                   <SessionHistoryLink swapId={swap.id} />
@@ -419,6 +507,7 @@ export default function SwapAgreementPage() {
               </Button>}
             </CardContent>
           </Card>
+          </>}
         </main>
       </div>
     );
@@ -472,6 +561,21 @@ export default function SwapAgreementPage() {
           >
             {notice}
           </p>
+        )}
+
+        {revisionOpen && (
+          <div className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border p-3 text-sm ${exchangeNoticeClass.amber}`}>
+            <p>Saving revised terms clears both approvals.</p>
+            <Button variant="outline" onClick={() => {
+              dirtyPlan.current = false;
+              setRevising(undefined);
+              setDebugError(null);
+              setStep(1);
+            }}>Back to awaiting approval</Button>
+          </div>
+        )}
+        {!myApproval && agreementVersion > 1 && (
+          <p role="status" className={`rounded-xl border p-3 text-sm ${exchangeNoticeClass.blue}`}>The terms were revised. Review and approve the current agreement.</p>
         )}
 
         <div className="relative grid grid-cols-3 py-2">
@@ -711,7 +815,7 @@ export default function SwapAgreementPage() {
               )}
 
               <Button type="button" variant="outline" className={`min-h-11 w-full ${secondaryButtonClass}`}
-                disabled={!validSessionCount || proposing || isSubmitting}
+                disabled={!validSessionCount || unchangedRevision || proposing || isSubmitting}
                 onClick={() => void proposeSessions()}>{proposing ? "Saving proposal…" : "Propose session count"}</Button>
 
               {swap.duration != null && (
@@ -795,7 +899,7 @@ export default function SwapAgreementPage() {
           )}
           <Button
             onClick={step === 3 ? handleSubmit : () => setStep(step + 1)}
-            disabled={isSubmitting || proposing || (step === 3 && (!agreement.agreedToTerms || proposalMismatch))}
+            disabled={isSubmitting || proposing || (step === 3 && (!agreement.agreedToTerms || proposalMismatch || currentApproval))}
             className={`flex-[2] h-12 rounded-xl ${primaryButtonClass} font-bold text-xs shadow-md shadow-blue-600/20`}
           >
             {isSubmitting
@@ -805,6 +909,7 @@ export default function SwapAgreementPage() {
                 : "Continue"}
           </Button>
         </div>
+        {step === 3 && revisionOpen && <p role="status" className="text-sm">Save your revised session plan before approving again.</p>}
         {step === 3 && proposalMismatch && (
           <p role="status" className="mt-2 text-sm">Return to Session Plan to use the current proposal or save your revised count.</p>
         )}

@@ -568,6 +568,7 @@ export default function ChatPage() {
                       onClick={() =>
                         navigate(
                           `/swap-agreement/${selectedPartner.swapId}?from=chat&partnerId=${encodeURIComponent(selectedPartner.id)}`,
+                          { state: { savedAgreement: selectedPartner.status === "CONFIRMED" } },
                         )
                       }
                       className={`text-[10px] md:text-xs gap-1.5 rounded-xl min-h-9 px-2 min-[390px]:px-3.5 shrink-0 font-bold ${secondaryButtonClass}`}

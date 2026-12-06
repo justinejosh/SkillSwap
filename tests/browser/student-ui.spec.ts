@@ -6,7 +6,7 @@ async function fixture(page: Page, status="COMPLETED", theme?: "light"|"dark") {
   const partner={id:"student-b",name:"Synthetic Partner With A Very Long Name For Responsive Testing",bio:"",avatarUrl:null};
   const state:any={status,version:1,myReview:null,partnerReviewSubmitted:false,posts:0,agreementPosts:0,activeUser:me,requestPosts:0};
   const profile={...me,email:"fixturelag@fixture.test",program:null,yearLevel:null,department:null,offeredSkills:[],wantedSkills:[],metrics:{averageRating:null,ratingCount:0,completedSwaps:0}};
-  const swap=()=>({id:"swap-a",requesterId:me.id,receiverId:partner.id,me,partner,requester:me,receiver:partner,offeredSkill:{id:"python",name:"Python Programming Fundamentals"},wantedSkill:{id:"java",name:"Java Programming Fundamentals"},status:state.status,integrityVerified:true,agreementVersion:state.version,duration:1,sessions:2,requesterSessions:2,receiverSessions:2,requesterApprovedAt:"2026-11-14T01:00:00Z",receiverApprovedAt:"2026-11-14T01:01:00Z",canReview:state.status==="CONFIRMED"&&!state.myReview,reviewSummary:{myReview:state.myReview,partnerSubmitted:state.partnerReviewSubmitted}});
+  const swap=()=>({id:"swap-a",requesterId:me.id,receiverId:partner.id,me,partner,requester:me,receiver:partner,offeredSkill:{id:"python",name:"Python Programming Fundamentals"},wantedSkill:{id:"java",name:"Java Programming Fundamentals"},status:state.status,integrityVerified:true,agreementVersion:state.version,duration:1,sessions:2,requesterSessions:2,receiverSessions:2,requesterApprovedAt:state.status==="PENDING_AGREEMENT"?null:"2026-11-14T01:00:00Z",receiverApprovedAt:state.status==="PENDING_AGREEMENT"?null:"2026-11-14T01:01:00Z",canReview:state.status==="CONFIRMED"&&!state.myReview,reviewSummary:{myReview:state.myReview,partnerSubmitted:state.partnerReviewSubmitted}});
   await page.addInitScript(({theme})=>{if(!localStorage.getItem("knoxite_token")){localStorage.setItem("knoxite_token","synthetic-session");localStorage.setItem("knoxite_user",JSON.stringify({id:"student-a",role:"USER"}));}if(theme&&!localStorage.getItem("theme_student-a"))localStorage.setItem("theme_student-a",theme);(localStorage.setItem("knoxite:onboarding:v1:student-a", "true"), localStorage.setItem("knoxite:onboarding:v1:student-b", "true"));},{theme});
   await page.route("**/*",async route=>{
     const u=new URL(route.request().url()),method=route.request().method();
@@ -84,8 +84,8 @@ test("peer reporting remains visible while direct self-report is disabled",async
 });
 
 for(const status of ["CANCELLED","REJECTED","WITHDRAWN","CONFIRMED"]){
-  test(`${status} agreement is read-only after direct loading, refresh and back`,async({page})=>{
-    const state=await fixture(page,status);await page.goto("/swap-agreement/swap-a");
+  test(`${status} saved agreement is read-only after direct loading, refresh and back`,async({page})=>{
+    const state=await fixture(page,status);await page.goto("/swap-agreement/swap-a?view=saved");
     await expect(page.getByRole("heading",{name:"Skill Swap Agreement",exact:true})).toBeVisible();await expect(page.getByRole("spinbutton")).toHaveCount(0);await expect(page.getByRole("checkbox")).toHaveCount(0);
     if(status==="CONFIRMED")await expect(page.getByText(/exchange is active/)).toBeVisible();
     await page.reload();await expect(page.getByText(/Agreement version 1/)).toBeVisible();
@@ -178,7 +178,7 @@ test("My Skills lists published Basic assessments beyond offered skills and pres
   const state = await fixture(page, "COMPLETED", "dark");
   await page.setViewportSize({ width: 320, height: 640 });
   state.activeUser.offeredSkills = [
-    { id: "python", offeringId: "a", name: "Python", tier: "NOT_ASSESSED", basicAvailable: true, hasAssessmentHistory: false },
+    { id: "python", offeringId: "a", name: "Python", tier: "NOT_ASSESSED", basicAvailable: true, basicStartEligible: true, hasAssessmentHistory: false },
     { id: "drawing", offeringId: "b", name: "Drawing", tier: "NOT_ASSESSED", basicAvailable: false, hasAssessmentHistory: false },
     { id: "writing", offeringId: "c", name: "Writing", tier: "NOT_ASSESSED" },
     { id: "weaving", offeringId: "d", name: "Weaving", tier: "VERIFIED", basicAvailable: false, hasAssessmentHistory: true },
@@ -200,15 +200,19 @@ test("My Skills lists published Basic assessments beyond offered skills and pres
     ] } });
   });
   await page.goto("/my-skills");
-  await expect(page.getByText(/Basic assessments are optional/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Take Assessment", exact: true })).toHaveCount(1);
-  await expect(page.getByText("Assessment not yet available.", { exact: true })).toHaveCount(1);
+  await expect(page.getByText(/Basic assessments are optional/)).toBeHidden();
+  await expect(page.getByRole("link", { name: "Take Assessment", exact: true })).toHaveCount(1);
+  await expect(page.getByText("Assessment not yet available.", { exact: true })).toHaveCount(3);
   await expect(page.getByText("Assessment availability could not be checked.", { exact: true })).toHaveCount(1);
   await expect(page.getByText("Not Assessed", { exact: true })).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "Assessment History" })).toHaveCount(2);
+  await expect(page.getByRole("link", { name: "Assessment History" })).toHaveCount(0);
   await expect(page.getByText("Verified", { exact: true })).toBeVisible();
   await expect(page.getByText("Amateur", { exact: true })).toBeVisible();
   expect(extraLookups).toEqual([]);
+  const summary = page.locator("summary").filter({ hasText: "About skills" });
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByText(/Basic assessments are optional/)).toBeVisible();
   const trigger = page.getByRole("button", { name: "View available assessments" });
   await trigger.press("Enter");
   const dialog = page.getByRole("dialog", { name: "Available Basic assessments" });
@@ -229,6 +233,87 @@ test("My Skills lists published Basic assessments beyond offered skills and pres
   await dialog.getByRole("button", { name: "Retry" }).click();
   await expect(dialog.getByRole("status")).toHaveText("0 available assessments");
   await expect(dialog.getByText("No Basic assessments are currently published.")).toBeVisible();
+});
+
+test("My Skills uses published availability, retake eligibility and genuine history for each card", async ({ page }, info) => {
+  const state = await fixture(page);
+  const base = { category: "technology", tier: "NOT_ASSESSED", basicAvailable: true,
+    basicStartEligible: false, activeBasicAttemptId: null, hasAssessmentHistory: false };
+  state.activeUser.offeredSkills = [
+    { ...base, id: "ready", offeringId: "ready", name: "Python Programming Fundamentals", basicStartEligible: true },
+    { ...base, id: "failed", offeringId: "failed", name: "Java Programming Fundamentals With a Long Workshop Title",
+      hasAssessmentHistory: true, basicNextEligibleAt: "2030-04-12T00:00:00Z" },
+    { ...base, id: "resume", offeringId: "resume", name: "JavaScript Fundamentals", activeBasicAttemptId: "pinned" },
+    { ...base, id: "passed", offeringId: "passed", name: "Web Fundamentals", hasAssessmentHistory: true, tier: "AMATEUR" },
+    { ...base, id: "retired", offeringId: "retired", name: "Historical Weaving", basicAvailable: false, tier: "VERIFIED", hasAssessmentHistory: true },
+    { ...base, id: "unavailable", offeringId: "unavailable", name: "Basic Japanese Conversation", basicAvailable: false, category: "language" },
+  ];
+  state.activeUser.wantedSkills = [{ ...base, id: "wanted", name: "SQL Fundamentals" }];
+  await page.goto("/my-skills");
+  const card = (name: string | RegExp) => page.getByRole("article", { name });
+  const take = "Take Assessment", resume = "Resume Assessment", history = "Assessment History";
+  const ready = card("Python Programming Fundamentals");
+  await expect(ready.getByRole("link", { name: take })).toHaveAttribute("href", "/assessments/offerings/ready");
+  await expect(ready.getByRole("link", { name: history })).toHaveCount(0);
+  const failed = card(/Java Programming Fundamentals/);
+  await expect(failed.getByText(/Available again/)).toBeVisible();
+  await expect(failed.getByRole("link", { name: take })).toHaveCount(0);
+  await expect(failed.getByRole("link", { name: history })).toHaveAttribute("href", "/assessments/offerings/failed");
+  const active = card("JavaScript Fundamentals");
+  await expect(active.getByRole("link", { name: resume })).toHaveAttribute("href", "/assessments/pinned");
+  await expect(active.getByRole("link", { name: take })).toHaveCount(0);
+  await expect(active.getByRole("link", { name: history })).toHaveCount(0);
+  const passed = card("Web Fundamentals");
+  await expect(passed.getByText("Amateur", { exact: true })).toBeVisible();
+  await expect(passed.getByRole("link", { name: history })).toBeVisible();
+  await expect(passed.getByRole("link", { name: take })).toHaveCount(0);
+  const retired = card("Historical Weaving");
+  await expect(retired.getByText("Verified", { exact: true })).toBeVisible();
+  await expect(retired.getByRole("link")).toHaveCount(0);
+  const unavailable = card("Basic Japanese Conversation");
+  await expect(unavailable.getByText("Assessment not yet available.")).toBeVisible();
+  await expect(unavailable.getByText("Not Assessed", { exact: true })).toHaveCount(0);
+  await expect(unavailable.getByRole("link")).toHaveCount(0);
+
+  for (const dark of [false, true]) {
+    await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`can-teach-${dark ? "dark" : "light"}.png`), fullPage: true, animations: "disabled" });
+  }
+  const learn = page.getByRole("tab", { name: "Want to Learn (1)" });
+  await learn.focus();
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowRight");
+  await expect(learn).toHaveAttribute("aria-selected", "true");
+  await expect(card("SQL Fundamentals").getByRole("link")).toHaveCount(0);
+  await expect(card("SQL Fundamentals").getByText(/Not Assessed|Amateur|Verified/)).toHaveCount(0);
+  await page.screenshot({ path: info.outputPath("want-to-learn.png"), fullPage: true, animations: "disabled" });
+  await page.getByRole("tab", { name: "Can Teach (6)" }).click();
+  await failed.getByRole("link", { name: history }).press("Enter");
+  await expect(page).toHaveURL(/\/assessments\/offerings\/failed$/);
+});
+
+test("My Skills keeps empty lists and profile availability errors distinct", async ({ page }) => {
+  await fixture(page);
+  let profileReads = 0;
+  await page.route("**/api/profile", async route => {
+    profileReads++;
+    if (profileReads === 2) return route.fulfill({ status: 503, json: { error: "Profile unavailable" } });
+    return route.fallback();
+  });
+  await page.goto("/my-skills");
+  await expect(page.getByRole("alert")).toContainText("Your skills and assessment availability could not be loaded.");
+  await expect(page.getByText("Assessment not yet available.")).toHaveCount(0);
+  await expect(page.getByText("You haven't added any skills to teach yet.")).toHaveCount(0);
+  await page.getByRole("button", { name: "Retry", exact: true }).click();
+  await expect(page.getByText("You haven't added any skills to teach yet.")).toBeVisible();
+  await page.getByRole("tab", { name: "Want to Learn (0)" }).click();
+  await expect(page.getByText("What skill would you like to learn next?")).toBeVisible();
+  const add = page.getByRole("button", { name: "Add Your First Skill" });
+  await add.press("Enter");
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(add).toBeFocused();
 });
 
 test("long match lists retain complete reciprocal skills and accessible evidence in the portfolio",async({page})=>{
@@ -253,8 +338,8 @@ test("long match lists retain complete reciprocal skills and accessible evidence
 test("badge guidance stays concise and historical Verified appears only with its record", async ({ page }) => {
   const state = await fixture(page);
   await page.goto("/my-skills");
-  await page.getByText("About skill badges", { exact: true }).click();
-  const legend = page.locator("details").filter({ has: page.getByText("About skill badges", { exact: true }) });
+  await page.getByText("About skills", { exact: true }).click();
+  const legend = page.locator("details").filter({ has: page.getByText("About skills", { exact: true }) });
   await expect(legend.locator("dt")).toHaveText(["Not Assessed:", "Amateur:"]);
   await expect(legend).toContainText("Basic knowledge assessment not passed yet.");
   await expect(legend).toContainText("Basic knowledge assessment passed, demonstrating foundational familiarity, not formal certification.");
@@ -262,8 +347,8 @@ test("badge guidance stays concise and historical Verified appears only with its
   state.activeUser.offeredSkills = [{ id: "python", offeringId: "old", name: "Python Programming Fundamentals", tier: "VERIFIED", category: "technology" }];
   await page.reload();
   await expect(page.getByLabel("Historical Verified: previously passed a Knoxite Advanced assessment for this skill. This retained result is not formal certification.", { exact: true })).toBeVisible();
-  await page.getByText("About skill badges", { exact: true }).click();
-  await expect(legend).not.toContainText(/Verified|Advanced/);
+  await page.getByText("About skills", { exact: true }).click();
+  await expect(legend).toContainText("Historical Verified: previously passed a Knoxite Advanced assessment");
   await expect(page.getByRole("button", { name: /Upgrade to Verified|Take Advanced/ })).toHaveCount(0);
 });
 
@@ -750,7 +835,7 @@ test("responsive student polish keeps headings readable and full badge guidance 
       if(width===320)await page.screenshot({path:info.outputPath(`profile-${theme}.png`)});
       await page.goto("/my-skills");
       await expect(page.locator(".knoxite-surface").first()).toBeVisible();
-      const summary=page.getByText("About skill badges",{exact:true});await summary.click();
+      const summary=page.getByText("About skills",{exact:true});await summary.click();
       await expect(page.getByText("Basic knowledge assessment passed, demonstrating foundational familiarity, not formal certification.",{exact:true})).toBeVisible();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       await page.goto("/community-forum");await expect(page.locator(".knoxite-surface").first()).toBeVisible();

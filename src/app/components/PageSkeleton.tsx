@@ -3,7 +3,7 @@ import { Skeleton } from "@/app/components/ui/skeleton";
 import { cn } from "@/app/components/ui/utils";
 import { KnoxiteLogo } from "./KnoxiteLogo";
 
-type Layout = "neutral" | "dashboard" | "cards" | "profile" | "messages" | "list" | "form" | "table" | "agreement" | "saved-agreement" | "exchange" | "review";
+type Layout = "neutral" | "dashboard" | "cards" | "profile" | "messages" | "list" | "form" | "table" | "agreement" | "saved-agreement" | "exchange" | "review" | "skills";
 function Bar({ className }: { className?: string }) {
   return <Skeleton className={cn("h-4 max-w-full rounded-lg bg-slate-200/80 dark:bg-slate-700/60", className)} />;
 }
@@ -49,6 +49,18 @@ export function LoadingContent({ layout = "cards", label, className, twoColumns 
         <Bar className="h-14 w-full" /><Rows count={1} />
         <div className="grid gap-2 min-[400px]:grid-cols-2"><Bar className="h-14" /><Bar className="h-14" /></div>
         <Bar className="mx-auto h-11 w-56" /><Bar className="h-28 w-full" /><Bar className="h-11 w-full" />
+      </>
+      : layout === "skills" ? <>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-2"><Bar className="h-7 w-52" /><Bar className="h-3 w-56" /></div>
+          <Bar className="h-9 w-24" />
+        </div>
+        <div className="grid grid-cols-2 gap-1"><Bar className="h-11" /><Bar className="h-11" /></div>
+        <Bar className="h-12 w-full" />
+        <Bar className="h-5 w-36" />
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {[0, 1, 2].map(card => <Panel key={card}><Bar className="h-5 w-20" /><Bar className="w-3/4" /><Bar className="h-8 w-full" /></Panel>)}
+        </div>
       </>
       : layout === "form" ? <Panel><Bar className="h-6 w-1/2" />{fields}<Bar className="h-12 rounded-xl" /></Panel>
       : layout === "table" ? <Panel><Bar className="h-6 w-1/2" /><div className="flex gap-3"><Bar className="h-11 flex-1" /><Bar className="h-11 flex-1" /></div><Rows count={4} /></Panel>

@@ -56,7 +56,7 @@ test("exchange headers stay in flow at all UAT widths in light and dark", async 
   state.a = state.b = "2030-04-10T02:00:00Z";
   for (const theme of ["light", "dark"]) {
     await page.addInitScript(theme => localStorage.setItem("theme_a", theme), theme);
-    for (const path of ["/swap-details/flex", "/swap-agreement/flex"]) {
+    for (const path of ["/swap-details/flex", "/swap-agreement/flex?view=saved"]) {
       await page.goto(path);
       const header = page.locator("header.knoxite-student-header");
       const partner = page.getByText("Your swap partner", { exact: true });
@@ -107,6 +107,89 @@ test("a partner approval updates the open agreement dialog after automatic synch
   await expect(confirmed.getByRole("button", { name: "Open Chat" })).toBeVisible();
   await expect(confirmed).not.toContainText("pending");
   await page.screenshot({ path: info.outputPath("agreement-confirmed-live.png") });
+});
+
+test("the requester reopens a waiting agreement from Dashboard and can view saved terms without signing again", async ({ page }, info) => {
+  const state = await fixture(page);
+  state.a = "2030-04-10T02:00:00Z";
+  await page.goto("/dashboard");
+  const card = page.getByRole("article", { name: "Exchange with Synthetic B" });
+  await card.getByRole("link", { name: "View Agreement" }).click();
+  const waiting = page.getByRole("heading", { name: "Awaiting Partner Approval" });
+  await expect(waiting).toBeVisible();
+  await expect(page.getByRole("progressbar", { name: "Approvals recorded" })).toHaveAttribute("aria-valuenow", "50");
+  await expect(page.getByRole("spinbutton")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sign Agreement" })).toHaveCount(0);
+  await page.reload();
+  await expect(waiting).toBeVisible();
+  for (const dark of [false, true]) {
+    await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`awaiting-${dark ? "dark" : "light"}.png`), fullPage: true, animations: "disabled" });
+  }
+  await page.getByRole("button", { name: "View Agreement", exact: true }).click();
+  const approvals = page.getByRole("region", { name: "Recorded agreement approvals" });
+  await expect(approvals).toContainText("Agreement version 1");
+  await expect(approvals.locator("time")).toHaveCount(1);
+  await expect(approvals).toContainText("Approval not recorded");
+  await expect(waiting).toHaveCount(0);
+  await page.locator("header").getByRole("button", { name: "Back to awaiting approval" }).click();
+  await expect(waiting).toBeVisible();
+  await page.getByRole("button", { name: "Open Chat" }).click();
+  await expect(page).toHaveURL(/\/chat\?partnerId=b&swapId=flex$/);
+  await page.goto("/swap-agreement/flex");
+  await expect(waiting).toBeVisible();
+
+  state.b = "2030-04-10T02:01:00Z";
+  state.status = "CONFIRMED";
+  await page.clock.fastForward(10000);
+  await expect(waiting).toHaveCount(0);
+  await page.getByRole("button", { name: "View Swap Tracking" }).click();
+  await expect(page).toHaveURL(/\/swap-details\/flex$/);
+  await page.goto("/swap-agreement/flex");
+  await expect(page).toHaveURL(/\/swap-details\/flex$/);
+  expect(state.posts).toEqual([]);
+});
+
+test("revised terms clear the waiting state and explicit revisions never approve on a student's behalf", async ({ page }) => {
+  const state = await fixture(page);
+  const firstApproval = "2030-04-10T02:00:00Z";
+  state.a = firstApproval;
+  await page.goto("/swap-agreement/flex");
+  await expect(page.getByRole("heading", { name: "Awaiting Partner Approval" })).toBeVisible();
+
+  Object.assign(state, { a: null, b: null, version: 2, sessions: 3, proposalBy: "b", proposalAt: firstApproval });
+  await page.clock.fastForward(10000);
+  await expect(page.getByText("The terms were revised. Review and approve the current agreement.")).toBeVisible();
+  const next = page.getByRole("button", { name: "Continue", exact: true });
+  await next.click();
+  await expect(page.getByLabel("Total Sessions", { exact: true })).toHaveValue("3");
+  await expect(page.getByRole("region", { name: "Your partner’s proposal" })).toContainText("3 sessions");
+
+  state.a = firstApproval;
+  await page.clock.fastForward(10000);
+  await page.getByRole("button", { name: "Revise session plan" }).click();
+  await expect(page.getByText("Saving revised terms clears both approvals.")).toBeVisible();
+  const propose = page.getByRole("button", { name: "Propose session count" });
+  await expect(propose).toBeDisabled();
+  await page.getByLabel("Total Sessions", { exact: true }).fill("6");
+  await propose.click();
+  await expect.poll(() => state.proposalPosts).toEqual([{ sessions: 6, agreementVersion: 2 }]);
+  await expect(page.getByText("The terms were revised. Review and approve the current agreement.")).toBeVisible();
+  await next.click();
+  await expect(page.getByLabel("Total Sessions", { exact: true })).toHaveValue("6");
+  expect(state.a).toBeNull();
+  expect(state.b).toBeNull();
+  expect(state.posts).toEqual([]);
+
+  state.a = firstApproval;
+  await page.clock.fastForward(10000);
+  await expect(page.getByRole("heading", { name: "Awaiting Partner Approval" })).toBeVisible();
+  state.status = "CANCELLED";
+  await page.clock.fastForward(10000);
+  await expect(page.getByText(/Exchange cancelled. The saved terms and approvals remain available/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open Chat" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Revise session plan" })).toHaveCount(0);
 });
 
 test("an incoming session proposal preserves an unsaved draft and coalesces foreground refreshes", async ({ page }) => {
@@ -201,7 +284,7 @@ test("session plan separates saved proposals, draft changes and one-sided approv
   expect(state.b).toBeNull();
 
   await page.getByRole("button", { name: "Close", exact: true }).click();
-  await previous.click();
+  await expect(page.getByRole("heading", { name: "Awaiting Partner Approval" })).toBeVisible();
   await page.getByRole("button", { name: "Open Chat" }).click();
   await expect(page).toHaveURL(/\/chat\?partnerId=b&swapId=flex$/);
 });
@@ -258,7 +341,8 @@ test("session plan stays compact in both themes and preserves existing proposals
   await page.reload();await page.getByRole("button",{name:"Continue",exact:true}).click();await expect(count).toHaveValue("7");
   state.version=1;state.sessions=4;state.duration=2;await page.reload();await page.getByRole("button",{name:"Continue",exact:true}).click();await expect(count).toHaveValue("4");
   await expect(page.getByText(/These pending terms previously used fixed hours/)).toBeVisible();
-  state.duration=null;state.sessions=8;state.a="2030-04-10T02:00:00Z";await page.reload();await page.getByRole("button",{name:"Continue",exact:true}).click();await expect(count).toHaveValue("8");expect(state.posts).toHaveLength(0);
+  state.duration=null;state.sessions=8;state.a="2030-04-10T02:00:00Z";await page.reload();await expect(page.getByRole("heading",{name:"Awaiting Partner Approval"})).toBeVisible();
+  await page.getByRole("button",{name:"Revise session plan"}).click();await expect(count).toHaveValue("8");expect(state.posts).toHaveLength(0);
 });
 test("calendar saves different individual ranges, rejects invalid ends and retains history on refresh",async({page})=>{
   const state=await fixture(page);state.status="CONFIRMED";state.sessions=5;state.a=state.b="2030-04-10T02:00:00Z";
@@ -435,7 +519,7 @@ test("saved session history remains accessible with independent confirmations an
     await expect(page.getByLabel("HTTPS meeting link (optional)",{exact:true})).toBeDisabled();
     await expect(page.locator('time[datetime="2030-04-10T02:20:00Z"]')).toBeVisible();
     await page.reload();await expect(page.getByRole("button",{name:"Save Session Schedule",exact:true})).toBeDisabled();
-    await page.goto("/swap-agreement/flex");await expect(page.getByRole("link",{name:"View saved session history",exact:true})).toBeVisible();
+    await page.goto("/swap-agreement/flex?view=saved");await expect(page.getByRole("link",{name:"View saved session history",exact:true})).toBeVisible();
     await expect(page.getByRole("button",{name:"Schedule Later",exact:true})).toHaveCount(0);
     expect(state.status).toBe("CONFIRMED");expect(state.schedulePosts).toHaveLength(0);expect(state.logPosts).toHaveLength(0);expect(JSON.stringify(state.rows)).toBe(before);
   }

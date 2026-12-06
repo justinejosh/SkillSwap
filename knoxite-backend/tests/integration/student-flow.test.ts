@@ -363,6 +363,12 @@ test("registered student journey and authorization review on isolated MySQL", as
           ta,
           { level: "ADVANCED" },
         );
+        const profileOffering = async () => {
+          const profile = await call("GET", "/profile", 200, ta);
+          return profile.offeredSkills.find((skill: any) => skill.offeringId === offeringId);
+        };
+        assert.equal((await profileOffering()).basicAvailable, false);
+        assert.equal((await profileOffering()).hasAssessmentHistory, false);
         for (const level of ["BASIC", "ADVANCED"]) {
           const count = level === "BASIC" ? 10 : 5;
           const version = await call(
@@ -415,6 +421,16 @@ test("registered student journey and authorization review on isolated MySQL", as
             tad,
             {},
           );
+          if (level === "BASIC") {
+            const ready = await profileOffering();
+            assert.equal(ready.basicStartEligible, true);
+            assert.equal(ready.hasAssessmentHistory, false);
+          } else {
+            const earned = await profileOffering();
+            assert.equal(earned.tier, "AMATEUR");
+            assert.equal(earned.basicStartEligible, false);
+            assert.equal(earned.hasAssessmentHistory, true);
+          }
           const attempt = await call(
             "POST",
             `/assessments/offerings/${offeringId}/attempts`,
@@ -422,6 +438,12 @@ test("registered student journey and authorization review on isolated MySQL", as
             ta,
             { level },
           );
+          if (level === "BASIC") {
+            const active = await profileOffering();
+            assert.equal(active.activeBasicAttemptId, attempt.id);
+            assert.equal(active.basicStartEligible, false);
+            assert.equal(active.hasAssessmentHistory, false);
+          }
           assertPublic(attempt.questions);
           await call("GET", `/assessments/attempts/${attempt.id}`, 404, tb);
           const stored = await db.assessmentAttempt.findUniqueOrThrow({

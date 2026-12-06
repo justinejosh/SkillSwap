@@ -191,7 +191,7 @@ test("a rejected Filipino chat message keeps its draft and can be corrected", as
 test("agreement and tracking skeletons retain the actual header and content widths", async ({ page }, info) => {
   await fixture(page);
   for (const view of [
-    { path: "swap-agreement", label: "Loading swap agreement...", layout: "agreement", title: "Skill Swap Agreement" },
+    { path: "swap-agreement", label: "Loading swap agreement...", layout: "saved-agreement", title: "Skill Swap Agreement" },
     { path: "swap-details", label: "Loading exchange...", layout: "exchange", title: "Swap Tracking" },
     { path: "reputation", label: "Loading your review status...", layout: "review", title: "Rate Your Swap Partner" },
   ]) {
@@ -200,7 +200,8 @@ test("agreement and tracking skeletons retain the actual header and content widt
     const matcher = "**/api/swaps/review";
     await page.route(matcher, async route => { await hold; await route.fallback(); });
     try {
-      await page.goto(view.path === "reputation" ? "/reputation?swapId=review" : `/${view.path}/review`);
+      await page.goto(view.path === "reputation" ? "/reputation?swapId=review" :
+        `/${view.path}/review${view.path === "swap-agreement" ? "?view=saved" : ""}`);
       const status = page.getByRole("status", { name: view.label, exact: true });
       await expect(status).toHaveAttribute("data-loading-layout", view.layout);
       await expect(status.locator('[data-slot="skeleton"]').first()).toBeVisible();

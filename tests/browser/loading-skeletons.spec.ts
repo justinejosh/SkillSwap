@@ -51,7 +51,7 @@ test("initial authentication is a neutral skeleton and an expired session never 
 for (const item of [
   { route: "/dashboard", path: "/api/swaps", after: 0, layout: "dashboard", label: "Loading dashboard..." },
   { route: "/knox-hub", path: "/api/matches/hub", after: 0, layout: "cards", label: "Loading matches..." },
-  { route: "/my-skills", path: "/api/profile", after: 1, layout: "cards", label: "Loading your skills..." },
+  { route: "/my-skills", path: "/api/profile", after: 1, layout: "skills", label: "Loading your skills..." },
   { route: "/profile", path: "/api/profile", after: 1, layout: "profile", label: "Loading your profile..." },
   { route: "/chat", path: "/api/swaps", after: 0, layout: "messages", label: "Loading conversations..." },
 ]) test(`${item.route} retains its header with responsive reduced-motion placeholders until data arrives`, async ({ page }, info) => {
@@ -69,7 +69,8 @@ for (const item of [
         const shape = loading.locator('[data-slot="skeleton"]').first(); await expect(shape).toBeVisible();
         expect(await shape.evaluate(el => getComputedStyle(el).animationName)).toBe("none");
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-        if (width === 390) await page.screenshot({ path: info.outputPath(`loading-${dark ? "dark" : "light"}.png`) });
+        if (width === 390 || (item.route === "/my-skills" && width === 1280))
+          await page.screenshot({ path: info.outputPath(`loading-${width === 1280 ? "desktop-" : ""}${dark ? "dark" : "light"}.png`), animations: "disabled" });
       }
     }
     release(); await expect(loading).toHaveCount(0);

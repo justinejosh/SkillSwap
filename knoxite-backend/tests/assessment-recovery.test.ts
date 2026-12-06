@@ -31,9 +31,14 @@ test("removed owned skills retain readable eligibility/history without permittin
 });
 test("profile exposes a resumable attempt even when its bank is retired for new starts", async () => {
   const { offering } = fixture();
-  offering._count.attempts = 1;
   const db: any = {
-    user: { findUnique: async () => ({ id: "owner", name: "Synthetic", email: "ownerlag@fixture.test", role: "USER", bio: "", program: null, yearLevel: null, yearLevelId: null, offeringLinks: [offering], wantedSkills: [] }) },
+    user: { findUnique: async ({ select }: any) => {
+      const filter = select.offeringLinks.include._count.select.attempts.where;
+      assert.equal(filter.OR[0].status.not, "IN_PROGRESS");
+      assert.ok(filter.OR[1].expiresAt.lte instanceof Date);
+      return { id: "owner", name: "Synthetic", email: "ownerlag@fixture.test", role: "USER", bio: "",
+        program: null, yearLevel: null, yearLevelId: null, offeringLinks: [offering], wantedSkills: [] };
+    } },
     assessmentBank: { findMany: async () => [] },
     assessmentAttempt: { findMany: async () => [{ id: "active", offeringId: offering.id, level: "BASIC", status: "IN_PROGRESS", expiresAt: new Date(Date.now() + 60_000) }] },
     swap: { findMany: async () => [] },
@@ -46,7 +51,49 @@ test("profile exposes a resumable attempt even when its bank is retired for new 
     assert.equal(response.status, 200); const body: any = await response.json();
     assert.equal(body.offeredSkills[0].basicAvailable, false);
     assert.equal(body.offeredSkills[0].activeBasicAttemptId, "active");
-    assert.equal(body.offeredSkills[0].hasAssessmentHistory, true);
+    assert.equal(body.offeredSkills[0].hasAssessmentHistory, false);
+    assert.equal(body.offeredSkills[0].basicStartEligible, false);
+  } finally { server.close(); await once(server, "close"); }
+});
+
+test("profile separates a published bank from Basic start eligibility and past attempts", async () => {
+  const seeds = [
+    { id: "new", tier: "NOT_ASSESSED", past: 0 },
+    { id: "failed", tier: "NOT_ASSESSED", past: 1 },
+    { id: "passed", tier: "AMATEUR", past: 1 },
+    { id: "retired", tier: "VERIFIED", past: 2 },
+    { id: "unsupported", tier: "NOT_ASSESSED", past: 0 },
+    { id: "expired", tier: "NOT_ASSESSED", past: 1 },
+  ];
+  const offerings = seeds.map(({ id, tier, past }) => ({
+    id, tier, skillId: id, skill: { id, name: id, category: "technology" }, _count: { attempts: past },
+  }));
+  const now = Date.now();
+  const db: any = {
+    user: { findUnique: async () => ({ id: "owner", name: "Synthetic", role: "USER",
+      offeringLinks: offerings, wantedSkills: [] }) },
+    swap: { findMany: async () => [] },
+    assessmentBank: { findMany: async () => ["new", "failed", "passed", "expired"].map(skillId => ({ skillId, level: "BASIC" })) },
+    assessmentAttempt: { findMany: async () => [
+      { id: "failed", offeringId: "failed", level: "BASIC", status: "FAILED",
+        startedAt: new Date(now - 120000), expiresAt: new Date(now - 30000), gradedAt: new Date(now - 60000) },
+      { id: "expired", offeringId: "expired", level: "BASIC", status: "IN_PROGRESS",
+        startedAt: new Date(now - 120000), expiresAt: new Date(now - 60000), gradedAt: null },
+    ] },
+  };
+  const app = express();
+  app.use((req, _res, next) => { req.userId = "owner"; req.userRole = "USER"; next(); });
+  app.use("/profile", profileRouter(db)); app.use(errorHandler);
+  const server = app.listen(0, "127.0.0.1"); await once(server, "listening");
+  try {
+    const response = await fetch(`http://127.0.0.1:${(server.address() as { port: number }).port}/profile`);
+    assert.equal(response.status, 200);
+    const { offeredSkills } = await response.json() as any;
+    assert.deepEqual(offeredSkills.map((skill: any) => [skill.id, skill.basicAvailable, skill.basicStartEligible, skill.hasAssessmentHistory]),
+      [["new", true, true, false], ["failed", true, false, true], ["passed", true, false, true],
+        ["retired", false, false, true], ["unsupported", false, false, false], ["expired", true, false, true]]);
+    assert.ok(offeredSkills.find((skill: any) => skill.id === "failed").basicNextEligibleAt);
+    assert.equal(offeredSkills.find((skill: any) => skill.id === "expired").activeBasicAttemptId, null);
   } finally { server.close(); await once(server, "close"); }
 });
 
