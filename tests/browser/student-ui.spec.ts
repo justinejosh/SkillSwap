@@ -1,4 +1,5 @@
 import { test, expect, Page } from "@playwright/test";
+import { advancePractice, initialPractice } from "../../src/app/lib/practiceExchange";
 import { readFileSync } from "node:fs";
 
 async function fixture(page: Page, status="COMPLETED", theme?: "light"|"dark") {
@@ -363,7 +364,7 @@ test("a rated reciprocal peer may remain unranked and exposes the actual missing
   await expect(page.getByText("Compatible students awaiting sufficient evidence for ranking.", { exact: true })).toBeVisible();
   await expect(page.getByText(/haven't completed a rated swap/)).toHaveCount(0);
   await expect(page.getByText("How matching works", { exact: true })).toHaveCount(0);
-  const card = page.getByRole("article", { name: "Synthetic Rated Peer reciprocal match", exact: true });
+  const card = page.getByRole("article", { name: "Synthetic Rated Peer compatible match", exact: true });
   await card.getByRole("button", { name: "Show", exact: true }).click();
   await expect(card.getByText("Missing validated academic mapping", { exact: false })).toBeHidden();
   await expect(card.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
@@ -388,7 +389,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
           proximity: { value: null, reason: "Academic evidence unavailable" }, missing: ["No validated ratings"] } }];
       await page.goto(path);
       if (path === "/knox-hub") await page.getByRole("button", { name: "Compatible Matches", exact: true }).click();
-      const card = page.getByRole("article", { name: "Synthetic Compact Partner reciprocal match", exact: true });
+      const card = page.getByRole("article", { name: "Synthetic Compact Partner compatible match", exact: true });
       await expect(card).not.toHaveAttribute("role", "button");
       await expect(card.getByRole("heading", { name: "Synthetic Compact Partner", exact: true })).toBeVisible();
       await expect(card.getByText("Unranked", { exact: true })).toBeVisible();
@@ -494,69 +495,174 @@ test("Help explains the reciprocal swap lifecycle and bilateral confirmations", 
   await expect(help).toBeFocused();
 });
 
-test("practice swap completes a bilateral two-session exchange without mutation requests", async ({ page }) => {
-  await fixture(page);
-  await page.goto("/dashboard");
-  const mutations: string[] = [];
-  page.on("request", request => {
-    if (new URL(request.url()).pathname.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(request.method()))
-      mutations.push(request.url());
-  });
-  await page.getByRole("button", { name: "How Knoxite Works" }).click();
-  await page.getByRole("button", { name: "Practice a skill swap" }).click();
-  const workspace = page.getByRole("main", { name: "Skill swap practice" });
-  const guide = page.locator(".knoxite-practice-guide");
-  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
-  const next = guide.getByRole("button", { name: "Next", exact: true });
-  await expect(page).toHaveURL(/\/practice\/skill-swap$/);
-  await expect(page.getByRole("dialog", { name: "How Knoxite Works" })).toHaveCount(0);
-  await expect(workspace.getByText("Practice Mode", { exact: true })).toBeVisible();
-  await expect(workspace.locator(".driver-active-element")).toHaveText("Choose Mika as practice partner");
-  await expect(guide).toContainText("can teach what you want");
-  await expect(page.locator(".driver-overlay")).toHaveCount(1);
-  expect(await workspace.evaluate(node => node.getBoundingClientRect().height >= innerHeight)).toBe(true);
-  await expect(next).toBeDisabled();
-  await click("Choose Mika as practice partner");
-  await next.click();
-  await click("Send practice request");
-  await expect(workspace.getByRole("status")).toContainText("Waiting for Mika");
-  await next.click();
-  await click("Simulate Mika accepting");
-  await next.click();
-  await workspace.getByRole("radio", { name: "2 sessions" }).press("Space");
-  await expect(workspace.getByRole("radio", { name: "2 sessions" })).toBeChecked();
-  await click("Approve practice agreement");
-  await expect(next).toBeDisabled();
-  await click("Simulate Mika approving");
-  await expect(workspace.getByRole("status")).toContainText("Both students approved");
-  await next.click();
-  await click("Send sample message");
-  await expect(workspace.getByRole("status")).toContainText("Tuesday works");
-  await next.click();
-  await click("Practice teaching and learning");
-  await next.click();
-  for (const session of [1, 2]) {
-    await click(`Confirm practice session ${session}`);
-    await expect(next).toBeDisabled();
-    await click(`Simulate Mika confirming session ${session}`);
-    await expect(workspace.getByRole("status")).toContainText(`${session} of 2 sessions confirmed by both`);
-  }
-  await next.click();
-  const submit = workspace.getByRole("button", { name: "Submit practice rating" });
-  await expect(submit).toBeDisabled();
-  await workspace.getByRole("radio", { name: "4 out of 5 stars" }).press("Space");
-  await expect(workspace.getByRole("radio", { name: "4 out of 5 stars" })).toBeChecked();
-  await submit.click();
-  await expect(workspace.getByRole("status")).toContainText("Waiting for Mika’s evaluation");
-  await expect(guide.getByRole("button", { name: "Finish" })).toHaveCount(0);
-  await click("Simulate Mika submitting an evaluation");
-  await expect(workspace.getByRole("heading", { name: "Practice exchange complete" })).toBeVisible();
-  await click("Finish");
-  await expect(page).toHaveURL(/\/dashboard$/);
-  await expect(page.locator(".driver-overlay")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "How Knoxite Works" })).toBeFocused();
-  expect(mutations).toEqual([]);
+test("practice state rejects out-of-order and duplicate actions", () => {
+  for (const type of ["next", "accept-request", "partner-approve", "confirm", "partner-confirm", "review", "partner-review"] as const)
+    expect(advancePractice(initialPractice, { type })).toBe(initialPractice);
+
+  let state = advancePractice(initialPractice, { type: "choose" });
+  expect(advancePractice(state, { type: "next" })).toBe(state);
+  state = advancePractice(state, { type: "send-request" });
+  expect(advancePractice(state, { type: "send-request" })).toBe(state);
+  state = advancePractice(advancePractice(state, { type: "next" }), { type: "accept-request" });
+  state = advancePractice(state, { type: "next" });
+  expect(advancePractice(state, { type: "approve" })).toBe(state);
+  expect(advancePractice(state, { type: "partner-approve" })).toBe(state);
+  state = advancePractice(advancePractice(state, { type: "terms", checked: true }), { type: "approve" });
+  state = advancePractice(state, { type: "revise" });
+  expect(state.approval).toBe("draft");
+  expect(state.termsAccepted).toBe(false);
 });
+
+for (const theme of ["light", "dark"] as const) {
+  test(`practice swap completes a bilateral two-session exchange without mutation requests in ${theme}`, async ({ page }, info) => {
+    test.setTimeout(60000);
+    await fixture(page, "COMPLETED", theme);
+    await page.goto("/dashboard");
+    const mutations: string[] = [];
+    const fictionalProfileReads: string[] = [];
+    page.on("request", request => {
+      const path = new URL(request.url()).pathname;
+      if (path.startsWith("/api/") && !["GET", "HEAD", "OPTIONS"].includes(request.method())) mutations.push(path);
+      if (path.includes("practice-mika")) fictionalProfileReads.push(path);
+    });
+    await page.getByRole("button", { name: "How Knoxite Works" }).click();
+    await page.getByRole("button", { name: "Practice a skill swap" }).click();
+    const workspace = page.getByRole("main", { name: "Skill swap practice" });
+    const guide = page.getByRole("complementary", { name: "Practice instructions" });
+    const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+    const next = guide.getByRole("button", { name: "Next", exact: true });
+    const previous = guide.getByRole("button", { name: "Previous", exact: true });
+    const capture = async (stage: string) => {
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      await page.screenshot({ path: info.outputPath(stage + ".png"), fullPage: true, animations: "disabled" });
+    };
+
+    await expect(page).toHaveURL(/\/practice\/skill-swap$/);
+    await expect(page.getByRole("dialog", { name: "How Knoxite Works" })).toHaveCount(0);
+    await expect(page.locator("html")).toHaveClass(theme === "dark" ? /dark/ : /^(?!.*\bdark\b).*$/);
+    await expect(workspace.getByText("Practice Mode", { exact: true })).toBeVisible();
+    await expect(guide).toContainText("Step 1 of 8");
+    const match = workspace.getByRole("article", { name: "Mika Santos compatible match" });
+    await expect(match).toContainText("You each teach what the other wants to learn.");
+    await expect(next).toBeDisabled();
+    await capture("01-match");
+    const profile = match.getByRole("button", { name: "View Profile to See Skills" });
+    await profile.press("Enter");
+    await expect(page.getByRole("dialog", { name: "Mika Santos’s practice profile" })).toContainText("Mika teaches Spreadsheet Basics and wants to learn Presentation Design.");
+    await capture("01-profile");
+    await page.keyboard.press("Escape");
+    await expect(profile).toBeFocused();
+    await expect(page).toHaveURL(/\/practice\/skill-swap$/);
+
+    await click("Request Swap");
+    const request = page.getByRole("dialog", { name: "Send a Swap Request" });
+    await expect(request.getByRole("group", { name: "Teaching" })).toContainText("Presentation Design");
+    await expect(request.getByRole("group", { name: "Learning" })).toContainText("Spreadsheet Basics");
+    await capture("02-request");
+    await request.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(request).toHaveCount(0);
+    await expect(guide).toContainText("Step 1 of 8");
+    await click("Request Swap");
+    await request.getByLabel("Introductory note").fill("Let’s trade a few tips after class.");
+    await request.getByRole("button", { name: "Send Swap Request", exact: true }).click();
+    await expect(workspace.getByRole("status")).toContainText("Waiting for Mika to respond");
+    await expect(workspace.getByText("Let’s trade a few tips after class.")).toBeVisible();
+    await capture("02-pending");
+    await previous.click();
+    await expect(match.getByRole("button", { name: "Active / Pending Swap" })).toBeDisabled();
+    await next.click();
+    await next.click();
+    await expect(next).toBeDisabled();
+    await capture("03-pending");
+    await click("Simulate Mika accepting");
+    await expect(workspace.getByRole("status")).toContainText("Mika accepted your request.");
+    await capture("03-accepted");
+
+    await click("Review Agreement");
+    await capture("04-terms");
+    await click("Increase practice sessions");
+    await expect(workspace.getByLabel("Practice session count")).toHaveText("2");
+    const terms = workspace.getByRole("checkbox", { name: "I agree to these practice terms." });
+    await expect(workspace.getByRole("button", { name: "Approve Practice Agreement" })).toBeDisabled();
+    await terms.check();
+    await click("Approve Practice Agreement");
+    await expect(workspace.getByRole("status")).toContainText("Awaiting Partner Approval");
+    await expect(next).toBeDisabled();
+    await capture("04-waiting");
+    await click("Revise practice terms");
+    await expect(terms).not.toBeChecked();
+    await expect(workspace.getByRole("button", { name: "Approve Practice Agreement" })).toBeDisabled();
+    await terms.check();
+    await click("Approve Practice Agreement");
+    await click("Simulate Mika approving");
+    await expect(workspace.getByRole("status")).toContainText("Both students approved the same terms.");
+    await capture("04-approved");
+
+    await next.click();
+    const chat = workspace.getByRole("region", { name: "Practice conversation" });
+    const draft = workspace.getByRole("textbox", { name: "Practice message" });
+    await expect(chat.getByText("Sent in practice")).toHaveCount(0);
+    await capture("05-compose");
+    await draft.fill("Can we meet Tuesday after class? I’ll bring a sample presentation.");
+    await click("Send Practice Message");
+    await expect(chat).toContainText("I’ll bring a sample presentation.");
+    await expect(chat.getByRole("status")).toContainText("Tuesday works");
+    await capture("05-reply");
+
+    await next.click();
+    await expect(workspace.getByText("Knoxite helps you plan.", { exact: false })).toBeVisible();
+    await capture("06-learning");
+    await click("Simulate a completed session");
+    await next.click();
+    const overall = workspace.getByRole("progressbar", { name: "Sessions confirmed by both students" });
+    const mine = workspace.getByRole("progressbar", { name: "Your confirmations" });
+    const partner = workspace.getByRole("progressbar", { name: "Mika’s confirmations" });
+    await capture("07-start");
+    for (const session of [1, 2]) {
+      if (session === 2) {
+        await expect(workspace.getByRole("button", { name: "Confirm Practice Session 2", exact: true })).toHaveCount(0);
+        await capture("07-next-session");
+        await click("Simulate completed Session 2");
+      }
+      await click(`Confirm Practice Session ${session}`);
+      await expect(mine).toHaveAttribute("aria-valuenow", String(session * 50));
+      await expect(partner).toHaveAttribute("aria-valuenow", String((session - 1) * 50));
+      await expect(overall).toHaveAttribute("aria-valuenow", String((session - 1) * 50));
+      await expect(next).toBeDisabled();
+      if (session === 1) await capture("07-waiting");
+      await click(`Simulate Mika confirming Session ${session}`);
+      await expect(overall).toHaveAttribute("aria-valuenow", String(session * 50));
+    }
+    await capture("07-all-confirmed");
+    await next.click();
+    const submit = workspace.getByRole("button", { name: "Submit Practice Review" });
+    await expect(submit).toBeDisabled();
+    await capture("08-rating");
+    const four = workspace.getByRole("radio", { name: "4 out of 5 stars" });
+    await four.press("Space");
+    await expect(four).toBeChecked();
+    await workspace.getByRole("textbox", { name: /Practice comment/ }).fill("Mika gave me time to practice.");
+    await submit.click();
+    await expect(workspace.getByRole("status")).toContainText("Waiting for Mika’s evaluation");
+    await expect(guide.getByRole("button", { name: "Finish Tutorial" })).toHaveCount(0);
+    await capture("08-waiting");
+    await click("Simulate Mika submitting a review");
+    await expect(workspace.getByRole("heading", { name: "Practice exchange complete" })).toBeVisible();
+    await expect(workspace.getByText("Mika gave me time to practice.")).toBeVisible();
+    await capture("08-complete");
+    for (let i = 0; i < 3; i++) await previous.click();
+    await expect(workspace.getByText("Conversation closed")).toBeVisible();
+    await expect(workspace.getByRole("button", { name: "Send Practice Message" })).toHaveCount(0);
+    await capture("05-closed");
+    for (let i = 0; i < 3; i++) await next.click();
+    await click("Finish Tutorial");
+    await expect(page).toHaveURL(/\/dashboard$/);
+    await expect(workspace).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "How Knoxite Works" })).toBeFocused();
+    expect(mutations).toEqual([]);
+    expect(fictionalProfileReads).toEqual([]);
+  });
+}
 
 test("practice swap resets on restart and cleans up on skip, Escape, Back and session loss", async ({ page }) => {
   await fixture(page, "CONFIRMED", "dark");
@@ -568,11 +674,12 @@ test("practice swap resets on restart and cleans up on skip, Escape, Back and se
   const workspace = page.getByRole("main", { name: "Skill swap practice" });
   const guide = page.locator(".knoxite-practice-guide");
   const next = guide.getByRole("button", { name: "Next", exact: true });
-  const choose = workspace.getByRole("button", { name: "Choose Mika as practice partner" });
+  const choose = workspace.getByRole("button", { name: "Request Swap", exact: true });
   const enter = async () => {
     await help.press("Enter");
     await practice.press("Enter");
-    await expect(choose).toHaveClass(/driver-active-element/);
+    await expect(choose).toBeVisible();
+    await expect(workspace.locator("[data-practice-target]")).toHaveCount(1);
   };
   await enter();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
@@ -582,18 +689,23 @@ test("practice swap resets on restart and cleans up on skip, Escape, Back and se
   await page.setViewportSize({ width: 390, height: 500 });
   await expect(guide).toBeInViewport({ ratio: 1 });
   await choose.press("Enter");
-  await next.press("Enter");
+  const request = page.getByRole("dialog", { name: "Send a Swap Request" });
+  await request.getByRole("button", { name: "Send Swap Request", exact: true }).press("Enter");
   await guide.getByRole("button", { name: "Previous", exact: true }).press("Enter");
   await expect(next).toBeEnabled();
   await guide.getByRole("button", { name: "Restart", exact: true }).press("Enter");
   await expect(next).toBeDisabled();
-  await choose.press("Enter");
+  await expect(choose).toBeEnabled();
   await guide.getByRole("button", { name: "Skip practice", exact: true }).press("Enter");
   await expect(page).toHaveURL(/\/knox-hub\?practice-check=return$/);
   await expect(help).toBeFocused();
   await enter();
   await expect(next).toBeDisabled();
   await choose.press("Enter");
+  await expect(request).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(request).toBeHidden();
+  await expect(workspace).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(workspace).toBeHidden();
   await expect(page.locator(".driver-overlay")).toHaveCount(0);
@@ -654,7 +766,7 @@ for(const path of ["/dashboard","/knox-hub"]){
         state.matches=[{id:viewer==="student-a"?"student-b":"student-a",name:"Synthetic Exchange Partner",avatarUrl:null,matchScore:88.7,offeredSkills:learn,wantedSkills:teach,matchingOfferedSkills:learn,matchingWantedSkills:teach,matchDetails:{averageRating:4,ratingCount:1,uniqueRatingPartners:1,completionRate:1,proximity:{value:.8,reason:"Same department, different year level."},missing:[]}}];
         await page.addInitScript(({viewer,theme})=>localStorage.setItem(`theme_${viewer}`,theme),{viewer,theme});
         await page.goto(path); if(path==="/knox-hub") await page.getByRole("button",{name:"Compatible Matches",exact:true}).click();
-        const card=page.getByRole("article",{name:"Synthetic Exchange Partner reciprocal match",exact:true});
+        const card=page.getByRole("article",{name:"Synthetic Exchange Partner compatible match",exact:true});
         await card.getByRole("button",{name:"Show",exact:true}).click();
         await expect(card.getByText("88.7% Match Score",{exact:true})).toBeVisible();
         await expect(card.getByRole("button",{name:"Request Swap",exact:true})).toBeEnabled();
@@ -784,7 +896,7 @@ test("Dashboard KnoxHub and Notifications headers stay usable at all UAT widths"
       }
       if (path === "/dashboard" || path === "/knox-hub") {
         await page.setViewportSize({ width: 390, height: 750 });
-        const card = page.getByRole("article", { name: /Synthetic Peer.*reciprocal match/ });
+        const card = page.getByRole("article", { name: /Synthetic Peer.*compatible match/ });
         await card.getByRole("button", { name: "Show", exact: true }).click();
         await expect(card.getByRole("link", { name: "View Profile to See Skills" })).toBeVisible();
         await expect(card.getByText("Match Details", { exact: true })).toHaveCount(0);

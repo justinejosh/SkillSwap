@@ -23,13 +23,6 @@
   --tour-focus: #60a5fa;
 }
 
-.knoxite-practice-guide .driver-popover-footer {
-  flex-wrap: wrap;
-}
-.knoxite-practice-guide .driver-popover-navigation-btns {
-  flex-wrap: wrap;
-  justify-content: flex-start;
-}
 .knoxite-tour-popover .driver-popover-title {
   padding-right: 44px;
   color: var(--tour-text);

@@ -594,7 +594,7 @@ test("mixed cohorts keep unranked matches in a separate visible group without as
   await expect(page.getByRole("navigation", { name: "Match groups" })).toHaveCount(0);
   await expect(page.getByText("2 matches found", { exact: true })).toBeVisible();
   const unranked = page.getByRole("article", {
-    name: "Synthetic Peer reciprocal match",
+    name: "Synthetic Peer compatible match",
     exact: true,
   });
   await expect(unranked.getByText("Unranked", { exact: true })).toBeVisible();
@@ -602,7 +602,7 @@ test("mixed cohorts keep unranked matches in a separate visible group without as
   await expect(page.getByText("81.0% Match Score", { exact: true })).toBeVisible();
   expect(
     await page.getByRole("article").first().getAttribute("aria-label"),
-  ).toBe("Synthetic Peer reciprocal match");
+  ).toBe("Synthetic Peer compatible match");
 });
 
 for (const path of ["/dashboard", "/knox-hub"]) {
@@ -656,7 +656,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     await expect(ranked.getByRole("article").getByRole("heading", { level: 3 })).toHaveText(["Formatting Peer 0", "Formatting Peer 1", "Formatting Peer 2", "Formatting Peer 3"]);
     for (const label of ["100.0% Match Score", "88.8% Match Score", "88.7% Match Score", "0.0% Match Score"])
       await expect(ranked.getByText(label, { exact: true })).toBeVisible();
-    const unranked = page.getByRole("article", { name: "Formatting Peer 4 reciprocal match", exact: true });
+    const unranked = page.getByRole("article", { name: "Formatting Peer 4 compatible match", exact: true });
     await expect(unranked.getByText("Unranked", { exact: true })).toBeVisible();
     await expect(unranked).not.toContainText("% Match Score");
     await unranked.getByRole("button", { name: "Show", exact: true }).click();

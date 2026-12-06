@@ -1,3 +1,4 @@
+import { ReviewStars } from "@/app/components/ReviewStars";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { bothConfirmed, confirmationsBySession, exchangeNoticeClass, ExchangeSummary } from "@/app/components/ExchangeSummary";
 import { Progress } from "@/app/components/ui/progress";
@@ -112,16 +113,7 @@ export default function ReputationPage() {
             <p>Both students confirmed all required sessions. You can now review your exchange.</p>
           </div>
           <ExchangeSummary swap={swap} compact />
-          <fieldset disabled={busy} className="space-y-2 border-t border-slate-200 pt-3 text-center dark:border-slate-700">
-            <legend className="px-2 font-semibold">How was your skill exchange?</legend>
-            <div className="flex flex-wrap justify-center gap-0.5 sm:gap-2">
-              {[1,2,3,4,5].map(num=><label key={num} className="cursor-pointer rounded-lg">
-                <input type="radio" name="rating" required value={num} checked={rating===num} onChange={()=>setRating(num)} aria-label={`${num} out of 5 stars`} className="peer sr-only" />
-                <Star aria-hidden="true" className={`size-11 rounded-md p-1.5 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-blue-600 dark:peer-focus-visible:outline-blue-300 ${rating>=num?"fill-amber-400 text-amber-600 dark:text-amber-300":"text-slate-500 dark:text-slate-400"}`} />
-              </label>)}
-            </div>
-            <p className="text-sm text-slate-600 dark:text-slate-300" aria-live="polite">{rating ? `${rating} out of 5 stars selected` : "Select a star to rate your experience."}</p>
-          </fieldset>
+          <ReviewStars rating={rating} onChange={setRating} disabled={busy} />
           <div className="space-y-2">
             <label htmlFor="evaluation-comment" className="block font-semibold">Comment <span className="font-normal">(optional)</span></label>
             <textarea id="evaluation-comment" maxLength={2000} disabled={busy} aria-describedby="evaluation-limit" value={comment} onChange={e=>setComment(e.target.value)} placeholder="What went well? What could be improved?" className="min-h-28 w-full rounded-xl border border-slate-300 bg-slate-50 p-4 text-sm text-slate-900 placeholder:text-slate-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-slate-600 dark:bg-slate-950 dark:text-slate-100 dark:placeholder:text-slate-400 dark:focus-visible:outline-blue-300" />

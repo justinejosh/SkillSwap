@@ -378,6 +378,12 @@ function SwapRequestItem({
         past={exchangeStatus === "COMPLETED"}
       />
 
+      {swap.status === "ACCEPTED" && swap.linkedSwap?.status === "PENDING_AGREEMENT" && (
+        <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
+          {isReceiver ? "You accepted this request." : `${partner?.name || "Your partner"} accepted your request.`} You can now review your skill swap agreement.
+        </p>
+      )}
+
       {swap.message && (
         <p className="text-xs text-slate-600 dark:text-slate-300 bg-slate-50/60 dark:bg-slate-800/40 p-3 rounded-xl border border-slate-100 dark:border-slate-800 italic">
           <span className="block font-semibold not-italic">Original request</span>

@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useId, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { CheckCircle2, ChevronDown } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { AssessmentTier } from "./AssessmentBadge";
 import { useVerifiedUser } from "./AuthGuard";
@@ -117,22 +117,27 @@ function getSkillPills(
 export function MatchCard({
   peer,
   onRequest,
+  onViewProfile,
+  initiallyExpanded = false,
   mode = "matches",
   skillFilter = null,
 }: {
   peer: PeerMatch;
   onRequest: () => void;
+  onViewProfile?: () => void;
+  initiallyExpanded?: boolean;
   mode?: "matches" | "hub";
   skillFilter?: string | null;
 }) {
   const isReciprocal = peerIsReciprocal(peer);
   const viewer = useVerifiedUser();
   const skillPills = getSkillPills(peer, skillFilter, mode);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(initiallyExpanded);
+  const profileStyle = "rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/50";
   const listId = useId();
   return (
     <article
-      aria-label={`${peer.name} ${isReciprocal ? "reciprocal match" : "student profile"}`}
+      aria-label={`${peer.name} ${isReciprocal ? "compatible match" : "student profile"}`}
       className="@container rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm transition hover:border-blue-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-500/60"
     >
       <div className="flex items-center justify-between gap-3">
@@ -164,11 +169,19 @@ export function MatchCard({
         </button>
       </div>
       <div id={listId} hidden={!expanded} className="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
+        {isReciprocal && <div className="flex gap-2 text-sm">
+          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
+          <div>
+            <p className="font-semibold text-emerald-800 dark:text-emerald-300">Compatible match</p>
+            <p className="text-slate-600 dark:text-slate-300">You each teach what the other wants to learn.</p>
+          </div>
+        </div>}
         <div className="flex flex-wrap items-center gap-2">
-          <Link to={`/students/${peer.id}`} state={isReciprocal && viewer ? {
+          {onViewProfile ? <button type="button" onClick={onViewProfile} className={profileStyle}>View Profile to See Skills</button> :
+            <Link to={`/students/${peer.id}`} state={isReciprocal && viewer ? {
             matchViewer: viewer.id,
             matchEvidence: { id: peer.id, matchScore: peer.matchScore, matchDetails: peer.matchDetails, matchingOfferedSkills: peer.matchingOfferedSkills, matchingWantedSkills: peer.matchingWantedSkills },
-          } : undefined} className="rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/50">View Profile to See Skills</Link>
+          } : undefined} className={profileStyle}>View Profile to See Skills</Link>}
           {isReciprocal && <Button className="bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500" onClick={onRequest} disabled={peer.hasActiveSwap}>{peer.hasActiveSwap ? "Active / Pending Swap" : "Request Swap"}</Button>}
         </div>
       </div>

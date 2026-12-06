@@ -249,7 +249,7 @@ test("an accepted request guides only its requester to the pending agreement and
   });
   await page.goto("/dashboard");
   const guide = page.getByRole("complementary", { name: "Exchange next step" });
-  await expect(guide).toContainText("Your swap request was accepted.");
+  await expect(guide).toContainText("Your partner accepted your request.");
   await expect(guide.getByRole("link", { name: "View Agreement" })).toHaveAttribute("href", "/swap-agreement/exchange");
   await guide.getByRole("button", { name: "Later" }).press("Enter");
   await expect(guide).toHaveCount(0);

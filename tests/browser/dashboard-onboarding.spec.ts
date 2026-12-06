@@ -68,8 +68,9 @@ test("first onboarding invitation starts practice after closing and remembers ac
   await invitation.getByRole("button", { name: "Practice a skill swap" }).click();
   await expect(page).toHaveURL(/\/practice\/skill-swap$/);
   await expect(invitation).toHaveCount(0);
-  await expect(page.locator(".driver-overlay")).toHaveCount(1);
-  await expect(page.getByRole("main", { name: "Skill swap practice" })).toBeVisible();
+  await expect(page.getByRole("main", { name: "Skill swap practice" }).locator("[data-practice-target]")).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Practice instructions" })).toBeVisible();
+  await expect(page.locator(".driver-overlay")).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "How Knoxite Works" })).toBeFocused();
   expect(await page.evaluate(() => localStorage.getItem("knoxite:practice-invitation:v1:tour-student"))).toBe("accepted");

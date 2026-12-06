@@ -1,3 +1,4 @@
+import { ChatBubble } from "@/app/components/ChatBubble";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { ChatMessageText } from "@/app/components/ChatMessageText";
 import { exchangeStatusLabel } from "@/app/components/ExchangeSummary";
@@ -598,31 +599,12 @@ export default function ChatPage() {
                         return (
                           <Fragment key={m.id}>
                           {firstOfDay && <p className="py-1 text-center text-xs text-slate-600 dark:text-slate-300" title={day}>{chatDayLabel(day)}</p>}
-                          <div
-                            className={`flex ${isOwn ? "justify-end" : "justify-start"}`}
-                          >
-                            <div
-                              className={`max-w-[80%] md:max-w-[65%] px-4 py-2.5 shadow-2xs ${
-                                isOwn
-                                  ? "bg-blue-600 text-white rounded-2xl rounded-br-sm"
-                                  : "bg-slate-200/90 dark:bg-slate-800 text-slate-900 dark:text-slate-100 rounded-2xl rounded-bl-sm"
-                              }`}
-                            >
-                              <p className="text-sm font-normal leading-relaxed whitespace-pre-wrap [overflow-wrap:anywhere]">
-                                <ChatMessageText content={m.content} />
-                              </p>
-                              <span
-                                className={`text-[10px] mt-1 block font-medium ${
-                                  isOwn
-                                    ? "text-blue-200 text-right"
-                                    : "text-slate-500 dark:text-slate-400 text-left"
-                                }`}
-                              >
-                                <time dateTime={m.createdAt} title="Philippine time">{chatTime.format(new Date(m.createdAt))}</time>
-                                {isOwn && <> · {receipt}</>}
-                              </span>
-                            </div>
-                          </div>
+                          <ChatBubble own={isOwn} meta={<>
+                            <time dateTime={m.createdAt} title="Philippine time">{chatTime.format(new Date(m.createdAt))}</time>
+                            {isOwn && <> · {receipt}</>}
+                          </>}>
+                            <ChatMessageText content={m.content} />
+                          </ChatBubble>
                           </Fragment>
                         );
                       })}

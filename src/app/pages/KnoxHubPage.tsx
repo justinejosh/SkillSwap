@@ -1,3 +1,4 @@
+import { SwapRequestDialog } from "@/app/components/SwapRequestDialog";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
 import { LoadingContent } from "@/app/components/PageSkeleton";
@@ -12,17 +13,7 @@ import { useState, useEffect, useMemo, useCallback } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import { Badge } from "@/app/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
-} from "@/app/components/ui/dialog";
-import { Input } from "@/app/components/ui/input";
-import { Label } from "@/app/components/ui/label";
-import { ArrowLeft, Repeat } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { API_BASE_URL } from "@/config";
 
 interface RawSkillTrend {
@@ -353,96 +344,18 @@ export default function KnoxHubPage() {
             )}
 
             {/* 3. REQUEST SWAP MODAL */}
-            <Dialog
+            <SwapRequestDialog
               open={!!selectedMatch}
-              onOpenChange={(open) => {
-                if (!open) {
-                  setSelectedMatch(null);
-                  setRequestError("");
-                }
-              }}
-            >
-              <DialogContent className="max-w-[90vw] md:max-w-md rounded-3xl p-6 border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100">
-                <DialogHeader className="space-y-1">
-                  <DialogTitle className="text-xl font-black text-slate-900 dark:text-white">
-                    Send a Swap Request
-                  </DialogTitle>
-                  <DialogDescription className="text-xs text-slate-500 dark:text-slate-400">
-                    Sending a skill exchange request to{" "}
-                    <span className="font-bold text-slate-800 dark:text-slate-200">
-                      {selectedMatch?.name}
-                    </span>
-                    .
-                  </DialogDescription>
-                </DialogHeader>
-                {requestError && (
-                  <p
-                    role="alert"
-                    className="text-sm text-red-700 dark:text-red-300"
-                  >
-                    {requestError}
-                  </p>
-                )}
-
-                {selectedMatch && (
-                  <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-800 flex items-center justify-between text-xs my-1">
-                    <div>
-                      <span className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-400 block">
-                        They Teach
-                      </span>
-                      <span className="font-bold text-blue-600 dark:text-blue-400 capitalize">
-                        {selectedMatch.matchingOfferedSkills?.[0]?.name ||
-                          "Listed Skill"}
-                      </span>
-                    </div>
-                    <div className="bg-blue-600 text-white p-1.5 rounded-lg">
-                      <Repeat className="size-3.5" />
-                    </div>
-                    <div className="text-right">
-                      <span className="text-[10px] font-bold uppercase text-slate-400 dark:text-slate-400 block">
-                        They Want
-                      </span>
-                      <span className="font-bold text-emerald-700 dark:text-emerald-400 capitalize">
-                        {selectedMatch.matchingWantedSkills?.[0]?.name ||
-                          "Student Skill"}
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                <div className="space-y-2 py-1">
-                  <Label
-                    htmlFor="message"
-                    className="text-[11px] text-slate-600 dark:text-slate-300 uppercase font-bold tracking-wider"
-                  >
-                    Introductory Message
-                  </Label>
-                  <Input
-                    id="message"
-                    value={swapMessage}
-                    onChange={(e) => setSwapMessage(e.target.value)}
-                    className="text-sm h-11 rounded-xl border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus-visible:ring-blue-600"
-                  />
-                </div>
-
-                <DialogFooter className="flex-row gap-2.5 pt-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => setSelectedMatch(null)}
-                    className="flex-1 text-xs font-semibold rounded-xl h-11 border-slate-200 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
-                  >
-                    Cancel
-                  </Button>
-                  <Button
-                    onClick={handleSubmitSwapRequest}
-                    disabled={isRequesting}
-                    className="flex-[2] bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl h-11 shadow-md shadow-blue-600/20 hover:-translate-y-0.5 active:scale-[0.98] transition-all"
-                  >
-                    {isRequesting ? "Sending Request..." : "Send Swap Request"}
-                  </Button>
-                </DialogFooter>
-              </DialogContent>
-            </Dialog>
+              recipient={selectedMatch?.name}
+              teach={selectedMatch?.matchingWantedSkills?.[0]?.name}
+              learn={selectedMatch?.matchingOfferedSkills?.[0]?.name}
+              note={swapMessage}
+              onNoteChange={setSwapMessage}
+              onCancel={() => { setSelectedMatch(null); setRequestError(""); }}
+              onSend={handleSubmitSwapRequest}
+              busy={isRequesting}
+              error={requestError}
+            />
           </>
         )}
       </main>
