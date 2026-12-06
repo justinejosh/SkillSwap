@@ -7,7 +7,7 @@ import { Textarea } from "./ui/textarea";
 
 export function SwapRequestDialog({
   open, recipient, teach, learn, note, onNoteChange, onCancel, onSend, busy = false, error,
-  practiceNotice, practiceStep, onCloseAutoFocus,
+  practiceNotice, practiceStep, onCloseAutoFocus, onKeyDown,
 }: {
   open: boolean;
   recipient?: string;
@@ -22,10 +22,11 @@ export function SwapRequestDialog({
   practiceNotice?: string;
   practiceStep?: string;
   onCloseAutoFocus?: ComponentProps<typeof DialogContent>["onCloseAutoFocus"];
+  onKeyDown?: ComponentProps<typeof DialogContent>["onKeyDown"];
 }) {
   const noteId = useId();
   return <Dialog open={open} onOpenChange={next => { if (!next) onCancel(); }}>
-    <DialogContent onCloseAutoFocus={onCloseAutoFocus}
+    <DialogContent onCloseAutoFocus={onCloseAutoFocus} onKeyDown={onKeyDown}
       className="max-h-[calc(100dvh-2rem)] max-w-[calc(100%-2rem)] overflow-y-auto rounded-3xl border-slate-200 bg-white p-4 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 sm:max-w-md sm:p-5">
       <DialogHeader className="space-y-1 pr-8 text-left">
         {practiceStep && <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{practiceStep}</p>}

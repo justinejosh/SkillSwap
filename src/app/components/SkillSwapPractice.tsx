@@ -333,6 +333,13 @@ function PracticeWorkspace({ onExit }: { onExit: () => void }) {
     <SwapRequestDialog open={requestOpen} recipient={mika.name} teach={teach} learn={learn} note={state.note}
       practiceNotice={practiceNotice} practiceStep={`Step 2 of ${practiceSteps.length}`} onNoteChange={text => dispatch({ type: "note", text })}
       onCancel={() => dispatch({ type: "cancel-request" })} onSend={() => dispatch({ type: "send-request" })}
+      onKeyDown={event => {
+        // Focus can land in the dialog before Radix registers its dismissal layer.
+        if (event.key === "Escape" && !event.defaultPrevented) {
+          event.preventDefault();
+          dispatch({ type: "cancel-request" });
+        }
+      }}
       onCloseAutoFocus={event => { event.preventDefault(); heading.current?.focus(); }} />
     <Dialog open={profileOpen} onOpenChange={setProfileOpen}>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-3xl"

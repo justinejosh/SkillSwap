@@ -719,7 +719,7 @@ test("practice swap resets on restart and cleans up on skip, Escape, Back and se
   await enter();
   await expect(next).toBeDisabled();
   await choose.press("Enter");
-  // Radix renders the portal before activating its focus scope and dismissal layer.
+  // Escape should work as soon as the note receives focus.
   const note = request.getByRole("textbox", { name: "Introductory note" });
   const practiceHeading = workspace.getByRole("heading", { level: 1 });
   await expect(note).toBeFocused();
