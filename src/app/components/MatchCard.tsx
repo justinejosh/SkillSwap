@@ -1,6 +1,6 @@
 import { Link } from "react-router";
 import { useId, useState } from "react";
-import { CheckCircle2, ChevronDown } from "lucide-react";
+import { CheckCircle2, ChevronDown, GraduationCap, Star } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { AssessmentTier } from "./AssessmentBadge";
 import { useVerifiedUser } from "./AuthGuard";
@@ -118,37 +118,95 @@ function getSkillPills(
 const formatPoints = new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format;
 
 function RecommendationFactors({ peer }: { peer: PeerMatch }) {
+  const [showCalculation, setShowCalculation] = useState(false);
+  const calculationId = useId();
   const details = peer.matchDetails;
+  let feedback = "No validated ratings yet.";
+  if (details?.averageRating != null) {
+    const { uniqueRatingPartners: partners, ratingCount: reviews } = details;
+    const reviewCount = `${reviews} ${reviews === 1 ? "review" : "reviews"}`;
+    const rating = `Rated ${formatPoints(details.averageRating)} out of 5`;
+    feedback = partners == null
+      ? `${rating} across ${reviewCount}.`
+      : `${rating} by ${partners} exchange ${partners === 1 ? "partner" : "partners"}${reviews === partners ? "" : ` (${reviewCount})`}.`;
+  }
   const factors = [
-    { label: "Peer ratings", cap: 50, points: details?.contributions?.rating,
-      explanation: details?.averageRating == null ? "No validated ratings yet." : `${formatPoints(details.averageRating)} out of 5 · ${details.ratingCount} ${details.ratingCount === 1 ? "review" : "reviews"}${details.uniqueRatingPartners == null ? "" : ` from ${details.uniqueRatingPartners} ${details.uniqueRatingPartners === 1 ? "swap partner" : "different swap partners"}`}` },
-    { label: "Swap completion rate", cap: 30, points: details?.contributions?.completion,
-      explanation: details?.completionRate == null ? "Not enough completion evidence." : `${formatPoints(details.completionRate * 100)}% across eligible concluded exchanges.` },
-    { label: "Academic similarity", cap: 20, points: details?.contributions?.proximity,
-      explanation: details?.proximity.value == null ? "Academic information unavailable." : details.proximity.reason },
+    {
+      label: "Peer ratings", summary: "Peer feedback", icon: Star,
+      iconColor: "text-blue-700 dark:text-blue-300", color: "bg-blue-700",
+      weight: 50, points: details?.contributions?.rating, evidence: feedback,
+      description: "Feedback from previous exchange partners.",
+    },
+    {
+      label: "Exchange completion", summary: "Exchange completion", icon: CheckCircle2,
+      iconColor: "text-emerald-700 dark:text-emerald-400", color: "bg-emerald-700",
+      weight: 30, points: details?.contributions?.completion,
+      evidence: details?.completionRate == null ? "Not enough completion evidence." : `${formatPoints(details.completionRate * 100)}% completion rate across eligible exchanges.`,
+      description: "Completion history across eligible exchanges.",
+    },
+    {
+      label: "Academic similarity", summary: "Academic similarity", icon: GraduationCap,
+      iconColor: "text-violet-700 dark:text-violet-300", color: "bg-violet-700",
+      weight: 20, points: details?.contributions?.proximity,
+      evidence: details?.proximity.value == null ? "Academic information unavailable." : details.proximity.reason,
+      description: "Department and year-level relationship.",
+    },
   ];
-  return <div className="space-y-2.5 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-950/65">
+  return <div className="space-y-2.5 text-xs">
     <p className="text-sm font-semibold">Recommendation factors</p>
-    {factors.map(({ label, cap, points, explanation }) => (
-      <div key={label} className="space-y-1">
-        <div className="flex flex-wrap justify-between gap-x-2 font-semibold">
-          <span>{label}</span>
-          {points != null && <span className="tabular-nums">{formatPoints(points)}/{cap} pts</span>}
+    <dl className="space-y-2">
+      {factors.map(({ label, summary, icon: Icon, iconColor, evidence }) => (
+        <div key={label} className="space-y-0.5">
+          <dt className="flex items-center gap-2 font-semibold">
+            <Icon aria-hidden="true" className={`size-3.5 shrink-0 ${iconColor}`} />{summary}
+          </dt>
+          <dd className="pl-5.5 leading-relaxed text-slate-600 dark:text-slate-300">{evidence}</dd>
         </div>
-        {points != null && <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-          <div className="h-full rounded-full bg-blue-600 dark:bg-blue-400" style={{ width: `${points / cap * 100}%` }} />
-        </div>}
-        <p className="text-slate-600 dark:text-slate-300">{explanation}</p>
-      </div>
-    ))}
-    {peer.matchScore === null ? (
+      ))}
+    </dl>
+    {peer.matchScore === null && (
       <p className="rounded-md bg-blue-50 p-2 leading-relaxed text-blue-900 dark:bg-blue-950 dark:text-blue-200">There is not enough recorded information to calculate a recommendation score yet. You can still request a skill swap with this student.</p>
-    ) : (
-      <div className="space-y-1.5 border-t border-slate-200 pt-2 dark:border-slate-800">
-        <p className="flex flex-wrap justify-between gap-x-2 font-semibold"><span>Total recommendation score</span><span className="text-blue-700 dark:text-blue-300">{formatPoints(peer.matchScore)}/100</span></p>
-        <p className="leading-relaxed text-slate-600 dark:text-slate-300">This score reflects Knoxite’s ranking factors, not a guarantee of teaching quality or exchange success.</p>
-      </div>
     )}
+    <button type="button" aria-expanded={showCalculation} aria-controls={calculationId}
+      onClick={() => setShowCalculation(value => !value)}
+      className="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200">
+      <span>{showCalculation ? "Hide score calculation" : "How is the score calculated?"}</span>
+      <ChevronDown aria-hidden="true" className={`size-4 shrink-0 motion-safe:transition-transform ${showCalculation ? "rotate-180" : ""}`} />
+    </button>
+    <section id={calculationId} aria-labelledby={`${calculationId}-title`} hidden={!showCalculation}
+      className="space-y-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-800 dark:bg-slate-950/65">
+      <div className="space-y-1">
+        <h4 id={`${calculationId}-title`} className="text-sm font-semibold">Score calculation</h4>
+        <p className="leading-relaxed text-slate-600 dark:text-slate-300">Knoxite combines three weighted factors to calculate your recommendation score.</p>
+      </div>
+      <div role="img" aria-label={`Fixed factor weights: ${factors.map(({ label, weight }) => `${label} ${weight}%`).join(", ")}`}
+        className="grid overflow-hidden rounded-md text-center font-semibold text-white"
+        style={{ gridTemplateColumns: factors.map(({ weight }) => `minmax(0, ${weight}fr)`).join(" ") }}>
+        {factors.map(({ label, weight, color }) => (
+          <span aria-hidden="true" key={label} className={`py-1 ${color}`}>{weight}%</span>
+        ))}
+      </div>
+      <dl className="space-y-2">
+        {factors.map(({ label, description, weight, color, points }) => (
+          <div key={label} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-0.5">
+            <dt className="flex items-center gap-1.5 font-semibold">
+              <span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${color}`} />{label}
+            </dt>
+            <dd className="text-right font-semibold tabular-nums">{points == null ? "Unavailable" : `${formatPoints(points)}/${weight} pts`}</dd>
+            <dd className="col-span-2 leading-relaxed text-slate-600 dark:text-slate-300">{description}</dd>
+          </div>
+        ))}
+      </dl>
+      {peer.matchScore !== null && (
+        <div className="space-y-1.5 border-t border-slate-200 pt-2 dark:border-slate-800">
+          <p className="flex flex-wrap justify-between gap-x-2 font-semibold">
+            <span>Total recommendation score</span>
+            <span className="text-blue-700 tabular-nums dark:text-blue-300">{formatPoints(peer.matchScore)}/100</span>
+          </p>
+          <p className="leading-relaxed text-slate-600 dark:text-slate-300">This score reflects available evidence. It is not a probability of exchange success.</p>
+        </div>
+      )}
+    </section>
   </div>;
 }
 
@@ -205,7 +263,7 @@ export function MatchCard({
       </div>
       <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(value => !value)} className="mt-1 flex min-h-10 w-full items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200">
         <span>{disclosure}</span>
-        <ChevronDown aria-hidden="true" className={`size-4 shrink-0 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
+        <ChevronDown aria-hidden="true" className={`size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-200 ${expanded ? "rotate-180" : ""}`} />
       </button>
       <div id={listId} hidden={!expanded} className="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
         {isReciprocal && <div className="flex gap-2 text-sm">
@@ -215,7 +273,7 @@ export function MatchCard({
             <p className="text-slate-600 dark:text-slate-300">You each teach what the other wants to learn.</p>
           </div>
         </div>}
-        {isReciprocal && expanded && !onViewProfile && <RecommendationFactors peer={peer} />}
+        {isReciprocal && !onViewProfile && <RecommendationFactors peer={peer} />}
         <div className="flex flex-wrap items-center gap-2">
           {onViewProfile ? <button type="button" onClick={onViewProfile} className={profileStyle}>View Profile to See Skills</button> :
             <Link to={`/students/${peer.id}`} state={isReciprocal && viewer ? {

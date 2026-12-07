@@ -629,9 +629,11 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     const first = scored.getByRole("article").first();
     await first.getByRole("button", { name: "Why this recommendation?", exact: true }).click();
     await expect(first.getByText("Recommendation factors", { exact: true })).toBeVisible();
-    await expect(first).toContainText("48/50 pts");
-    await expect(first).toContainText("28.5/30 pts");
-    await expect(first).toContainText("16/20 pts");
+    const calculation = first.getByRole("region", { name: "Score calculation", exact: true });
+    await expect(calculation).toBeHidden();
+    await first.getByRole("button", { name: "How is the score calculated?", exact: true }).click();
+    for (const points of ["48/50 pts", "28.5/30 pts", "16/20 pts"])
+      await expect(calculation.getByText(points, { exact: true })).toBeVisible();
     await expect(page.getByText("How matching works", { exact: true })).toHaveCount(0);
     await page.getByRole("button", { name: "Help & Support", exact: true }).click(); await page.getByRole("menuitem", { name: "How Knoxite Works" }).click(); await page.getByRole("dialog", { name: "How Knoxite Works" }).getByRole("button", { name: "Skill matching" }).click();
     const help = page.getByRole("dialog");
@@ -639,7 +641,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     await expect(help).toContainText("out of 100 points");
     await expect(help).toContainText("does not predict whether a swap will succeed");
     await page.keyboard.press("Escape");
-    await expect(first).toContainText("1 review from 1 swap partner");
+    await expect(first.getByText("Rated 4.8 out of 5 by 1 exchange partner.", { exact: true })).toBeVisible();
     await expect(first.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
     const unranked = page.getByRole("region", { name: "Skill Partners Not Yet Ranked (1)", exact: true });
     await expect(unranked).not.toContainText("Recommendation Score:");
@@ -1189,6 +1191,21 @@ for (const path of ["/dashboard", "/knox-hub"]) {
 
         await first.focus();
         await page.keyboard.press("Tab");
+        if (match) {
+          const calculation = cards.nth(0).getByRole("button", { name: /^(How is the score calculated\?|Hide score calculation)$/ });
+          await expect(calculation).toBeFocused();
+          await page.keyboard.press("Space");
+          await expect(calculation).toHaveAttribute("aria-expanded", "true");
+          await checkPacking(columns);
+          expect(await surfaceLeft()).toEqual(initialSurfaceLeft);
+          const calculated = await positions();
+          expect(calculated[0].height).toBeGreaterThan(firstExpanded[0].height);
+          expect(calculated[0].width).toBe(firstExpanded[0].width);
+          expect(calculated[1].height).toBe(firstExpanded[1].height);
+          await page.keyboard.press("Space");
+          await expect(calculation).toHaveAttribute("aria-expanded", "false");
+          await page.keyboard.press("Tab");
+        }
         await expect(cards.nth(0).getByRole("link", { name: "View Profile to See Skills" })).toBeFocused();
         if (match) {
           await page.keyboard.press("Tab");

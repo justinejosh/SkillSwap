@@ -22,6 +22,27 @@ const unranked: MockListing = { ...ranked, id: "unranked", name: "Synthetic Unra
 const general = { ...ranked, id: "listing", name: "Synthetic Marketplace", isReciprocal: false,
   offeredSkills: [english], wantedSkills: [], matchingOfferedSkills: [], matchingWantedSkills: [], matchScore: null, matchDetails: null };
 
+const longSkill = { ...python, name: "Advanced Spreadsheet Data Cleaning and Comparative Reporting" };
+const scoreExamples = [
+  { ...ranked, name: "Synthetic High", matchScore: 100, matchDetails: {
+    ...ranked.matchDetails, averageRating: 5, ratingCount: 1, uniqueRatingPartners: 1, completionRate: 1,
+    proximity: { value: 1, reason: "Same department and year level." },
+    contributions: { rating: 50, completion: 30, proximity: 20 },
+  } },
+  { ...ranked, id: "moderate", name: "Synthetic Moderate", matchScore: 85, matchDetails: {
+    ...ranked.matchDetails, averageRating: 4.5, completionRate: .8,
+    contributions: { rating: 45, completion: 24, proximity: 16 },
+  } },
+  { ...ranked, id: "low", name: "Synthetic Student With A Long Name For Layout Testing", matchScore: 37,
+    offeredSkills: [longSkill], matchingOfferedSkills: [longSkill], matchDetails: {
+      ...ranked.matchDetails, averageRating: 2, completionRate: .3,
+      proximity: { value: .4, reason: "Different department and year level." },
+      contributions: { rating: 20, completion: 9, proximity: 8 },
+    },
+  },
+  unranked,
+];
+
 async function mockDiscovery(page: Page, theme: string, listings: MockListing[] = [ranked, unranked, general], withTrends = true) {
   await page.addInitScript((theme) => {
     localStorage.setItem("knoxite_token", "synthetic-directory-session");
@@ -46,6 +67,83 @@ async function mockDiscovery(page: Page, theme: string, listings: MockListing[] 
     return route.fulfill({ json: [] });
   });
   return () => requests;
+}
+
+for (const theme of ["light", "dark"]) {
+  test(`KnoxHub recommendation card disclosures in ${theme}`, async ({ page }, info) => {
+    const noAcademicInfo = { ...unranked, id: "zero", name: "Synthetic Zero Completion", matchDetails: {
+      ...ranked.matchDetails, averageRating: null, ratingCount: 0, uniqueRatingPartners: 0, completionRate: 0,
+      proximity: { value: null, reason: "Incomplete academic information." },
+      contributions: { rating: null, completion: 0, proximity: null },
+    } };
+    await mockDiscovery(page, theme, [...scoreExamples, noAcademicInfo], false);
+    await page.goto("/knox-hub");
+    const cardFor = (name: string) => page.getByRole("article", { name: `${name} compatible match`, exact: true });
+    await expect(cardFor("Synthetic Moderate").getByRole("button", { name: "Why this recommendation?" })).toHaveAttribute("aria-expanded", "false");
+    for (const [peer, screenshot] of scoreExamples.map((peer, index) => [peer, ["high", "moderate", "low", "unranked"][index]] as const)) {
+      const card = cardFor(peer.name);
+      const expand = card.getByRole("button", { name: "Why this recommendation?", exact: true });
+      const calculation = card.getByRole("region", { name: "Score calculation", exact: true });
+      await expect(expand).toHaveAttribute("aria-expanded", "false");
+      await expect(calculation).toBeHidden();
+      const width = (await card.boundingBox())!.width;
+      await card.screenshot({ path: info.outputPath(`${screenshot}-collapsed.png`), animations: "disabled" });
+      await expand.press("Enter");
+      await expect(card.getByRole("button", { name: "Hide recommendation details" })).toBeFocused();
+      await expect(card.getByText("Recommendation factors", { exact: true })).toBeVisible();
+      const toggle = card.getByRole("button", { name: "How is the score calculated?", exact: true });
+      await expect(toggle).toHaveAttribute("aria-expanded", "false");
+      await expect(calculation).toBeHidden();
+      await expect(card.getByText(/\/\d+ pts$/).filter({ visible: true })).toHaveCount(0);
+      await card.screenshot({ path: info.outputPath(`${screenshot}-expanded.png`), animations: "disabled" });
+      await toggle.focus();
+      const before = await page.evaluate(() => ({ x: scrollX, y: scrollY }));
+      await page.keyboard.press("Space");
+      await expect(card.getByRole("button", { name: "Hide score calculation", exact: true })).toBeFocused();
+      await expect(calculation).toBeVisible();
+      expect(await page.evaluate(() => ({ x: scrollX, y: scrollY }))).toEqual(before);
+      expect((await card.boundingBox())!.width).toBeCloseTo(width, 0);
+      expect(await card.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+      const bar = calculation.getByRole("img", { name: "Fixed factor weights: Peer ratings 50%, Exchange completion 30%, Academic similarity 20%" });
+      await expect(bar.locator("span")).toHaveText(["50%", "30%", "20%"]);
+      const distribution = await bar.evaluate(element => Array.from(element.children, segment => segment.getBoundingClientRect().width / element.clientWidth));
+      distribution.forEach((portion, index) => expect(portion).toBeCloseTo([.5, .3, .2][index], 2));
+      const contributions = peer.matchDetails?.contributions;
+      for (const [points, weight] of [[contributions?.rating, 50], [contributions?.completion, 30], [contributions?.proximity, 20]]) {
+        if (points != null) await expect(calculation.getByText(`${points}/${weight} pts`, { exact: true })).toBeVisible();
+      }
+      await expect(calculation).not.toContainText(/\d+\s*\+\s*\d+/);
+      if (peer.matchScore === null) {
+        await expect(calculation.getByText("Unavailable", { exact: true })).toHaveCount(2);
+        await expect(calculation.getByText("Total recommendation score")).toHaveCount(0);
+      } else {
+        await expect(calculation.getByText(`${peer.matchScore}/100`, { exact: true })).toBeVisible();
+      }
+      await expect(card.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
+      await card.screenshot({ path: info.outputPath(`${screenshot}-calculation.png`), animations: "disabled" });
+      await card.getByRole("button", { name: "Hide recommendation details" }).press("Enter");
+      await expect(calculation).toBeHidden();
+    }
+    const high = cardFor("Synthetic High");
+    await high.getByRole("button", { name: "Why this recommendation?" }).click();
+    await expect(high.getByRole("region", { name: "Score calculation" })).toBeVisible();
+    await high.getByRole("button", { name: "Hide score calculation" }).click();
+    await expect(high.getByText("Rated 5 out of 5 by 1 exchange partner.")).toBeVisible();
+    await expect(high.getByRole("region", { name: "Score calculation" })).toBeHidden();
+    await expect(cardFor("Synthetic Moderate").getByRole("button", { name: "Why this recommendation?" })).toHaveAttribute("aria-expanded", "false");
+    const zero = cardFor("Synthetic Zero Completion");
+    await zero.getByRole("button", { name: "Why this recommendation?" }).click();
+    await expect(zero.getByText("0% completion rate across eligible exchanges.")).toBeVisible();
+    await expect(zero.getByText("Academic information unavailable.")).toBeVisible();
+    await zero.getByRole("button", { name: "How is the score calculated?" }).click();
+    await expect(zero.getByText("0/30 pts", { exact: true })).toBeVisible();
+    await expect(zero.getByText("Unavailable", { exact: true })).toHaveCount(2);
+    if (info.project.name === "desktop") {
+      await page.setViewportSize({ width: 768, height: 900 });
+      expect(await zero.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  });
 }
 
 for (const theme of ["light", "dark"]) {
@@ -90,13 +188,16 @@ for (const theme of ["light", "dark"]) {
     await matches.getByRole("button", { name: "Clear student skill filter" }).click();
     await expect(compatible).toHaveAttribute("aria-pressed", "true");
     await expect(matches.getByRole("article")).toHaveCount(2);
-    await matches.getByRole("article", { name: "Synthetic Ranked compatible match" }).getByRole("button", { name: "Why this recommendation?" }).click();
+    const scored = matches.getByRole("article", { name: "Synthetic Ranked compatible match" });
+    await scored.getByRole("button", { name: "Why this recommendation?" }).click();
+    await scored.getByRole("button", { name: "How is the score calculated?" }).click();
     await expect(matches.getByText("25.7/30 pts", { exact: true })).toBeVisible();
     await page.screenshot({ fullPage: true, path: info.outputPath("compatible.png") });
     const missing = matches.getByRole("article", { name: "Synthetic Unranked compatible match" });
     await missing.getByRole("button", { name: "Why this recommendation?" }).click();
     await expect(missing.getByText("No validated ratings yet.")).toBeVisible();
     await expect(missing.getByText("Not enough completion evidence.")).toBeVisible();
+    await missing.getByRole("button", { name: "How is the score calculated?" }).click();
     await expect(missing.getByText("16/20 pts", { exact: true })).toBeVisible();
     await expect(missing.getByText(/\/50 pts|\/30 pts|Total recommendation score/)).toHaveCount(0);
 
@@ -131,7 +232,7 @@ test("KnoxHub keeps viewport alignment as a recommendation adds a vertical scrol
   await page.goto("/knox-hub");
   await page.getByRole("button", { name: "Compatible Matches", exact: true }).click();
   const card = page.getByRole("article", { name: "Synthetic Ranked compatible match" });
-  const toggle = card.locator("button[aria-expanded]");
+  const toggle = card.getByRole("button", { name: /^(Why this recommendation\?|Hide recommendation details)$/ });
   await expect(toggle).toBeVisible();
   const pageHeight = await page.evaluate(() => {
     const main = document.querySelector("main")!;
@@ -177,6 +278,7 @@ test("KnoxHub renders the four supplied academic similarity contributions and re
   for (const [points, , reason] of values) {
     const card = page.getByRole("article", { name: `Synthetic peer ${points} compatible match` });
     await card.getByRole("button", { name: "Why this recommendation?" }).click();
+    await card.getByRole("button", { name: "How is the score calculated?" }).click();
     await expect(card.getByText(`${points}/20 pts`, { exact: true })).toBeVisible();
     await expect(card.getByText(reason, { exact: true })).toBeVisible();
   }
