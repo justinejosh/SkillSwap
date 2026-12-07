@@ -161,7 +161,7 @@ function HelpTopics({ openSteps, canPractice, onPractice, onAssistant }: {
           <AccordionContent className={answer}>
             <p>Compatible students teach a skill you want and want a skill you teach.</p>
             <p>{matchScoreFactors} {matchScoreMeaning} Assessment badges do not affect scores.</p>
-            <p>{unrankedExplanation} A compatible student’s profile explains their match score.</p>
+            <p>{unrankedExplanation} Open Why this recommendation? on a compatible student’s card to see the factors.</p>
           </AccordionContent>
         </AccordionItem>
         <AccordionItem value="badges" className="border-none">

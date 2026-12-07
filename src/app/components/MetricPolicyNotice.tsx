@@ -7,7 +7,7 @@ export function MetricPolicyNotice({ leaderboard = false, matching = false }: { 
       <Info className="size-4 shrink-0" aria-hidden="true" />{matching ? "How matching works" : "About ratings and exchanges"}<ChevronDown className="size-4 shrink-0 group-open:rotate-180" aria-hidden="true" />
     </summary>
     <div className="mt-2 space-y-2">
-      {matching && <p>Compatible students offer a skill you want to learn and want a skill you can teach. Compatible students can request a swap even without a match score.</p>}
+      {matching && <p>Compatible students offer a skill you want to learn and want a skill you can teach. Compatible students can request a swap even without a recommendation score.</p>}
       <p>{partnerAveraging} Repeat exchanges can change that partner’s average. Giving each partner equal weight reduces the effect of repeated swaps on rankings.</p>
       {matching && <><p>{matchScoreFactors} {matchScoreMeaning} Assessment badges do not affect scores.</p><p>{unrankedExplanation}</p></>}
       {leaderboard && <p>{leaderboardEligibility} You can swap even if you do not qualify for a leaderboard.</p>}

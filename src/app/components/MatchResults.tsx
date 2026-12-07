@@ -1,3 +1,5 @@
+import { useRef } from "react";
+import { X } from "lucide-react";
 import { MatchCard, type PeerMatch, peerIsReciprocal } from "./MatchCard";
 import { MatchCardColumns } from "./MatchCardColumns";
 
@@ -7,13 +9,16 @@ export function MatchResults({
   idPrefix,
   mode = "matches",
   skillFilter = null,
+  onClearSkillFilter,
 }: {
   matches: PeerMatch[];
   onRequest: (peer: PeerMatch) => void;
   idPrefix: string;
   mode?: "matches" | "hub";
   skillFilter?: string | null;
+  onClearSkillFilter?: () => void;
 }) {
+  const heading = useRef<HTMLHeadingElement>(null);
   const awaitingEvidence = matches.filter((peer) => peerIsReciprocal(peer) && peer.matchScore === null);
   const scored = matches.filter((peer) => peerIsReciprocal(peer) && peer.matchScore !== null);
   const isHub = mode === "hub";
@@ -34,10 +39,10 @@ export function MatchResults({
   );
 
   return (
-    <div className="space-y-6">
+    <section aria-labelledby={`${idPrefix}-results`} className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-slate-200 pb-3 dark:border-slate-800">
-        <h3 className="font-semibold text-slate-900 dark:text-slate-100">
-          {isHub ? "Active student profiles" : "Compatible Students"}
+        <h3 id={`${idPrefix}-results`} ref={heading} tabIndex={onClearSkillFilter ? -1 : undefined} className="font-semibold text-slate-900 dark:text-slate-100">
+          {isHub ? "Active student profiles" : onClearSkillFilter ? "Recommended Skill Partners" : "Compatible Students"}
         </h3>
         <p role="status" className="text-sm text-slate-600 dark:text-slate-300">
           {isHub
@@ -45,10 +50,27 @@ export function MatchResults({
             : `${matches.length} ${matches.length === 1 ? "match" : "matches"} found`}
         </p>
       </div>
+      {skillFilter && onClearSkillFilter && (
+        <button type="button" aria-label="Clear student skill filter" onClick={() => {
+          heading.current?.focus({ preventScroll: true });
+          onClearSkillFilter();
+        }} className="inline-flex min-h-9 max-w-full items-center gap-2 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1 text-left text-xs font-semibold text-blue-800 hover:bg-blue-100 focus-visible:outline-2 focus-visible:outline-offset-2 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-200 dark:hover:bg-blue-900">
+          <span className="min-w-0 [overflow-wrap:anywhere]">Student skill filter: {skillFilter}</span>
+          <X className="size-3.5 shrink-0" aria-hidden="true" />
+        </button>
+      )}
+      {matches.length === 0 && onClearSkillFilter && (
+        <div className="space-y-1 rounded-2xl border border-dashed border-slate-300 bg-white p-5 text-center dark:border-slate-800 dark:bg-slate-900">
+          <h4 className="font-semibold">{skillFilter ? "No hub listings match your filter" : isHub ? "No active student profiles" : "No compatible students yet"}</h4>
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            {skillFilter ? "Clear the student skill filter to see other results in this view." : isHub ? "Student profiles appear when eligible students add teaching or learning skills." : "Try All Active Skills or add more skills to your profile."}
+          </p>
+        </div>
+      )}
       {awaitingEvidence.length > 0 && (
         <section aria-labelledby={`${idPrefix}-awaiting`} className="space-y-3">
           <h3 id={`${idPrefix}-awaiting`} className="text-sm font-semibold">
-            New &amp; Unranked Students ({awaitingEvidence.length})
+            Skill Partners Not Yet Ranked ({awaitingEvidence.length})
           </h3>
           <p className="text-xs text-slate-600 dark:text-slate-300">
             These students are not ranked yet — you can still request a skill swap.
@@ -58,8 +80,8 @@ export function MatchResults({
       )}
       {scored.length > 0 && (
         <section aria-labelledby={`${idPrefix}-scored`} className="space-y-3">
-          <h3 id={`${idPrefix}-scored`} className={awaitingEvidence.length ? "text-sm font-semibold" : "sr-only"}>
-            Ranked Student Matches ({scored.length})
+          <h3 id={`${idPrefix}-scored`} className="text-sm font-semibold">
+            Ranked Skill Partners ({scored.length})
           </h3>
           {renderCards(scored)}
         </section>
@@ -68,11 +90,11 @@ export function MatchResults({
         <section aria-label={`Student Skills (${listings.length})`} className="space-y-3">
           <h3 className="text-sm font-semibold">Student Skills</h3>
           <p className="text-xs text-slate-600 dark:text-slate-300">
-            These students are listed for browsing. A match score is only calculated for compatible students.
+            You can browse these profiles. Recommendation scores are only calculated for compatible students.
           </p>
           {renderCards(listings, "hub")}
         </section>
       )}
-    </div>
+    </section>
   );
 }

@@ -348,7 +348,7 @@ function PracticeWorkspace({ onExit }: { onExit: () => void }) {
           <DialogTitle>Mika Santos’s practice profile</DialogTitle>
           <DialogDescription>{practiceNotice}</DialogDescription>
         </DialogHeader>
-        <ExchangePartner person={mika} label="Unranked student" />
+        <ExchangePartner person={mika} label="Not yet ranked" />
         <ExchangeSkills teach={teach} learn={learn} />
         <p className="text-sm">Mika teaches {learn} and wants to learn {teach}.</p>
         <Button type="button" variant="outline" onClick={() => setProfileOpen(false)}>Back to compatible student</Button>

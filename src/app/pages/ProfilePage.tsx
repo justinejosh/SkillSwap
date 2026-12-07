@@ -429,7 +429,7 @@ export default function ProfilePage() {
                           ?.proposedDepartment.name
                       }
                       . Campus confirmation is pending; this draft is excluded
-                      from academic similarity in match scores.
+                      from academic similarity in recommendation scores.
                     </p>
                   )}
                   {(!academicOptions.programs.length ||

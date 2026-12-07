@@ -58,15 +58,15 @@ for (const theme of ["light", "dark"] as const) {
     await expect(assistant).not.toContainText(/\bWRMR\b/i);
     await capture("all-topics");
     await search.fill("wrmr");
-    await assistant.getByRole("button", { name: "How is my match score calculated?" }).click();
+    await assistant.getByRole("button", { name: "How is my recommendation score calculated?" }).click();
     await expect(assistant.getByText(/student ratings \(50%\).*exchange completion \(30%\).*academic similarity \(20%\)/)).toBeVisible();
     await expect(assistant.getByText(/giving each partner equal weight/)).toBeVisible();
     await expect(assistant.getByText(/does not predict whether a swap will succeed/)).toBeVisible();
     await expect(assistant).not.toContainText(/\bWRMR uses\b/i);
     await capture("match-score");
     await search.fill("walang rank");
-    await assistant.getByRole("button", { name: "Why am I unranked?" }).click();
-    await expect(assistant.getByText(/not enough information to calculate a match score/)).toBeVisible();
+    await assistant.getByRole("button", { name: "Why am I not yet ranked?" }).click();
+    await expect(assistant.getByText(/not enough information to calculate a recommendation score/)).toBeVisible();
     await capture("unranked");
 
     await search.fill("  PaAnO MaG i-CONFIRM? ");
@@ -124,7 +124,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(guide.getByRole("button", { name: "How to complete a skill swap" })).toHaveAttribute("aria-expanded", "false");
     await guide.screenshot({ path: info.outputPath("guide-collapsed.png"), animations: "disabled" });
     await guide.getByRole("button", { name: "Skill matching" }).click();
-    await expect(guide).toContainText("Match scores consider student ratings (50%)");
+    await expect(guide).toContainText("Recommendation scores consider student ratings (50%)");
     await expect(guide).not.toContainText(/\bWRMR\b/i);
     await guide.screenshot({ path: info.outputPath("guide-matching.png"), animations: "disabled" });
     await page.keyboard.press("Escape");

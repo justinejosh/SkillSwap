@@ -35,7 +35,7 @@ export function AssessmentBadge({
     </span>
   );
 }
-export const assessmentAvailabilityNote = "Basic assessments are optional and are published for selected skills. You can teach, learn, and swap without an assessment. Assessment availability does not affect match scores or leaderboard rankings.";
+export const assessmentAvailabilityNote = "Basic assessments are optional and are published for selected skills. You can teach, learn, and swap without an assessment. Assessment availability does not affect recommendation scores or leaderboard rankings.";
 
 export function AssessmentLegend({ showAvailability = true }: { showAvailability?: boolean } = {}) {
   return (

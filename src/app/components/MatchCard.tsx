@@ -11,8 +11,8 @@ export interface PeerMatch {
   matchScore: number | null;
   isReciprocal?: boolean;
   hasActiveSwap?: boolean;
-  offeredSkills: { id: string; name: string; tier: AssessmentTier }[];
-  wantedSkills: { id: string; name: string }[];
+  offeredSkills: { id: string; name: string; tier: AssessmentTier; category?: string }[];
+  wantedSkills: { id: string; name: string; category?: string }[];
   matchingOfferedSkills?: { id: string; name: string }[];
   matchingWantedSkills?: { id: string; name: string }[];
   matchDetails: {
@@ -21,6 +21,7 @@ export interface PeerMatch {
     uniqueRatingPartners?: number;
     completionRate: number | null;
     proximity: { value: number | null; reason: string };
+    contributions?: { rating: number | null; completion: number | null; proximity: number | null };
     missing: string[];
   } | null;
 }
@@ -68,7 +69,7 @@ function getSkillPills(
 
     return [
       {
-        prefix: "Wants",
+        prefix: "Wants to learn",
         skillName: wantedMatches[0].name,
         extraCount: totalMatches - 1,
         className:
@@ -101,7 +102,7 @@ function getSkillPills(
 
     if (mutualWanted.length > 0) {
       pills.push({
-        prefix: "Wants",
+        prefix: "Wants to learn",
         skillName: mutualWanted[0].name,
         extraCount: mutualWanted.length - 1,
         className:
@@ -112,6 +113,43 @@ function getSkillPills(
     return pills;
   }
 
+}
+
+const formatPoints = new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format;
+
+function RecommendationFactors({ peer }: { peer: PeerMatch }) {
+  const details = peer.matchDetails;
+  const factors = [
+    { label: "Peer ratings", cap: 50, points: details?.contributions?.rating,
+      explanation: details?.averageRating == null ? "No validated ratings yet." : `${formatPoints(details.averageRating)} out of 5 · ${details.ratingCount} ${details.ratingCount === 1 ? "review" : "reviews"}${details.uniqueRatingPartners == null ? "" : ` from ${details.uniqueRatingPartners} ${details.uniqueRatingPartners === 1 ? "swap partner" : "different swap partners"}`}` },
+    { label: "Swap completion rate", cap: 30, points: details?.contributions?.completion,
+      explanation: details?.completionRate == null ? "Not enough completion evidence." : `${formatPoints(details.completionRate * 100)}% across eligible concluded exchanges.` },
+    { label: "Academic similarity", cap: 20, points: details?.contributions?.proximity,
+      explanation: details?.proximity.value == null ? "Academic information unavailable." : details.proximity.reason },
+  ];
+  return <div className="space-y-2.5 rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-950/65">
+    <p className="text-sm font-semibold">Recommendation factors</p>
+    {factors.map(({ label, cap, points, explanation }) => (
+      <div key={label} className="space-y-1">
+        <div className="flex flex-wrap justify-between gap-x-2 font-semibold">
+          <span>{label}</span>
+          {points != null && <span className="tabular-nums">{formatPoints(points)}/{cap} pts</span>}
+        </div>
+        {points != null && <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+          <div className="h-full rounded-full bg-blue-600 dark:bg-blue-400" style={{ width: `${points / cap * 100}%` }} />
+        </div>}
+        <p className="text-slate-600 dark:text-slate-300">{explanation}</p>
+      </div>
+    ))}
+    {peer.matchScore === null ? (
+      <p className="rounded-md bg-blue-50 p-2 leading-relaxed text-blue-900 dark:bg-blue-950 dark:text-blue-200">There is not enough recorded information to calculate a recommendation score yet. You can still request a skill swap with this student.</p>
+    ) : (
+      <div className="space-y-1.5 border-t border-slate-200 pt-2 dark:border-slate-800">
+        <p className="flex flex-wrap justify-between gap-x-2 font-semibold"><span>Total recommendation score</span><span className="text-blue-700 dark:text-blue-300">{formatPoints(peer.matchScore)}/100</span></p>
+        <p className="leading-relaxed text-slate-600 dark:text-slate-300">This score reflects Knoxite’s ranking factors, not a guarantee of teaching quality or exchange success.</p>
+      </div>
+    )}
+  </div>;
 }
 
 export function MatchCard({
@@ -135,47 +173,49 @@ export function MatchCard({
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const profileStyle = "rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/50";
   const listId = useId();
+  const disclosure = isReciprocal
+    ? expanded ? "Hide recommendation details" : "Why this recommendation?"
+    : expanded ? "Hide details" : "View Details";
   return (
     <article
       aria-label={`${peer.name} ${isReciprocal ? "compatible match" : "student profile"}`}
       className="@container rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm transition hover:border-blue-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-500/60"
     >
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 items-start gap-3">
           {peer.avatarUrl ? (
             <img src={peer.avatarUrl} referrerPolicy="no-referrer" className="size-11 shrink-0 rounded-xl object-cover" alt="" />
           ) : (
             <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 font-semibold text-blue-900 dark:bg-blue-950 dark:text-blue-200">{peer.name[0] || "?"}</span>
           )}
           <div className="min-w-0">
-            <h3 className="break-words text-base font-semibold text-slate-900 dark:text-white">{peer.name}</h3>
+            <h3 className="[overflow-wrap:anywhere] text-base font-semibold text-slate-900 dark:text-white">{peer.name}</h3>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
               {isReciprocal && <span className="inline-flex max-w-full rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200">
-                {peer.matchScore === null ? "Unranked" : `${peer.matchScore.toFixed(1)}% Match Score`}
+                {peer.matchScore === null ? "Not yet ranked" : `Recommendation Score: ${formatPoints(peer.matchScore)}/100`}
               </span>}
               {skillPills.map(pill => (
-                <span key={`${pill.prefix}-${pill.skillName}`} title={`${pill.prefix}: ${pill.skillName}`} className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold sm:max-w-[220px] ${pill.className}`}>
-                  <span className="shrink-0 opacity-80">{pill.prefix}:</span>
-                  <span className="min-w-0 truncate">{pill.skillName}</span>
+                <span key={`${pill.prefix}-${pill.skillName}`} title={`${pill.prefix}: ${pill.skillName}`} className={`inline-flex max-w-full flex-wrap items-center gap-x-1 rounded-xl border px-2.5 py-0.5 text-xs font-semibold ${pill.className}`}>
+                  <span className="opacity-80">{pill.prefix}:</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{pill.skillName}</span>
                   {pill.extraCount > 0 && <span className="shrink-0 opacity-75">+{pill.extraCount}</span>}
                 </span>
               ))}
             </div>
           </div>
-        </div>
-        <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(value => !value)} className="flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1 rounded-lg px-1.5 text-xs font-medium text-slate-600 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-slate-300 dark:hover:text-blue-300">
-          <span className="sr-only sm:not-sr-only">{expanded ? "Hide" : "Show"}</span>
-          <ChevronDown aria-hidden="true" className={`size-4 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
-        </button>
       </div>
+      <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(value => !value)} className="mt-1 flex min-h-10 w-full items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200">
+        <span>{disclosure}</span>
+        <ChevronDown aria-hidden="true" className={`size-4 shrink-0 transition-transform duration-200 ${expanded ? "rotate-180" : ""}`} />
+      </button>
       <div id={listId} hidden={!expanded} className="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
         {isReciprocal && <div className="flex gap-2 text-sm">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />
           <div>
-            <p className="font-semibold text-emerald-800 dark:text-emerald-300">Compatible match</p>
+            <p className="font-semibold text-emerald-800 dark:text-emerald-300">Mutual skill match</p>
             <p className="text-slate-600 dark:text-slate-300">You each teach what the other wants to learn.</p>
           </div>
         </div>}
+        {isReciprocal && expanded && !onViewProfile && <RecommendationFactors peer={peer} />}
         <div className="flex flex-wrap items-center gap-2">
           {onViewProfile ? <button type="button" onClick={onViewProfile} className={profileStyle}>View Profile to See Skills</button> :
             <Link to={`/students/${peer.id}`} state={isReciprocal && viewer ? {

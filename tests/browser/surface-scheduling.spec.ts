@@ -46,7 +46,7 @@ for(const theme of ["light","dark"] as const){
       let styles={} as Awaited<ReturnType<typeof readStyles>>;
       await expect.poll(async()=>{styles=await readStyles();return styles.base;}).toBe(theme==="light"?"rgb(248, 250, 252)":"rgb(2, 6, 23)");
       expect(styles.base).toBe(theme==="light"?"rgb(248, 250, 252)":"rgb(2, 6, 23)");expect(styles.image).toBe("none");expect(styles.animation).toBe("none");expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-      if(route==="/dashboard"){await expect(page.getByRole("heading",{name:"Compatible Student Matches",exact:true})).toBeVisible();await page.screenshot({path:info.outputPath(`wash-${theme}.png`),fullPage:true});}
+      if(route==="/dashboard"){await expect(page.getByRole("heading",{name:"Recommended Skill Partners",exact:true})).toBeVisible();await page.screenshot({path:info.outputPath(`wash-${theme}.png`),fullPage:true});}
     }
     await page.reload();await expect(page.locator("html")).toHaveAttribute("style",`color-scheme: ${theme};`);await page.goBack();await page.goForward();await expect(page.locator("html")).toHaveAttribute("style",`color-scheme: ${theme};`);
   });

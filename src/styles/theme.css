@@ -137,6 +137,16 @@
     font-size: var(--font-size);
   }
 
+  html:has([data-recommendation-page]) {
+    scrollbar-gutter: stable;
+  }
+
+  @supports not (scrollbar-gutter: stable) {
+    html:has([data-recommendation-page]) {
+      overflow-y: scroll;
+    }
+  }
+
   h1 {
     font-size: var(--text-2xl);
     font-weight: var(--font-weight-medium);

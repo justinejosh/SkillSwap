@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import type { PeerMatch } from "./MatchCard";
 import {
   GraduationCap,
   BookOpen,
@@ -23,7 +24,7 @@ type SupplyStatusKey =
   | "mentors_available"
   | "balanced";
 
-const CARDS_PER_PAGE = 9;
+const CARDS_PER_PAGE = 6;
 
 export interface SkillTrendItem {
   key: string;
@@ -36,7 +37,7 @@ export interface SkillTrendItem {
 
 interface KnoxHubSupplyDemandProps {
   skillTrends: SkillTrendItem[];
-  matches: any[];
+  matches: PeerMatch[];
   activeSkillFilter: string | null;
   onSelectSkill: (skillName: string | null) => void;
   viewMode: "all" | "matches";
@@ -119,7 +120,7 @@ export function KnoxHubSupplyDemand({
         : (() => {
             const counts: Record<string, SkillTrendItem> = {};
             matches.forEach((peer) => {
-              peer.offeredSkills?.forEach((s: any) => {
+              peer.offeredSkills?.forEach((s) => {
                 const name = s.name.trim();
                 const key = s.id || name.toLowerCase();
                 if (!counts[key]) {
@@ -135,7 +136,7 @@ export function KnoxHubSupplyDemand({
                 counts[key].offered += 1;
                 counts[key].total += 1;
               });
-              peer.wantedSkills?.forEach((s: any) => {
+              peer.wantedSkills?.forEach((s) => {
                 const name = s.name.trim();
                 const key = s.id || name.toLowerCase();
                 if (!counts[key]) {
@@ -198,33 +199,23 @@ export function KnoxHubSupplyDemand({
   return (
     <section
       aria-label="Skill Supply and Demand"
-      className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 sm:p-8 shadow-xs space-y-5"
+      className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-3 shadow-xs sm:p-4 dark:border-slate-800 dark:bg-slate-900"
     >
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 dark:border-slate-800 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          {activeSkillFilter && (
-            <div className="mb-1.5">
-              <button
-                type="button"
-                onClick={() => onSelectSkill(null)}
-                className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-600 dark:text-blue-400 border border-blue-200 dark:border-blue-800/60 hover:bg-blue-100 transition-colors cursor-pointer"
-              >
-                Filtered directory by: {activeSkillFilter} ×
-              </button>
-            </div>
-          )}
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
             Skill Supply & Demand
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Click any skill card to filter matching student profiles below.
+            Select a skill card to filter the student directory.
           </p>
         </div>
 
         {/* Relocated View Mode Toggles */}
-        <div className="inline-flex w-fit items-center p-1 rounded-xl border border-slate-200 bg-slate-50/80 dark:border-slate-800 dark:bg-slate-800/70 shrink-0">
+        <div role="group" aria-label="Directory view" className="inline-flex max-w-full items-center rounded-xl border border-slate-200 bg-slate-50/80 p-1 dark:border-slate-800 dark:bg-slate-800/70">
           <button
             type="button"
+            aria-pressed={viewMode === "all"}
             onClick={() => onViewModeChange("all")}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               viewMode === "all"
@@ -236,6 +227,7 @@ export function KnoxHubSupplyDemand({
           </button>
           <button
             type="button"
+            aria-pressed={viewMode === "matches"}
             onClick={() => onViewModeChange("matches")}
             className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
               viewMode === "matches"
@@ -249,7 +241,7 @@ export function KnoxHubSupplyDemand({
       </div>
 
       {/* 3-Column Filter Controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
         <label className="space-y-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
           <span>Category</span>
           <select
@@ -305,7 +297,7 @@ export function KnoxHubSupplyDemand({
                 type="button"
                 aria-label="Previous page"
                 disabled={analytics.safePage <= 1}
-                onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
+                onClick={() => setCurrentPage(analytics.safePage - 1)}
                 className="size-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/70 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
               >
                 <ChevronLeft className="size-4" />
@@ -342,9 +334,7 @@ export function KnoxHubSupplyDemand({
                 type="button"
                 aria-label="Next page"
                 disabled={analytics.safePage >= analytics.totalPages}
-                onClick={() =>
-                  setCurrentPage((p) => Math.min(analytics.totalPages, p + 1))
-                }
+                onClick={() => setCurrentPage(analytics.safePage + 1)}
                 className="size-8 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/70 flex items-center justify-center text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none transition-colors cursor-pointer"
               >
                 <ChevronRight className="size-4" />
@@ -379,7 +369,7 @@ export function KnoxHubSupplyDemand({
           No active skills match these filters.
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {analytics.skills.map((item) => {
             const isSelected = activeSkillFilter === item.name;
             const status = getSupplyDemandStatus(item.offered, item.wanted);
@@ -390,53 +380,45 @@ export function KnoxHubSupplyDemand({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => onSelectSkill(isSelected ? null : item.name)}
-                className={`text-left p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-3 shadow-2xs ${
+                className={`flex min-w-0 cursor-pointer flex-col items-start justify-between gap-1.5 rounded-xl border p-2.5 text-left shadow-2xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300 ${
                   isSelected
                     ? "bg-[#D1E8FC]/80 dark:bg-blue-950/50 border-blue-500 dark:border-blue-400 ring-2 ring-blue-500/25"
-                    : `${status.cardClassName} hover:-translate-y-0.5`
+                    : status.cardClassName
                 }`}
               >
-                {/* Header: Skill Name + Category + Status Badge */}
-                <div className="space-y-1.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="font-bold text-sm text-slate-900 dark:text-white leading-snug">
-                      {item.name}
-                    </span>
+                <span className="text-sm font-bold leading-snug text-slate-900 [overflow-wrap:anywhere] dark:text-white">{item.name}</span>
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="text-xs font-semibold capitalize text-slate-700 dark:text-slate-300">{item.category}</span>
                     <span
-                      className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${status.badgeClassName}`}
+                      className={`rounded-full border px-2 text-xs font-semibold ${status.badgeClassName}`}
                     >
                       {status.label}
                     </span>
-                  </div>
-                  <span className="inline-block rounded-md bg-white/80 dark:bg-slate-800/80 px-2 py-0.5 text-[10px] font-semibold capitalize text-slate-700 dark:text-slate-300 border border-slate-200/70 dark:border-slate-700/70">
-                    {item.category}
-                  </span>
-                </div>
+                </span>
 
-                {/* Footer: Clean Mentor & Learner Pill Counters */}
-                <div className="flex items-center gap-2 pt-2 border-t border-slate-900/10 dark:border-slate-700/60">
+                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                    className={`inline-flex items-center gap-1 text-xs font-semibold ${
                       item.offered > 0
-                        ? "bg-white/90 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300"
-                        : "bg-white/50 dark:bg-slate-800/70 text-slate-400 dark:text-slate-500"
+                        ? "text-blue-800 dark:text-blue-300"
+                        : "text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    <GraduationCap className="size-3.5 shrink-0" />
+                    <GraduationCap className="size-3.5 shrink-0" aria-hidden="true" />
                     {item.offered} {item.offered === 1 ? "teaching listing" : "teaching listings"}
                   </span>
 
                   <span
-                    className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-semibold ${
+                    className={`inline-flex items-center gap-1 text-xs font-semibold ${
                       item.wanted > 0
-                        ? "bg-white/90 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300"
-                        : "bg-white/50 dark:bg-slate-800/70 text-slate-400 dark:text-slate-500"
+                        ? "text-emerald-800 dark:text-emerald-300"
+                        : "text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    <BookOpen className="size-3.5 shrink-0" />
-                    {item.wanted} {item.wanted === 1 ? "Learner" : "Learners"}
+                    <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />
+                    {item.wanted} {item.wanted === 1 ? "learner" : "learners"}
                   </span>
-                </div>
+                </span>
               </button>
             );
           })}

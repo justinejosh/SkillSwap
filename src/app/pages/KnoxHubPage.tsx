@@ -3,7 +3,7 @@ import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
-import { peerIsReciprocal } from "@/app/components/MatchCard";
+import { peerIsReciprocal, type PeerMatch } from "@/app/components/MatchCard";
 import { studentMessage } from "@/app/lib/studentCopy";
 import { MatchResults } from "@/app/components/MatchResults";
 import {
@@ -69,7 +69,7 @@ function normalizeSkillTrends(rawTrends: unknown): SkillTrendItem[] {
 
 export default function KnoxHubPage() {
   const navigate = useNavigate();
-  const [matches, setMatches] = useState<any[]>([]);
+  const [matches, setMatches] = useState<PeerMatch[]>([]);
   const [skillTrends, setSkillTrends] = useState<SkillTrendItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -79,7 +79,7 @@ export default function KnoxHubPage() {
     null,
   );
 
-  const [selectedMatch, setSelectedMatch] = useState<any | null>(null);
+  const [selectedMatch, setSelectedMatch] = useState<PeerMatch | null>(null);
   const [swapMessage, setSwapMessage] = useState(
     "Hi! I saw your listing on KnoxHub. Would you be interested in a skill swap?",
   );
@@ -104,6 +104,7 @@ export default function KnoxHubPage() {
       });
 
       const data = await response.json();
+      if (localStorage.getItem("knoxite_token") !== token) return;
 
       if (!response.ok) {
         throw new Error(data.error || "Failed to fetch hub listings.");
@@ -130,10 +131,6 @@ export default function KnoxHubPage() {
     fetchHubListings();
   }, [fetchHubListings]);
 
-  const hasActiveDiscoveryFilter = Boolean(
-    activeSkillFilter || viewMode === "matches",
-  );
-
   const filteredMatches = useMemo(() => {
     const q = (activeSkillFilter || "").toLowerCase().trim();
 
@@ -143,10 +140,10 @@ export default function KnoxHubPage() {
         if (!q) return true;
 
         const mutualOfferedMatch = (peer.matchingOfferedSkills ?? []).some(
-          (s: any) => s.name?.toLowerCase().includes(q),
+          (s) => s.name?.toLowerCase().includes(q),
         );
         const mutualWantedMatch = (peer.matchingWantedSkills ?? []).some(
-          (s: any) => s.name?.toLowerCase().includes(q),
+          (s) => s.name?.toLowerCase().includes(q),
         );
 
         return mutualOfferedMatch || mutualWantedMatch;
@@ -154,10 +151,10 @@ export default function KnoxHubPage() {
 
       if (!q) return true;
 
-      const offeredMatch = (peer.offeredSkills ?? []).some((s: any) =>
+      const offeredMatch = (peer.offeredSkills ?? []).some((s) =>
         s.name?.toLowerCase().includes(q),
       );
-      const wantedMatch = (peer.wantedSkills ?? []).some((s: any) =>
+      const wantedMatch = (peer.wantedSkills ?? []).some((s) =>
         s.name?.toLowerCase().includes(q),
       );
 
@@ -212,7 +209,7 @@ export default function KnoxHubPage() {
   };
 
   return (
-    <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
+    <div data-recommendation-page className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
       <div className="sticky top-4 z-30 px-4 sm:px-6">
         <header className="knoxite-student-header max-w-7xl mx-auto">
           <div className="flex items-center gap-2.5">
@@ -253,7 +250,7 @@ export default function KnoxHubPage() {
         </header>
       </div>
 
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 pt-8 pb-20 space-y-7 relative z-10">
+      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 pt-6 pb-20 space-y-5 relative z-10">
         {isLoading ? (
           <KnoxHubSkeleton />
         ) : (
@@ -293,47 +290,6 @@ export default function KnoxHubPage() {
                   Retry listings
                 </Button>
               </div>
-            ) : !hasActiveDiscoveryFilter ? (
-              <div className="text-center py-12 px-6 bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 space-y-2">
-                <h2 className="text-base font-black text-slate-900 dark:text-white">
-                  Select a skill above to view matching students
-                </h2>
-                <p className="text-slate-500 dark:text-slate-400 text-xs max-w-md mx-auto leading-relaxed">
-                  Choose a discovery filter to browse student profiles. Click any
-                  skill card in{" "}
-                  <span className="font-semibold text-slate-700 dark:text-slate-200">
-                    Skill Supply &amp; Demand
-                  </span>{" "}
-                  or switch to{" "}
-                  <span className="font-semibold text-slate-700 dark:text-slate-200">
-                    Compatible Matches
-                  </span>{" "}
-                  to view peers.
-                </p>
-              </div>
-            ) : filteredMatches.length === 0 ? (
-              <div className="text-center py-16 px-6 bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 space-y-3">
-                <h2 className="text-lg font-black text-slate-900 dark:text-white">
-                  No hub listings match your filter
-                </h2>
-                <p className="text-slate-500 dark:text-slate-400 text-xs max-w-sm mx-auto">
-                  Try clearing your search filter, switching tabs, or adding more
-                  skills to your profile.
-                </p>
-                {(activeSkillFilter || viewMode !== "all") && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      setActiveSkillFilter(null);
-                      setViewMode("all");
-                    }}
-                    className="rounded-xl text-xs font-bold border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
-                  >
-                    Reset Filters
-                  </Button>
-                )}
-              </div>
             ) : (
               <MatchResults
                 matches={filteredMatches}
@@ -341,6 +297,7 @@ export default function KnoxHubPage() {
                 idPrefix="hub-matches"
                 mode={viewMode === "matches" ? "matches" : "hub"}
                 skillFilter={activeSkillFilter || ""}
+                onClearSkillFilter={() => setActiveSkillFilter(null)}
               />
             )}
 

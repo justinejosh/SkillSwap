@@ -102,7 +102,7 @@ export function PortfolioContent({ profile }: { profile: PublicProfile }) {
       {(!profile.department || !profile.program || !profile.yearLevel) && <details className="text-xs text-slate-600 dark:text-slate-300">
         <summary className="w-fit cursor-pointer rounded-lg py-1 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300">Academic information {profile.proposedDepartment && !profile.department ? "pending" : "unavailable"}</summary>
         <div className="space-y-1 pt-2">
-          {!profile.department && profile.proposedDepartment && <p>Proposed college: {profile.proposedDepartment.name}. Campus confirmation is pending; this draft does not contribute to academic similarity in match scores.</p>}
+          {!profile.department && profile.proposedDepartment && <p>Proposed college: {profile.proposedDepartment.name}. Campus confirmation is pending; this draft does not contribute to academic similarity in recommendation scores.</p>}
           {!profile.department && <p>Department unavailable. Academic similarity requires a validated program-to-department mapping.</p>}
           {!profile.program && <p>Program unavailable.</p>}
           {!profile.yearLevel && <p>Year level unavailable.</p>}
@@ -259,7 +259,7 @@ function ProfileMatchEvidence({ peer }: { peer: Pick<PeerMatch, "id" | "matchSco
   const detail = peer.matchDetails;
   return (
     <details data-match-evidence className="@container mb-4 text-xs text-slate-600 dark:text-slate-300">
-          <summary className="w-fit cursor-pointer rounded-lg py-1 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300">Match evidence</summary>
+          <summary className="w-fit cursor-pointer rounded-lg py-1 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300">Recommendation details</summary>
           <div className="space-y-3 pt-2">
         {!!peer.matchingOfferedSkills?.length && !!peer.matchingWantedSkills?.length && <ReciprocalExchange learn={peer.matchingOfferedSkills} teach={peer.matchingWantedSkills} />}
         {detail && <div className="space-y-2 text-xs leading-relaxed">
@@ -270,7 +270,7 @@ function ProfileMatchEvidence({ peer }: { peer: Pick<PeerMatch, "id" | "matchSco
           {detail.uniqueRatingPartners === 1 && <p>Peer feedback comes from one swap partner so far. The score can change as more verified exchanges are recorded.</p>}
           {peer.matchScore === null && <div className="space-y-1"><p>{unrankedExplanation}</p>{detail.missing.length > 0 && <ul className="list-disc pl-4">{detail.missing.map(reason => <li key={reason}>{studentMessage(reason)}</li>)}</ul>}</div>}
         </div>}
-        {!detail && <p>Match evidence is currently unavailable.</p>}
+        {!detail && <p>Recommendation details are currently unavailable.</p>}
           </div>
         </details>
   );

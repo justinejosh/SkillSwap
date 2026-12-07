@@ -1,8 +1,8 @@
 // Student copy. Keep explanations consistent across Help, FAQs and profile details.
-export const matchScoreFactors = "Match scores consider student ratings (50%), exchange completion (30%), and academic similarity (20%).";
+export const matchScoreFactors = "Recommendation scores consider student ratings (50%), exchange completion (30%), and academic similarity (20%).";
 export const partnerAveraging = "Ratings and completion rates are averaged for each swap partner first. The results are then averaged across different swap partners, giving each partner equal weight.";
-export const matchScoreMeaning = "A match score is a share of the maximum 100-point score. It does not predict whether a swap will succeed.";
-export const unrankedExplanation = "There is not enough information to calculate a match score yet. You can still request or accept skill swaps.";
+export const matchScoreMeaning = "A recommendation score is shown out of 100 points. It does not predict whether a swap will succeed.";
+export const unrankedExplanation = "There is not enough information to calculate a recommendation score yet. You can still request or accept skill swaps.";
 export const leaderboardEligibility = "To qualify for the leaderboards, complete verified exchanges with at least two different swap partners. Knoxite also needs ratings and completion records it can verify.";
 export const noPublishedAssessment = "No assessment has been published for this skill.";
 

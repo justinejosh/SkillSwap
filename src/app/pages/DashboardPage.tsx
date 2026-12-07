@@ -264,7 +264,7 @@ export default function DashboardPage() {
   );
 
   return (
-    <div className="knoxite-surface min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
+    <div data-recommendation-page className="knoxite-surface min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
       <div className="sticky top-4 z-30 px-4 sm:px-6">
         <header className="knoxite-student-header max-w-7xl mx-auto">
           <div
@@ -534,7 +534,7 @@ export default function DashboardPage() {
                 <div className="dashboard-section-heading flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <h2 className="text-2xl font-black text-slate-900 dark:text-white tracking-tight">
-                      Compatible Student Matches
+                      Recommended Skill Partners
                     </h2>
                   </div>
                   <Button
