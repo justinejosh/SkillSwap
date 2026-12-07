@@ -14,6 +14,7 @@ import {
 import { restoreAssessmentDraft, saveAssessmentDraft } from "@/app/lib/assessmentDraft";
 import { SessionTimeoutContext } from "@/app/components/SessionGuardian";
 import { formatAssessmentQuestionText, syntheticAssessmentPrefix } from "@/app/lib/assessmentQuestionText";
+import { assessmentStudyTopics } from "@/app/lib/assessmentOverview";
 type Level = "BASIC" | "ADVANCED";
 interface Availability {
   advancedAssessmentsEnabled?: boolean;
@@ -196,6 +197,7 @@ export default function AssessmentPage() {
     : 0;
   const answered = attempt?.questions.filter(q => q.options.some(o => o.id === answers[q.id])).length ?? 0;
   const synthetic = !!attempt && (attempt.learningOutcomes?.includes(syntheticAssessmentPrefix) || attempt.questions.some(q => q.prompt.startsWith(syntheticAssessmentPrefix)));
+  const studyTopics = availability ? assessmentStudyTopics(availability.skillName) : [];
   return (
     <main className="knoxite-surface min-h-screen p-4 text-slate-900 dark:text-slate-100">
       <div className="mx-auto max-w-3xl space-y-5">
@@ -230,14 +232,6 @@ export default function AssessmentPage() {
             <p role="status">This teaching skill was removed. Your history and earned tier are retained. Restore the skill in My Skills before continuing an assessment.</p>
           )}
           {attempt?.level === "ADVANCED" && attempt.status === "IN_PROGRESS" && !attempt.assessmentRestricted && <AdvancedAssessmentScope />}
-          {attempt?.learningOutcomes && !attempt.assessmentRestricted && attempt.learningOutcomes !== syntheticAssessmentPrefix && (
-            <p className="whitespace-pre-wrap text-sm">
-              <strong>
-                Learning outcomes for version {attempt.assessmentVersion}:
-              </strong>{" "}
-              {attempt.learningOutcomes}
-            </p>
-          )}
           {attempt ? (
             attempt.status === "IN_PROGRESS" ? (
               attempt.assessmentRestricted ? <p role="status" aria-label="Assessment access restriction" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">{attempt.restrictionReason} Your saved attempt is retained. No questions or grading are available while access is restricted.</p> :
@@ -347,12 +341,6 @@ export default function AssessmentPage() {
           ) : (
             availability && (
               <>
-                <p className="text-sm">
-                  Up to three starts per skill and level in seven days. Failed
-                  or expired attempts have a 24-hour cooldown. Removing a skill
-                  does not reset attempts.
-                </p>
-                <div className="space-y-4">
                   {availability.levels.filter(level => level.level === "BASIC").map((level) => (
                     <section
                       key={level.level}
@@ -361,37 +349,51 @@ export default function AssessmentPage() {
                       <h2 className="font-bold">
                         Basic → Amateur
                       </h2>
-                      <p>{level.reason}</p>
-                      {level.learningOutcomes && (
-                        <p className="whitespace-pre-wrap text-sm">
-                          <strong>Learning outcomes:</strong>{" "}
-                          {level.learningOutcomes}
+                      {level.supported && <>
+                        <p className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                          Check your understanding of the fundamentals for this skill.
                         </p>
-                      )}
-                      {level.passingPercent !== null && (
-                        <p className="text-sm">
-                          Passing threshold: {level.passingPercent}% ·{" "}
-                          {level.questionCount} items
-                        </p>
-                      )}
+                        {level.learningOutcomes?.includes(syntheticAssessmentPrefix) && (
+                          <p role="note" className="text-sm text-amber-800 dark:text-amber-200">
+                            Sandbox assessment · Test content has not been subject-reviewed.
+                          </p>
+                        )}
+                        {studyTopics.length > 0 && <div className="space-y-1.5">
+                          <h3 className="text-sm font-semibold">Topics to review</h3>
+                          <ul className="flex flex-wrap gap-1.5">
+                            {studyTopics.map(topic => <li key={topic} className="rounded-md bg-blue-50 px-2 py-1 text-xs font-medium text-blue-800 dark:bg-blue-950/60 dark:text-blue-200">{topic}</li>)}
+                          </ul>
+                        </div>}
+                        <dl role="group" aria-label="Assessment format" className="grid grid-cols-3 gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-700">
+                          {level.questionCount != null && <div><dt className="text-slate-600 dark:text-slate-300">Questions</dt><dd className="font-semibold">{level.questionCount}</dd></div>}
+                          {level.passingPercent != null && <div><dt className="text-slate-600 dark:text-slate-300">Passing score</dt><dd className="font-semibold">{level.passingPercent}%</dd></div>}
+                          <div><dt className="text-slate-600 dark:text-slate-300">Level</dt><dd className="font-semibold">Basic</dd></div>
+                        </dl>
+                      </>}
+                      <p className="text-sm text-slate-700 dark:text-slate-200">{level.reason}</p>
                       {level.nextEligibleAt && (
                         <p className="text-sm">
                           Next eligible:{" "}
                           {new Date(level.nextEligibleAt).toLocaleString()}
                         </p>
                       )}
-                      <Button
-                        className={primaryButtonClass}
+                      {level.supported && <Button
+                        className={`w-full ${primaryButtonClass}`}
                         disabled={!level.eligible || busy}
                         onClick={() => void start("BASIC")}
                       >
                         {level.activeAttemptId
                           ? "Resume Assessment"
                           : "Take Basic Assessment"}
-                      </Button>
+                      </Button>}
                     </section>
                   ))}
-                </div>
+                {availability.levels.some(level => level.level === "BASIC" && level.supported) && (
+                  <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                    Up to three starts per skill and level in seven days. Failed or expired attempts have a 24-hour cooldown.
+                    Removing a skill does not reset attempts.
+                  </p>
+                )}
                 <section className="border-t border-slate-100 pt-5 dark:border-slate-800">
                   <h2 className="mb-3 text-lg font-bold">
                     Your assessment history

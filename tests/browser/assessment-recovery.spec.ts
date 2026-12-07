@@ -66,7 +66,7 @@ for (const theme of ["light", "dark"]) {
     await page.route("**/api/assessments/attempts/resume", route => route.fulfill({ json: {
       id: "resume", offeringId: "offering", skillName: "JavaScript Fundamentals", level: "BASIC",
       status: "IN_PROGRESS", tier: "NOT_ASSESSED", assessmentVersion: 1, passingPercent: 80,
-      learningOutcomes: "SYNTHETIC TESTING ONLY — NOT SUBJECT-REVIEWED",
+      learningOutcomes: `${syntheticAssessmentPrefix}. SQL1: Internal version notes`,
       expiresAt: new Date(Date.now() + 600_000).toISOString(), score: null,
       questions: Array.from({ length: 10 }, (_, i) => ({
         id: `q${i}`, prompt: `SYNTHETIC TESTING ONLY — NOT SUBJECT-REVIEWED\nfuture-skill-${i % 2 ? "A" : "B"}${String(10 - i).padStart(2, "0")}: Question text ${i + 1}`,
@@ -76,6 +76,7 @@ for (const theme of ["light", "dark"]) {
     await page.goto("/assessments/resume");
     await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), theme === "dark");
     await expect(page.getByRole("note")).toContainText("Test content has not been subject-reviewed");
+    await expect(page.getByText(/SQL1|Learning outcomes for version/)).toHaveCount(0);
     await expect(page.locator("fieldset")).toHaveCount(10);
     await expect(page.locator("legend").first()).toHaveText("Question 1Question text 1");
     await expect(page.locator("legend").last()).toHaveText("Question 10Question text 10");
@@ -140,4 +141,51 @@ test("Basic-only eligibility omits Advanced even when old metadata advertises it
   await expect(page.getByRole("button",{name:/Advanced|Verified|Resume Assessment/})).toHaveCount(0);
   await expect(page.getByText("Hidden advanced preview",{exact:true})).toHaveCount(0);
   await expect(page.getByText("Advanced → Verified",{exact:true})).toHaveCount(0);
+});
+
+for (const { theme, skillName, outcome, topic } of [
+  { theme: "light", skillName: "SQL Fundamentals", outcome: `SQL1: Internal objective. SQL2: ${"Long curriculum text. ".repeat(50)}`, topic: "SELECT queries" },
+  { theme: "dark", skillName: "Java Programming Fundamentals", outcome: "JAVA1: Internal objective. JAVA2: Array objectives.", topic: "Arrays" },
+]) {
+  test(`Basic overview separates curriculum metadata for ${skillName} in ${theme}`, async ({ page }, info) => {
+    await fixture(page);
+    await page.addInitScript(value => localStorage.setItem("theme_owner", value), theme);
+    await page.route("**/api/assessments/offerings/offering", route => route.fulfill({ json: {
+      offeringId: "offering", skillName, tier: "NOT_ASSESSED", attempts: [],
+      levels: [{ level: "BASIC", supported: true, eligible: true, reason: "Assessment available.",
+        activeAttemptId: null, passingPercent: 80, questionCount: 10, learningOutcomes: outcome }],
+    } }));
+    await page.goto("/assessments/offerings/offering");
+    await expect(page.getByRole("heading", { name: skillName })).toBeVisible();
+    await expect(page.locator("html")).toHaveClass(theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b).*$/);
+    await page.screenshot({ path: info.outputPath("overview.png"), fullPage: true });
+    await expect(page.getByText("Topics to review", { exact: true })).toBeVisible();
+    await expect(page.getByText(topic, { exact: true })).toBeVisible();
+    await expect(page.getByText(/SQL[12]|JAVA[12]|Learning outcomes/)).toHaveCount(0);
+    const format = page.getByRole("group", { name: "Assessment format" });
+    await expect(format).toContainText("10");
+    await expect(format).toContainText("80%");
+    await expect(format).toContainText("Basic");
+    await expect(page.getByText(/24-hour cooldown/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Take Basic Assessment" })).toBeEnabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  });
+}
+
+test("empty curriculum metadata and unavailable Basic assessments have accurate overviews", async ({ page }) => {
+  await fixture(page);
+  let supported = true;
+  await page.route("**/api/assessments/offerings/offering", route => route.fulfill({ json: {
+    offeringId: "offering", skillName: "Future teaching skill", tier: "NOT_ASSESSED", attempts: [],
+    levels: [{ level: "BASIC", supported, eligible: supported, reason: supported ? "Assessment available." : "Assessment is unavailable for this skill and level.",
+      activeAttemptId: null, passingPercent: supported ? 80 : null, questionCount: supported ? 10 : null, learningOutcomes: "" }],
+  } }));
+  await page.goto("/assessments/offerings/offering");
+  await expect(page.getByText("Check your understanding of the fundamentals for this skill.")).toBeVisible();
+  await expect(page.getByText("Topics to review", { exact: true })).toHaveCount(0);
+  supported = false;
+  await page.reload();
+  await expect(page.getByText("Assessment is unavailable for this skill and level.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Take Basic Assessment" })).toHaveCount(0);
+  await expect(page.getByRole("group", { name: "Assessment format" })).toHaveCount(0);
 });

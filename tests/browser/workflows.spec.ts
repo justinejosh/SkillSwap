@@ -339,7 +339,7 @@ test("Basic pass ends at Amateur while an authorized internal Advanced attempt r
     page.getByText("Synthetic applied scenario reasoning outcomes.", {
       exact: false,
     }),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     page.getByText("no hands-on performance is observed", { exact: false }),
   ).toBeVisible();
