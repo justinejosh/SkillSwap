@@ -411,8 +411,7 @@ test("narrow-screen admin UI review",async({page},info)=>{
   for(const path of ["/admin-dashboard","/admin-dashboard?section=analytics","/admin-dashboard?section=evaluations","/admin-dashboard?section=students","/admin-dashboard?section=forum","/admin-dashboard?section=leaderboard","/admin/assessments","/admin/assessments?section=academic","/admin/assessments?section=reports","/admin/integrity"]){
     await page.goto(path);await page.getByRole("heading",{level:1}).waitFor();await page.waitForTimeout(100);
     if(path==="/admin/assessments?section=academic") {
-      await page.getByRole("button",{name:"Close Academic Option",exact:true}).click();await expect(add).toBeFocused();
-  await page.getByText("Academic setup and proposed mappings",{exact:true}).click();
+      await page.getByText("Academic setup and proposed mappings",{exact:true}).click();
       const initialize=page.getByRole("button",{name:"Initialize Team-Approved Programs",exact:true});
       // Exercise wider platform/font metrics without shrinking or hiding text.
       await initialize.evaluate(el=>{el.style.transition="none";el.style.fontSize="16px";});

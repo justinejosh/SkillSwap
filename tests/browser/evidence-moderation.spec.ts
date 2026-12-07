@@ -200,7 +200,11 @@ test("administrator evidence retention shows overdue review and records apply, r
   await trigger.press("Enter");
   const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: /retention hold|record hold review/i }) });
   await expect(dialog.getByRole("button", { name: "Apply retention hold" })).toBeDisabled();
-  await page.keyboard.press("Escape");
+  const holdReason = dialog.getByRole("textbox", { name: "Reason for retention" });
+  await expect(holdReason).toBeFocused();
+  await holdReason.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Report details", exact: true })).toBeVisible();
   await expect(trigger).toBeFocused();
   const save = async (label: string, reason: string, needsDate = true) => {
     await panel.getByRole("button", { name: label }).click();

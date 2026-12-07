@@ -111,7 +111,7 @@ for (const role of ["USER", "ADMIN"]) {
       else { await page.getByRole("button", { name: "Sign Out", exact: true }).click(); await page.getByRole("alertdialog").getByRole("button", { name: "Confirm", exact: true }).click(); }
     };
     await clickLogout();
-    await expect(page.getByRole("alert")).toContainText("not confirmed");
+    await expect(page.getByRole("alert").filter({ hasText: /sign out was not confirmed/i })).toBeVisible();
     expect(await page.evaluate(() => localStorage.getItem("knoxite_token"))).toBe("synthetic-session");
     state.logout = "ok"; await clickLogout();
     await expect.poll(async () => page.evaluate(() => localStorage.getItem("knoxite_token"))).toBeNull();
