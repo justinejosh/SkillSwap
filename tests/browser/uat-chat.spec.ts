@@ -1,7 +1,11 @@
 import { test, expect, type Page } from "@playwright/test";
 
-async function chat(page: Page, receiptFields = false) {
-  const messages: Array<{ id: string; senderId: string; content: string; createdAt: string; deliveredAt?: string | null; seenAt?: string | null }> = Array.from({ length: 32 }, (_, i) => ({
+test.use({ timezoneId: "America/Los_Angeles" });
+
+type FixtureMessage = { id: string; senderId: string; content: string; createdAt: string; deliveredAt?: string | null; seenAt?: string | null };
+
+async function chat(page: Page, receiptFields = false, seed?: FixtureMessage[]) {
+  const messages = seed ?? Array.from({ length: 32 }, (_, i): FixtureMessage => ({
     id: "m" + i, senderId: "peer", content: "Synthetic message " + i,
     createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
     ...(receiptFields ? { deliveredAt: null, seenAt: null } : {}),
@@ -67,9 +71,22 @@ test("Chat separates Manila calendar dates and keeps receipt updates monotonic",
     { id: "yesterday", senderId: "peer", content: "Before midnight", createdAt: "2026-01-01T15:59:00Z" },
     { id: "today", senderId: "student", content: "After midnight", createdAt: "2026-01-01T16:01:00Z", deliveredAt: null, seenAt: null });
   await expect(log.getByText("Before midnight", { exact: true })).toBeVisible();
-  await expect(log.getByText("Yesterday", { exact: true })).toBeVisible();
-  await expect(log.getByText("Today", { exact: true })).toBeVisible();
-  await expect(log.getByTitle("December 31, 2025", { exact: true })).toBeVisible();
+  await expect(log.getByText("Yesterday, January 1", { exact: true })).toBeVisible();
+  await expect(log.getByText("Today, January 2", { exact: true })).toBeVisible();
+  await expect(log.getByText("Wednesday, December 31, 2025", { exact: true })).toBeVisible();
+  const time = log.getByRole("button", { name: "Friday, January 2, 2026, 12:01 AM (Philippine time)", exact: true });
+  await expect(time.locator("time")).toHaveText("12:01 AM");
+  await expect(time.locator("time")).toHaveAttribute("datetime", "2026-01-01T16:01:00Z");
+  await expect(log.getByText("11:59 PM", { exact: true })).toBeVisible();
+  await time.focus();
+  await page.keyboard.press("Enter");
+  const timestamp = page.getByRole("dialog", { name: "Message timestamp" });
+  await expect(timestamp).toHaveText("Friday, January 2, 2026, 12:01 AM (Philippine time)");
+  await expect(time).toBeFocused();
+  await page.screenshot({ path: info.outputPath("chat-full-timestamp.png"), animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(timestamp).toHaveCount(0);
+  await expect(time).toBeFocused();
   await expect(log.getByText("· Sent", { exact: false })).toBeVisible();
   messages[2].deliveredAt = "2026-01-01T16:02:00Z";
   await page.clock.fastForward(3000);
@@ -83,7 +100,37 @@ test("Chat separates Manila calendar dates and keeps receipt updates monotonic",
   await page.clock.fastForward(3000);
   await refreshed;
   await expect(log.getByText("· Seen", { exact: false })).toBeVisible();
+  await time.evaluate(element => element.blur());
   await page.screenshot({ path: info.outputPath("chat-dates-and-receipts.png") });
+  await page.evaluate(() => {
+    localStorage.setItem("theme_student", "dark");
+    window.dispatchEvent(new Event("knoxite-theme-changed"));
+  });
+  await expect(page.locator("html")).toHaveAttribute("style", /color-scheme: dark/);
+  await page.screenshot({ path: info.outputPath("chat-dates-dark.png"), animations: "disabled" });
+});
+
+test("Chat day separators update at Manila New Year without another message", async ({ page }) => {
+  await page.clock.install({ time: new Date("2025-12-31T15:59:50Z") });
+  await page.clock.pauseAt(new Date("2025-12-31T15:59:59Z"));
+  const { log, messages } = await chat(page, false, [
+    { id: "previous", senderId: "peer", content: "Previous day", createdAt: "2025-12-30T12:45:00Z" },
+    { id: "last", senderId: "peer", content: "Before New Year", createdAt: "2025-12-31T12:45:00Z" },
+    { id: "same", senderId: "student", content: "Same day reply", createdAt: "2025-12-31T12:47:00Z" },
+  ]);
+  await expect(log.getByText("Yesterday, December 30", { exact: true })).toHaveCount(1);
+  await expect(log.getByText("Today, December 31", { exact: true })).toHaveCount(1);
+  await expect(log.getByText("8:45 PM", { exact: true })).toHaveCount(2);
+  const top = await log.evaluate(el => el.scrollTop);
+  await page.clock.fastForward(1000);
+  await expect(log.getByText("Tuesday, December 30, 2025", { exact: true })).toHaveCount(1);
+  await expect(log.getByText("Yesterday, December 31", { exact: true })).toHaveCount(1);
+  await expect(log.getByText(/^Today,/)).toHaveCount(0);
+  expect(await log.evaluate(el => el.scrollTop)).toBe(top);
+  messages.push({ id: "new", senderId: "peer", content: "Happy New Year", createdAt: "2025-12-31T16:00:00Z" });
+  await page.clock.fastForward(3000);
+  await expect(log.getByText("Today, January 1", { exact: true })).toHaveCount(1);
+  await expect(log.locator("time")).toHaveText(["8:45 PM", "8:45 PM", "8:47 PM", "12:00 AM"]);
 });
 
 test("Chat composition keeps newlines and rejected drafts at all requested widths", async ({ page }, info) => {
@@ -142,6 +189,11 @@ test("Chat polling preserves older-message scroll and offers a jump to latest", 
   await log.hover();
   await page.mouse.wheel(0, 180);
   await expect.poll(() => log.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
+  const original = log.getByText("Synthetic message 0", { exact: true });
+  const offset = (await original.boundingBox())!.y - (await log.boundingBox())!.y;
+  messages.unshift({ id: "older", content: "Earlier synthetic history", senderId: "peer", createdAt: "2025-12-31T05:00:00Z" });
+  await expect(log.getByText("Earlier synthetic history", { exact: true })).toBeAttached();
+  await expect.poll(async () => Math.abs((await original.boundingBox())!.y - (await log.boundingBox())!.y - offset)).toBeLessThan(1);
   const top = await log.evaluate(el => el.scrollTop);
   messages.push({ id: "incoming", content: "Newest synthetic message", senderId: "peer", createdAt: new Date().toISOString() });
   const jump = page.getByRole("button", { name: "Jump to latest messages" });
@@ -173,6 +225,12 @@ test.describe("touch conversation", () => {
     await page.setViewportSize({ width: 390, height: 680 });
     const { log, input, posts } = await chat(page);
     await expect(log.getByText("Synthetic message 31", { exact: true })).toBeInViewport();
+    const time = log.getByRole("button", { name: "Thursday, January 1, 2026, 8:31 AM (Philippine time)", exact: true });
+    await time.tap();
+    const timestamp = page.getByRole("dialog", { name: "Message timestamp" });
+    await expect(timestamp).toContainText("8:31 AM (Philippine time)");
+    await time.tap();
+    await expect(timestamp).toHaveCount(0);
     const region = (await log.boundingBox())!;
     const initial = await log.evaluate(node => node.scrollTop);
     const touch = await context.newCDPSession(page);

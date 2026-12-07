@@ -7,7 +7,7 @@ import { useStudentNotices } from "@/app/components/StudentNotifications";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
 import { Fragment, useState, useEffect, useLayoutEffect, useRef } from "react";
-import { chatDay, chatDayLabel, chatTime } from "@/app/lib/chatDates";
+import { chatDay, chatDayLabel, chatTime, chatTimestamp, timeUntilNextChatDay } from "@/app/lib/chatDates";
 import { useNavigate, useSearchParams } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import {
@@ -22,6 +22,7 @@ import {
   AvatarImage,
 } from "@/app/components/ui/avatar";
 import { ScrollArea } from "@/app/components/ui/scroll-area";
+import { Popover, PopoverContent, PopoverTrigger } from "@/app/components/ui/popover";
 import {
   AlertTriangle,
   ArrowLeft,
@@ -87,12 +88,29 @@ const shortSkillLabel = (name?: string) => {
   return label.length > 14 ? `${label.slice(0, 13)}…` : label;
 };
 
+function MessageTimestamp({ timestamp, own }: { timestamp: string; own: boolean }) {
+  const date = new Date(timestamp);
+  const fullTimestamp = chatTimestamp(date);
+  return <Popover>
+    <PopoverTrigger type="button" aria-label={fullTimestamp} title={fullTimestamp}
+      className="min-h-6 rounded-sm px-0.5 text-[11px] font-medium leading-none hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-current">
+      <time dateTime={timestamp}>{chatTime.format(date)}</time>
+    </PopoverTrigger>
+    <PopoverContent aria-label="Message timestamp" side="top" align={own ? "end" : "start"}
+      onOpenAutoFocus={event => event.preventDefault()}
+      className="w-fit max-w-[calc(100vw-2rem)] border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+      {fullTimestamp}
+    </PopoverContent>
+  </Popover>;
+}
+
 export default function ChatPage() {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [tab, setTab] = useState<"active" | "past">("active");
   const [search, setSearch] = useState("");
+  const [calendarNow, setCalendarNow] = useState(() => new Date());
   const [autoSelect, setAutoSelect] = useState(() => window.innerWidth >= 768);
   const [threadProblem, setThreadProblem] = useState<{ id: string; unavailable: boolean }>();
   const urlPartnerId = searchParams.get("partnerId");
@@ -135,6 +153,25 @@ export default function ChatPage() {
     setOpenChat(threadId);
     return () => setOpenChat("");
   }, [threadId, setOpenChat]);
+
+  useEffect(() => {
+    let timeout: number;
+    function refreshCalendar() {
+      window.clearTimeout(timeout);
+      const now = new Date();
+      setCalendarNow(now);
+      timeout = window.setTimeout(refreshCalendar, timeUntilNextChatDay(now));
+    }
+    function onVisibilityChange() {
+      if (document.visibilityState === "visible") refreshCalendar();
+    }
+    refreshCalendar();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearTimeout(timeout);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
 
   useEffect(() => {
     const viewport = window.visualViewport;
@@ -602,9 +639,9 @@ export default function ChatPage() {
                         const receipt = m.seenAt ? "Seen" : m.deliveredAt ? "Delivered" : "Sent";
                         return (
                           <Fragment key={m.id}>
-                          {firstOfDay && <p className="py-1 text-center text-xs text-slate-600 dark:text-slate-300" title={day}>{chatDayLabel(day)}</p>}
+                          {firstOfDay && <p className="py-1 text-center text-xs text-slate-600 dark:text-slate-300">{chatDayLabel(m.createdAt, calendarNow)}</p>}
                           <ChatBubble own={isOwn} meta={<>
-                            <time dateTime={m.createdAt} title="Philippine time">{chatTime.format(new Date(m.createdAt))}</time>
+                            <MessageTimestamp timestamp={m.createdAt} own={isOwn} />
                             {isOwn && <> · {receipt}</>}
                           </>}>
                             <ChatMessageText content={m.content} />

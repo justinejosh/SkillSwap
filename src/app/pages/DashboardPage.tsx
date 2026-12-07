@@ -36,6 +36,7 @@ import {
   Settings,
   Shield,
   LogOut,
+  MessageSquare,
   Moon,
   Sun,
 } from "lucide-react";
@@ -631,6 +632,7 @@ function ActiveSwapCard({ swap, currentUserId }: any) {
   const partnerApproval = requester ? swap.receiverApprovedAt : swap.requesterApprovedAt;
   const pending = swap.status === "PENDING_AGREEMENT";
   const approved = swap.status === "CONFIRMED" && bilateralApproval(swap);
+  const canOpenChat = approved && swap.id && partner?.id && (requester || swap.receiverId === currentUserId);
   const total = swap.sessions;
   const mine = (requester ? swap.requesterSessions : swap.receiverSessions) ?? 0;
   const theirs = (requester ? swap.receiverSessions : swap.requesterSessions) ?? 0;
@@ -665,10 +667,19 @@ function ActiveSwapCard({ swap, currentUserId }: any) {
         <Progress aria-label="Your session confirmations" value={(mine / total) * 100}
           className="h-2 bg-blue-100 dark:bg-slate-700 [&>div]:bg-blue-600 dark:[&>div]:bg-blue-400" />
       </div>}
-    <Button asChild className="mt-auto min-h-10 bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500">
-      <Link to={pending ? `/swap-agreement/${swap.id}` : `/swap-details/${swap.id}`}>
-        {pending ? partnerApproval && !myApproval ? "Review Agreement" : "View Agreement" : "Track Exchange"}
-      </Link>
-    </Button>
+    <div className="mt-auto flex flex-wrap gap-2">
+      <Button asChild className="min-h-11 flex-[2_1_9rem] bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500">
+        <Link to={pending ? `/swap-agreement/${swap.id}` : `/swap-details/${swap.id}`}>
+          {pending ? partnerApproval && !myApproval ? "Review Agreement" : "View Agreement" : "Track Exchange"}
+        </Link>
+      </Button>
+      {canOpenChat && (
+        <Button asChild variant="outline" className="min-h-11 flex-[1_1_8rem] border-blue-200 text-blue-700 hover:bg-blue-50 hover:text-blue-800 dark:border-blue-800 dark:text-blue-300 dark:hover:bg-blue-950 dark:hover:text-blue-200">
+          <Link to={`/chat?partnerId=${encodeURIComponent(partner.id)}&swapId=${encodeURIComponent(swap.id)}`}>
+            <MessageSquare className="size-4" aria-hidden="true" /> Open Chat
+          </Link>
+        </Button>
+      )}
+    </div>
   </article>;
 }

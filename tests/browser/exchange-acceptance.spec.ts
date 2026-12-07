@@ -7,7 +7,8 @@ async function fixture(page: Page, current = "a") {
   const partner = current === "a" ? b : a;
   const at = "2026-12-06T06:00:00Z";
   const review = { id: "submitted", isValidated: true, rating: 4, comment: "Synthetic review feedback", createdAt: at };
-  const state = { own: false, theirs: false, status: "CONFIRMED", denied: false, sends: 0, receipts: [] as string[] };
+  const state = { own: false, theirs: false, status: "CONFIRMED", denied: false, sends: 0, receipts: [] as string[],
+    dashboardCases: false, activeStatus: "CONFIRMED", conversationReads: [] as (string | null)[] };
   const agreement = {
     id: "review", integrityVerified: true, agreementVersion: 2,
     requesterId: a.id, receiverId: b.id, requester: a, receiver: b, me, partner,
@@ -48,8 +49,12 @@ async function fixture(page: Page, current = "a") {
         linkedSwap: { id: "finished", status: "COMPLETED" } },
     ] });
     if (path === "/api/swaps") return route.fulfill({ json: [
-      conversation("active", "CONFIRMED"), conversation("finished", "COMPLETED"),
+      conversation("active", state.activeStatus), conversation("finished", "COMPLETED"),
       conversation("cancelled", "CANCELLED", { ...b, name: "Deleted Student" }),
+      ...(state.dashboardCases ? [
+        { ...conversation("pending", "PENDING_AGREEMENT", { ...b, name: "Synthetic Pending Partner" }), requesterApprovedAt: null, receiverApprovedAt: null },
+        { ...conversation("unverified", "CONFIRMED", { ...b, name: "Synthetic Unverified Partner" }), integrityVerified: false },
+      ] : []),
     ] });
     if (path === "/api/chat/conversation/b/receipt") {
       const { seen, throughMessageId } = route.request().postDataJSON();
@@ -59,6 +64,7 @@ async function fixture(page: Page, current = "a") {
     if (path === "/api/chat/conversation/b") {
       if (state.denied) return route.fulfill({ status: 403, json: { error: "Forbidden" } });
       const id = url.searchParams.get("swapId");
+      state.conversationReads.push(id);
       return route.fulfill({ json: [{
         id: id + "-message", senderId: partner.id, content: "Message from " + id,
         createdAt: at, deliveredAt: null, seenAt: null,
@@ -82,6 +88,56 @@ async function fixture(page: Page, current = "a") {
   });
   return state;
 }
+
+test("Dashboard Open Chat follows the exact approved exchange and respects stale states", async ({ page }, info) => {
+  const state = await fixture(page);
+  state.dashboardCases = true;
+  await page.goto("/dashboard");
+  const active = page.getByRole("article", { name: "Exchange with Synthetic Bob", exact: true });
+  const track = active.getByRole("link", { name: "Track Exchange" });
+  await expect(track).toHaveAttribute("href", "/swap-details/active");
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate(theme => {
+      localStorage.setItem("theme_a", theme);
+      window.dispatchEvent(new Event("knoxite-theme-changed"));
+    }, theme);
+    await expect(page.locator("html")).toHaveCSS("color-scheme", theme);
+    await active.screenshot({ path: info.outputPath(`dashboard-chat-${theme}.png`), animations: "disabled" });
+  }
+  const shortcut = active.getByRole("link", { name: "Open Chat", exact: true });
+  await expect(shortcut).toHaveAttribute("href", "/chat?partnerId=b&swapId=active");
+  const pending = page.getByRole("article", { name: "Exchange with Synthetic Pending Partner" });
+  await expect(pending.getByRole("link", { name: "View Agreement" })).toHaveAttribute("href", "/swap-agreement/pending");
+  await expect(pending.getByRole("link", { name: "Open Chat" })).toHaveCount(0);
+  await expect(page.getByRole("article", { name: "Exchange with Synthetic Unverified Partner" }).getByRole("link", { name: "Open Chat" })).toHaveCount(0);
+  await expect(page.getByRole("article", { name: "Exchange with Deleted Student" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Open Chat", exact: true })).toHaveCount(1);
+  expect((await shortcut.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect((await track.boundingBox())!.y).toBe((await shortcut.boundingBox())!.y);
+  const viewport = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: viewport.height });
+  expect((await shortcut.boundingBox())!.y).toBeGreaterThan((await track.boundingBox())!.y);
+  await page.setViewportSize(viewport);
+  await track.focus();
+  await page.keyboard.press("Tab");
+  await expect(shortcut).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/chat\?partnerId=b&swapId=active$/);
+  await expect(page.getByText("Message from active", { exact: true })).toBeVisible();
+  await expect(page.getByText("Message from finished", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
+  expect([...new Set(state.conversationReads)]).toEqual(["active"]);
+  expect(state.sends).toBe(0);
+
+  await page.goto("/dashboard");
+  await expect(shortcut).toBeVisible();
+  state.activeStatus = "COMPLETED";
+  await shortcut.click();
+  await expect(page.getByText("Message from active", { exact: true })).toBeVisible();
+  await expect(page.getByText("Conversation closed", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send message" })).toHaveCount(0);
+  expect(state.sends).toBe(0);
+});
 
 for (const current of ["a", "b"]) {
   test(`review result is consistent when student ${current} reviews ${current === "a" ? "first" : "second"}`, async ({ page }, info) => {
