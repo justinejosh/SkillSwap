@@ -50,10 +50,51 @@ test("report form explains unavailable private image storage and still submits t
   const target = page.getByRole("region", { name: "Reported student" });
   await expect(target).toContainText("Synthetic Reported Student");
   await expect(target).toContainText("Computer Science · Second Year · College of Computing");
-  await expect(target.locator('[data-slot="avatar-fallback"]')).toHaveText("S");
+  await expect(target.locator('[data-slot="avatar-fallback"]')).toHaveText("SS");
   await expect(page.getByLabel("Student ID", { exact: true })).toHaveCount(0);
   await page.getByLabel("Description",{exact:true}).fill("Synthetic testing concern only.");await page.getByRole("button",{name:"Submit Report",exact:true}).click();await expect(page.getByRole("status").filter({hasText:"Report saved"})).toBeVisible();expect(state.posts).toEqual([{targetId:"peer",reason:"NO_SHOW",description:"Synthetic testing concern only."}]);
   for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
+});
+
+test("profile initials replace a broken photo without a request loop or losing the saved preference", async ({ page }, info) => {
+  await fixture(page);
+  const broken = "https://photos.example.invalid/missing.jpg";
+  let avatarUrl = broken;
+  let imageRequests = 0;
+  const changes: unknown[] = [];
+  await page.route(broken, route => {
+    imageRequests++;
+    return route.abort();
+  });
+  await page.route(/\/api\/profile\/?$/, route => route.fulfill({
+    json: { id: "viewer", name: "Synthetic Viewer", email: "viewer@example.invalid", role: "USER",
+      avatarUrl, offeredSkills: [], wantedSkills: [], metrics: { averageRating: null, ratingCount: 0, completedSwaps: 0 } },
+  }));
+  await page.route("**/api/academic-options", route => route.fulfill({ json: { programs: [], yearLevels: [] } }));
+  await page.route("**/api/profile/update", route => {
+    const change = route.request().postDataJSON();
+    changes.push(change);
+    avatarUrl = change.avatarUrl;
+    return route.fulfill({ json: { message: "Profile updated." } });
+  });
+  await page.goto("/profile");
+  await expect(page.locator('[data-slot="avatar-fallback"]').first()).toHaveText("SV");
+  await expect.poll(() => imageRequests).toBeGreaterThan(0);
+  expect(imageRequests).toBeLessThanOrEqual(2);
+  expect(changes).toEqual([]);
+  await page.getByText("Change photo", { exact: true }).press("Enter");
+  await expect(page.getByRole("button", { name: "Upload photo" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Use Google photo" })).toHaveCount(0);
+  const initialRequests = imageRequests;
+  await page.getByRole("button", { name: "Use initials" }).press("Enter");
+  await expect(page.getByText("Your avatar now uses initials.")).toBeVisible();
+  await page.reload();
+  await expect(page.locator('[data-slot="avatar-fallback"]').first()).toHaveText("SV");
+  await page.getByText("Change photo", { exact: true }).press("Enter");
+  await expect(page.getByText("Using initials", { exact: true })).toBeVisible();
+  expect(imageRequests).toBe(initialRequests);
+  expect(changes).toEqual([{ avatarUrl: "" }]);
+  await page.screenshot({ path: info.outputPath("profile-initials.png") });
 });
 
 test("report target stays locked until a valid profile is resolved", async ({ page }) => {

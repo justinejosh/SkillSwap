@@ -82,6 +82,7 @@ export async function proofHash(secret: string) {
 export default function GoogleSignIn({
   linking = false,
   onLinked,
+  onPhoto,
   onSuspended,
   onOnboardingChange,
   onBusyChange,
@@ -89,12 +90,14 @@ export default function GoogleSignIn({
 }: {
   linking?: boolean;
   onLinked?: () => void;
+  onPhoto?: (avatarUrl: string) => void;
   onSuspended?: (notice: SuspensionNotice) => void;
   onOnboardingChange?: (active: boolean) => void;
   onBusyChange?: (busy: boolean) => void;
   signup?: boolean;
 }) {
   const navigate = useNavigate();
+  const photoOnly = !!onPhoto;
   const formId = useId();
   const [legalDocument, setLegalDocument] = useState<LegalDocument | null>(null);
   // Reuse the regular signup's field treatment, with readable dark surfaces.
@@ -112,7 +115,7 @@ export default function GoogleSignIn({
   const readyRef = useRef(false);
   function setReady(value: boolean) { readyRef.current = value; updateReady(value); }
   const [currentPassword, setCurrentPassword] = useState("");
-  const [retryUntil, setRetryUntil] = useState(() => googleCooldown(linking));
+  const [retryUntil, setRetryUntil] = useState(() => googleCooldown(linking || photoOnly));
   const [clock, setClock] = useState(Date.now);
   const retrySeconds = Math.max(0, Math.ceil((retryUntil - clock) / 1000));
   useEffect(() => {
@@ -124,7 +127,7 @@ export default function GoogleSignIn({
     return () => { window.clearInterval(timer); window.clearTimeout(expiry); };
   }, [retryUntil]);
   function cooldown(error: unknown, visible: boolean) {
-    const until = recordGoogleCooldown(error, linking);
+    const until = recordGoogleCooldown(error, linking || photoOnly);
     if (visible && until > Date.now()) { setClock(Date.now()); setRetryUntil(until); }
   }
   const [onboarding, setOnboarding] = useState<{
@@ -132,6 +135,7 @@ export default function GoogleSignIn({
     proof: string;
     email: string;
     name: string;
+    photoCredential?: string;
   } | null>(null);
   const [options, setOptions] = useState<{
     programs: any[];
@@ -193,7 +197,7 @@ export default function GoogleSignIn({
 
   async function prepare(password?: string) {
     if (preparing.current || pending.current || readyRef.current || onboarding || !clientId) return;
-    const until = googleCooldown(linking);
+    const until = googleCooldown(linking || photoOnly);
     if (until > Date.now()) { setClock(Date.now()); setRetryUntil(until); return; }
     preparing.current = true;
     const generation = ++current.current;
@@ -209,7 +213,7 @@ export default function GoogleSignIn({
       const browserProofHash = await proofHash(proof);
       if (generation !== current.current) return;
       const challenge = await api<{ challengeId: string; nonce: string }>(
-        linking ? "/auth/google/link/challenge" : "/auth/google/challenge",
+        photoOnly ? "/auth/google/photo/challenge" : linking ? "/auth/google/link/challenge" : "/auth/google/challenge",
         {
           method: "POST",
           body: JSON.stringify({
@@ -232,7 +236,7 @@ export default function GoogleSignIn({
           pending.current = true;
           setBusy(true);
           setError("");
-          void api<any>(linking ? "/auth/google/link" : "/auth/google/login", {
+          void api<any>(photoOnly ? "/auth/google/photo" : linking ? "/auth/google/link" : "/auth/google/login", {
             method: "POST",
             body: JSON.stringify({
               challengeId: challenge.challengeId,
@@ -242,7 +246,10 @@ export default function GoogleSignIn({
           })
             .then(async (response) => {
               if (generation !== current.current) return;
-              if (linking) {
+              if (onPhoto) {
+                setReady(false);
+                onPhoto(response.avatarUrl);
+              } else if (linking) {
                 setReady(false);
                 onLinked?.();
               } else if (response.requiresOnboarding) {
@@ -258,6 +265,7 @@ export default function GoogleSignIn({
                   proof,
                   email: response.email,
                   name: response.name,
+                  photoCredential: response.hasPhoto ? result.credential : undefined,
                 });
                 onOnboardingChange?.(true);
                 setReady(false);
@@ -318,6 +326,7 @@ export default function GoogleSignIn({
           yearLevelId,
           termsAccepted: terms,
           noticeVersion: options.registrationPolicy?.noticeVersion,
+          photoCredential: onboarding.photoCredential,
         }),
       });
       setOnboarding(null);
@@ -328,7 +337,7 @@ export default function GoogleSignIn({
       setBusy(false);
     }
   }
-  if (!clientId && linking) return (
+  if (!clientId && (linking || photoOnly)) return (
     <div className="space-y-2 text-sm">
       {providerState === "loading" ? <p role="status">Checking Google availability…</p> : (
         <>
@@ -359,11 +368,11 @@ export default function GoogleSignIn({
     options.programs.find((p) => p.id === programId)?.yearLevels || [];
   return (
     <section
-      aria-label={linking ? "Link Google account" : "Google Sign-In"}
+      aria-label={photoOnly ? "Choose Google profile photo" : linking ? "Link Google account" : "Google Sign-In"}
       className="space-y-3 mb-5"
     >
       <p className="text-sm text-slate-600 dark:text-slate-300">
-        {linking
+        {photoOnly ? "Confirm your linked Google account to use its profile photo." : linking
           ? "Link your institutional Google account to this Knoxite account. Confirm your current Knoxite password first."
           : "Use your OLFU institutional Google account."}
       </p>
@@ -413,7 +422,7 @@ export default function GoogleSignIn({
       />
       {!linking && !ready && !busy && !onboarding && !error && (
         <Button type="button" variant="outline" className="w-full h-12 rounded-xl" disabled={retrySeconds > 0} onClick={() => void prepare()}>
-          {signup ? "Continue with Google" : "Sign in with Google"}
+          {photoOnly ? "Confirm with Google" : signup ? "Continue with Google" : "Sign in with Google"}
         </Button>
       )}
       {retrySeconds > 0 && <p role="status" className="text-sm">Google sign-in is cooling down. Try again in {retrySeconds} seconds.</p>}
@@ -530,7 +539,7 @@ export default function GoogleSignIn({
         </form>
       )}
       <LegalNoticeDialog document={legalDocument} onClose={() => setLegalDocument(null)} />
-      {!linking && !onboarding && (
+      {!linking && !photoOnly && !onboarding && (
         <p className="text-center text-sm text-slate-500">
           Or continue with email and password
         </p>

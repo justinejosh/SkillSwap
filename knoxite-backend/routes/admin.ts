@@ -1,4 +1,5 @@
 import { AppConfig } from "../lib/config";
+import { RETAKE_POLICY } from "../services/assessmentRules";
 import { overviewReviewWhere } from "../services/reviewReporting";
 import { previewStudentSuspension, suspendStudent, reconcileDueSuspensions, reconcileSuspensionById } from "../services/studentSuspensions";
 import { SAFETY_REASON, safetyOutcomes, type SafetyOutcome, clearResolvedIdentityHold, decideSafetyCancellation } from "../services/safetyCancellation";
@@ -36,9 +37,17 @@ const avatarFingerprint = (value: string) => createHash("sha256").update(value).
 async function picturedStudents(db: PrismaClient, ids: string[]) {
   if (!ids.length) return new Set<string>();
   const pictured = await db.user.findMany({
-    where: { id: { in: ids }, role: "USER", avatarUrl: { not: null } }, select: { id: true },
+    where: { id: { in: ids }, role: "USER", avatarUrl: { not: "" } }, select: { id: true },
   });
   return new Set(pictured.map(({ id }) => id));
+}
+
+async function administratorNames(db: PrismaClient, ids: (string | null)[]) {
+  const unique = [...new Set(ids.filter((id): id is string => !!id))];
+  const rows = unique.length ? await db.user.findMany({
+    where: { role: "ADMIN", id: { in: unique } }, select: { id: true, name: true },
+  }) : [];
+  return new Map(rows.map(row => [row.id, row.name]));
 }
 export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, config?: AppConfig) {
   const router = express.Router();
@@ -206,8 +215,11 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
       db.department.findMany({ orderBy: { name: "asc" } }),
       db.yearLevel.findMany({ orderBy: { order: "asc" } }),
     ]);
+    const reviewers = await administratorNames(db, programs.map(program => program.mappingValidatedById));
     res.json({
-      programs,
+      programs: programs.map(program => ({
+        ...program, mappingValidatedByName: reviewers.get(program.mappingValidatedById ?? "") ?? null,
+      })),
       departments,
       yearLevels,
       provisionalDraft: reviewedDepartmentDraft(),
@@ -370,8 +382,7 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
     );
   });
   router.get("/assessments", async (_req, res) => {
-    res.json(
-      (await db.assessmentBank.findMany({
+    const banks = await db.assessmentBank.findMany({
         include: {
           skill: true,
           versions: {
@@ -383,8 +394,19 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
           },
         },
         orderBy: { title: "asc" },
-      })).map(bank => ({ ...bank, publicationEnabled: bank.level === "BASIC" || config?.advancedAssessmentsEnabled === true })),
-    );
+    });
+    const names = await administratorNames(db, banks.flatMap(bank =>
+      bank.versions.flatMap(version => [version.createdById, version.validatedById])));
+    res.json(banks.map(bank => ({
+      ...bank,
+      retakePolicy: RETAKE_POLICY,
+      publicationEnabled: bank.level === "BASIC" || config?.advancedAssessmentsEnabled === true,
+      versions: bank.versions.map(version => ({
+        ...version,
+        createdByName: names.get(version.createdById ?? "") ?? null,
+        validatedByName: names.get(version.validatedById ?? "") ?? null,
+      })),
+    })));
   });
   router.post("/assessments/versions", async (req, res) => {
     const guarded = req.body?.requireEmptyBank === true;
@@ -592,17 +614,19 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
           reporter: { select: { id: true, name: true } },
           target: { select: { id: true, name: true } },
           evidence: { select: { createdAt: true, state: true, retentionHold: true } },
-          safetyCancellation: { select: { swapId: true, outcome: true, requesterEligible: true, receiverEligible: true } },
+          safetyCancellation: { select: { swapId: true, outcome: true, requesterEligible: true, receiverEligible: true,
+            swap: { select: { createdAt: true, offeredSkill: { select: { name: true } }, wantedSkill: { select: { name: true } } } } } },
         },
         orderBy: { createdAt: "desc" },
       });
     const targets = [...new Set(rows.map(report => report.target.id))];
-    const [pictured, holds] = await Promise.all([
+    const [pictured, holds, reviewerNames] = await Promise.all([
       picturedStudents(db, targets),
       targets.length ? db.identityRestriction.findMany({
         where: { userId: { in: targets }, expiresAt: { gt: new Date() } }, distinct: ["userId"],
         select: { userId: true, expiresAt: true },
       }) : [],
+      administratorNames(db, rows.flatMap(report => [report.resolvedById, report.evidence?.retentionHold?.appliedById ?? null])),
     ]);
     const holdEnd = new Map(holds.map(hold => [hold.userId, hold.expiresAt]));
     const now = new Date();
@@ -610,10 +634,14 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
       const hasEvidence = attachment?.state === "ATTACHED";
       return {
         ...report, target: { ...report.target, hasAvatar: pictured.has(report.target.id) }, hasEvidence,
+        resolvedByName: report.resolvedById ? reviewerNames.get(report.resolvedById) ?? null : null,
         ...(hasEvidence && evidence
           ? evidence.availability(report, attachment.createdAt, now, !!attachment.retentionHold)
           : { evidenceAvailability: hasEvidence ? "disabled" : null, evidenceExpiresAt: null }),
-        evidenceHold: hasEvidence ? evidenceHoldMetadata(attachment.retentionHold, now) : null,
+        evidenceHold: hasEvidence && attachment.retentionHold ? {
+          ...evidenceHoldMetadata(attachment.retentionHold, now),
+          appliedByName: reviewerNames.get(attachment.retentionHold.appliedById) ?? null,
+        } : null,
         identityRestrictionUntil: holdEnd.get(report.target.id) ?? null,
       };
     }));

@@ -6,7 +6,7 @@ import { Input } from "../ui/input";
 import { Textarea } from "../ui/textarea";
 import { ReportEvidencePreview } from "./ReportEvidencePreview";
 
-type Hold = { revision: string; reason: string; reviewAt: string; appliedById: string; appliedAt: string; reviewOverdue: boolean };
+type Hold = { revision: string; reason: string; reviewAt: string; appliedByName?: string | null; appliedAt: string; reviewOverdue: boolean };
 type HoldAction = "apply" | "review" | "modify" | "release";
 type Report = {
   id: string; reason: string; target: { name: string }; description: string; status: string; resolvedAt?: string | null;
@@ -60,7 +60,7 @@ export function EvidenceRetention({ report, busy, action }: {
       <div><dt className="text-slate-600 dark:text-slate-300">Ordinary expiration</dt><dd>{report.evidenceExpiresAt ? retentionDate(report.evidenceExpiresAt) : "No expiration date recorded"}</dd></div>
       <div><dt className="text-slate-600 dark:text-slate-300">Retention hold</dt><dd>{hold ? "Active" : "No active hold"}</dd></div>
       {hold && <div><dt className="text-slate-600 dark:text-slate-300">Next review (UTC)</dt><dd>{hold.reviewAt.slice(0, 10)}{hold.reviewOverdue && <span className="ml-2 font-semibold text-amber-800 dark:text-amber-300">Review overdue</span>}</dd></div>}
-      {hold && <div className="min-w-0 sm:col-span-2"><dt className="text-slate-600 dark:text-slate-300">Reason for retention</dt><dd className="whitespace-pre-wrap break-words">{hold.reason}</dd><dd className="mt-1 break-words text-xs text-slate-600 dark:text-slate-300">Applied {retentionDate(hold.appliedAt)} · Administrator ID {hold.appliedById}</dd></div>}
+      {hold && <div className="min-w-0 sm:col-span-2"><dt className="text-slate-600 dark:text-slate-300">Reason for retention</dt><dd className="whitespace-pre-wrap break-words">{hold.reason}</dd><dd className="mt-1 break-words text-xs text-slate-600 dark:text-slate-300">Applied {retentionDate(hold.appliedAt)} · {hold.appliedByName || "Administrator name unavailable"}</dd></div>}
     </dl>
     {report.evidenceAvailability !== "disabled" && <div className="flex flex-wrap gap-2">
       {(hold ? ["review", "modify", "release"] as const : ["apply"] as const).map(mode =>

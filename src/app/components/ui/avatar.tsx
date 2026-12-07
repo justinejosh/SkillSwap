@@ -4,6 +4,7 @@ import * as React from "react";
 import * as AvatarPrimitive from "@radix-ui/react-avatar";
 
 import { cn } from "./utils";
+import { UserRound } from "lucide-react";
 
 function Avatar({
   className,
@@ -50,4 +51,36 @@ function AvatarFallback({
   );
 }
 
-export { Avatar, AvatarImage, AvatarFallback };
+function initialsFor(name?: string | null) {
+  const parts = (name ?? "").match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? [];
+  return (parts.length > 1 ? [parts[0], parts.at(-1)!] : parts)
+    .map(part => part?.match(/^\P{M}\p{M}*/u)?.[0] ?? "")
+    .join("").toLocaleUpperCase();
+}
+
+function photoSource(value?: string | null) {
+  if (!value) return undefined;
+  if (/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/i.test(value)) return value;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.username && !url.password ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function PersonAvatar({ name, src, className, ...props }: Omit<React.ComponentProps<typeof Avatar>, "children"> & {
+  name?: string | null;
+  src?: string | null;
+}) {
+  const initials = initialsFor(name);
+  const photo = photoSource(src);
+  return <Avatar aria-hidden="true" className={cn(className, "rounded-full")} {...props}>
+    {photo && <AvatarImage src={photo} alt="" className="object-cover" referrerPolicy="no-referrer" />}
+    <AvatarFallback className="bg-blue-100 font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-100">
+      {initials || <UserRound className="size-1/2" />}
+    </AvatarFallback>
+  </Avatar>;
+}
+
+export { Avatar, AvatarImage, AvatarFallback, PersonAvatar };

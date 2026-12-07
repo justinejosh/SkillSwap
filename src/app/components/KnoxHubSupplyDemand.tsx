@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import type { PeerMatch } from "./MatchCard";
+import { useMemo } from "react";
+import { peerIsReciprocal, type PeerMatch } from "./MatchCard";
 import {
   GraduationCap,
   BookOpen,
@@ -25,13 +25,14 @@ type SupplyStatusKey =
   | "balanced";
 
 const CARDS_PER_PAGE = 6;
+const filterControl = "h-11 w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50/70 px-3 text-base text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 sm:h-10 sm:text-sm dark:border-slate-800 dark:bg-slate-800/70 dark:text-slate-100";
 
 export interface SkillTrendItem {
   key: string;
   name: string;
   category: string;
-  offered: number;
-  wanted: number;
+  offered: number | null;
+  wanted: number | null;
   total: number;
 }
 
@@ -42,13 +43,54 @@ interface KnoxHubSupplyDemandProps {
   onSelectSkill: (skillName: string | null) => void;
   viewMode: "all" | "matches";
   onViewModeChange: (mode: "all" | "matches") => void;
+  filters: URLSearchParams;
+  onFiltersChange: (values: Record<string, string | null>) => void;
 }
 
-function getSupplyDemandStatus(offered: number, wanted: number) {
+const skillKey = (name: string) => name.trim().toLowerCase();
+const visibleSkills = (peer: PeerMatch, mutual: boolean) => ({
+  offered: (mutual ? peer.matchingOfferedSkills : peer.offeredSkills) ?? [],
+  wanted: (mutual ? peer.matchingWantedSkills : peer.wantedSkills) ?? [],
+});
+
+function peopleBySkill(peers: PeerMatch[], mutual: boolean) {
+  const skills = new Map<string, { offered: Set<string>; wanted: Set<string> }>();
+  for (const peer of peers) {
+    if (mutual && !peerIsReciprocal(peer)) continue;
+    const visible = visibleSkills(peer, mutual);
+    for (const direction of ["offered", "wanted"] as const) {
+      for (const skill of visible[direction]) {
+        const key = skillKey(skill.name);
+        const counts = skills.get(key) ?? { offered: new Set<string>(), wanted: new Set<string>() };
+        counts[direction].add(peer.id);
+        skills.set(key, counts);
+      }
+    }
+  }
+  return skills;
+}
+
+export function matchesHubSkill(peer: PeerMatch, name: string, mutual: boolean) {
+  const key = skillKey(name);
+  const { offered, wanted } = visibleSkills(peer, mutual);
+  return offered.some(skill => skillKey(skill.name) === key) ||
+    wanted.some(skill => skillKey(skill.name) === key);
+}
+
+function peopleLabel(count: number | null, noun: "mentor" | "learner") {
+  return count === null ? `${noun === "mentor" ? "Mentor" : "Learner"} count unavailable` : `${count} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+function getSupplyDemandStatus(offered: number | null, wanted: number | null) {
+  if (offered === null || wanted === null) return {
+    key: "unavailable", label: "Demand unavailable",
+    badgeClassName: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
+    cardClassName: "bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700",
+  };
   if (offered === 0 && wanted > 0) {
     return {
       key: "needs_mentors" as SupplyStatusKey,
-      label: "Teaching listings needed",
+      label: "Mentors needed",
       badgeClassName:
         "bg-white/90 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300/90 dark:border-amber-800/60",
       cardClassName:
@@ -68,7 +110,7 @@ function getSupplyDemandStatus(offered: number, wanted: number) {
   if (offered > wanted) {
     return {
       key: "mentors_available" as SupplyStatusKey,
-      label: "Teaching listings",
+      label: "Mentors available",
       badgeClassName:
         "bg-white/90 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border-[#BDE0FE] dark:border-blue-800/60",
       cardClassName:
@@ -102,16 +144,16 @@ export function KnoxHubSupplyDemand({
   onSelectSkill,
   viewMode,
   onViewModeChange,
+  filters,
+  onFiltersChange,
 }: KnoxHubSupplyDemandProps) {
-  const [category, setCategory] = useState("");
-  const [statusFilter, setStatusFilter] = useState<"" | SupplyStatusKey>("");
-  const [search, setSearch] = useState("");
-  const [currentPage, setCurrentPage] = useState(1);
-
-  // Reset to page 1 whenever filters change
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [category, statusFilter, search]);
+  const category = filters.get("category") ?? "";
+  const statusFilter = filters.get("supply") ?? "";
+  const search = filters.get("q") ?? "";
+  const currentPage = Math.max(1, Number.parseInt(filters.get("page") ?? "", 10) || 1);
+  const updateFilters = (values: Record<string, string>) => onFiltersChange({ ...values, page: null });
+  const setCurrentPage = (page: number) => onFiltersChange({ page: page > 1 ? String(page) : null });
+  const listedPeople = useMemo(() => peopleBySkill(matches, viewMode === "matches"), [matches, viewMode]);
 
   const analytics = useMemo(() => {
     const source: SkillTrendItem[] =
@@ -119,6 +161,7 @@ export function KnoxHubSupplyDemand({
         ? skillTrends
         : (() => {
             const counts: Record<string, SkillTrendItem> = {};
+            const allPeople = peopleBySkill(matches, false);
             matches.forEach((peer) => {
               peer.offeredSkills?.forEach((s) => {
                 const name = s.name.trim();
@@ -133,8 +176,6 @@ export function KnoxHubSupplyDemand({
                     total: 0,
                   };
                 }
-                counts[key].offered += 1;
-                counts[key].total += 1;
               });
               peer.wantedSkills?.forEach((s) => {
                 const name = s.name.trim();
@@ -149,18 +190,21 @@ export function KnoxHubSupplyDemand({
                     total: 0,
                   };
                 }
-                counts[key].wanted += 1;
-                counts[key].total += 1;
               });
             });
-            return Object.values(counts);
+            return Object.values(counts).map(item => {
+              const people = allPeople.get(skillKey(item.name));
+              const offered = people?.offered.size ?? 0;
+              const wanted = people?.wanted.size ?? 0;
+              return { ...item, offered, wanted, total: offered + wanted };
+            });
           })();
 
     const query = search.trim().toLowerCase();
 
     const filtered = source
       .filter((item) => {
-        if (item.offered <= 0 && item.wanted <= 0) return false;
+        if (item.offered === 0 && item.wanted === 0) return false;
         if (category && item.category !== category) return false;
         if (statusFilter) {
           const itemStatus = getSupplyDemandStatus(item.offered, item.wanted);
@@ -171,7 +215,7 @@ export function KnoxHubSupplyDemand({
       })
       .sort((a, b) => {
         const byName = a.name.localeCompare(b.name);
-        return b.total - a.total || b.wanted - a.wanted || byName;
+        return b.total - a.total || (b.wanted ?? -1) - (a.wanted ?? -1) || byName;
       });
 
     const totalPages = Math.max(1, Math.ceil(filtered.length / CARDS_PER_PAGE));
@@ -207,7 +251,7 @@ export function KnoxHubSupplyDemand({
             Skill Supply & Demand
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Select a skill card to filter the student directory.
+            Select a skill to filter the directory. Counts show other students in this view. Demand includes your own eligible skills.
           </p>
         </div>
 
@@ -246,8 +290,8 @@ export function KnoxHubSupplyDemand({
           <span>Category</span>
           <select
             value={category}
-            onChange={(e) => setCategory(e.target.value)}
-            className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/70 px-3 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-2 focus:outline-blue-600"
+            onChange={(e) => updateFilters({ category: e.target.value })}
+            className={filterControl}
           >
             <option value="">All Categories</option>
             {SKILL_CATEGORIES.map((c) => (
@@ -262,12 +306,12 @@ export function KnoxHubSupplyDemand({
           <span>Supply status</span>
           <select
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as any)}
-            className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/70 px-3 text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-2 focus:outline-blue-600"
+            onChange={(e) => updateFilters({ supply: e.target.value })}
+            className={filterControl}
           >
             <option value="">All Statuses</option>
-            <option value="mentors_available">Teaching listings</option>
-            <option value="needs_mentors">Teaching listings needed</option>
+            <option value="mentors_available">Mentors available</option>
+            <option value="needs_mentors">Mentors needed</option>
             <option value="high_demand">High Demand</option>
             <option value="balanced">Balanced</option>
           </select>
@@ -279,8 +323,8 @@ export function KnoxHubSupplyDemand({
             type="search"
             placeholder="e.g. Excel, Japanese..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/70 px-3 text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-2 focus:outline-blue-600"
+            onChange={(e) => updateFilters({ q: e.target.value })}
+            className={`${filterControl} placeholder:text-slate-500 dark:placeholder:text-slate-400`}
           />
         </label>
       </div>
@@ -353,9 +397,7 @@ export function KnoxHubSupplyDemand({
           <button
             type="button"
             onClick={() => {
-              setCategory("");
-              setStatusFilter("");
-              setSearch("");
+              updateFilters({ category: "", supply: "", q: "" });
             }}
             className="text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer"
           >
@@ -373,6 +415,9 @@ export function KnoxHubSupplyDemand({
           {analytics.skills.map((item) => {
             const isSelected = activeSkillFilter === item.name;
             const status = getSupplyDemandStatus(item.offered, item.wanted);
+            const people = listedPeople.get(skillKey(item.name));
+            const mentors = item.offered === null ? null : people?.offered.size ?? 0;
+            const learners = item.wanted === null ? null : people?.wanted.size ?? 0;
 
             return (
               <button
@@ -399,24 +444,24 @@ export function KnoxHubSupplyDemand({
                 <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <span
                     className={`inline-flex items-center gap-1 text-xs font-semibold ${
-                      item.offered > 0
+                      mentors !== null && mentors > 0
                         ? "text-blue-800 dark:text-blue-300"
                         : "text-slate-600 dark:text-slate-300"
                     }`}
                   >
                     <GraduationCap className="size-3.5 shrink-0" aria-hidden="true" />
-                    {item.offered} {item.offered === 1 ? "teaching listing" : "teaching listings"}
+                    {peopleLabel(mentors, "mentor")}
                   </span>
 
                   <span
                     className={`inline-flex items-center gap-1 text-xs font-semibold ${
-                      item.wanted > 0
+                      learners !== null && learners > 0
                         ? "text-emerald-800 dark:text-emerald-300"
                         : "text-slate-600 dark:text-slate-300"
                     }`}
                   >
                     <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />
-                    {item.wanted} {item.wanted === 1 ? "learner" : "learners"}
+                    {peopleLabel(learners, "learner")}
                   </span>
                 </span>
               </button>

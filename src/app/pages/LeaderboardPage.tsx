@@ -5,11 +5,7 @@ import { PageSkeleton } from "@/app/components/PageSkeleton";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@/app/components/ui/avatar";
+import { PersonAvatar } from "@/app/components/ui/avatar";
 import {
   Tabs,
   TabsContent,
@@ -182,17 +178,7 @@ export default function LeaderboardPage() {
                           {index + 1}
                         </div>
 
-                        <Avatar className="size-11 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700 shrink-0">
-                          <AvatarImage
-                            src={
-                              mentor.avatarUrl ||
-                              `https://api.dicebear.com/7.x/avataaars/svg?seed=${mentor.name}`
-                            }
-                          />
-                          <AvatarFallback className="bg-blue-600 text-white font-black rounded-xl text-xs">
-                            {mentor.name?.[0]}
-                          </AvatarFallback>
-                        </Avatar>
+                        <PersonAvatar className="size-11 ring-1 ring-slate-200 dark:ring-slate-700 shrink-0" name={mentor.name} src={mentor.avatarUrl} />
 
                         <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">
                           {mentor.name}
@@ -254,17 +240,7 @@ export default function LeaderboardPage() {
                           {index + 1}
                         </div>
 
-                        <Avatar className="size-11 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700 shrink-0">
-                          <AvatarImage
-                            src={
-                              swapper.avatarUrl ||
-                              `https://api.dicebear.com/7.x/avataaars/svg?seed=${swapper.name}`
-                            }
-                          />
-                          <AvatarFallback className="bg-blue-600 text-white font-black rounded-xl text-xs">
-                            {swapper.name?.[0]}
-                          </AvatarFallback>
-                        </Avatar>
+                        <PersonAvatar className="size-11 ring-1 ring-slate-200 dark:ring-slate-700 shrink-0" name={swapper.name} src={swapper.avatarUrl} />
 
                         <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">
                           {swapper.name}

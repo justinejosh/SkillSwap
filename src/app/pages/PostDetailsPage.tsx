@@ -10,7 +10,7 @@ import { Link, useParams, useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import { Card, CardContent } from "@/app/components/ui/card";
 import { Textarea } from "@/app/components/ui/textarea";
-import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar";
+import { PersonAvatar } from "@/app/components/ui/avatar";
 import { Badge } from "@/app/components/ui/badge";
 import {
   ArrowLeft,
@@ -194,17 +194,7 @@ export default function PostDetailsPage() {
             {/* Author Row + Delete Button */}
             <div className="flex items-start justify-between gap-4">
               <div className="flex items-center gap-3.5 min-w-0">
-                <Avatar className="size-12 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700 shrink-0">
-                  <AvatarImage
-                    src={
-                      post.author.avatarUrl ||
-                      `https://api.dicebear.com/7.x/avataaars/svg?seed=${post.author.name}`
-                    }
-                  />
-                  <AvatarFallback className="bg-blue-600 text-white font-black text-xs rounded-xl">
-                    {post.author.name[0]}
-                  </AvatarFallback>
-                </Avatar>
+                <PersonAvatar className="size-12 ring-1 ring-slate-200 dark:ring-slate-700 shrink-0" name={post.author.name} src={post.author.avatarUrl} />
                 <div className="min-w-0">
                   <h3 className="font-bold text-slate-900 dark:text-white text-base truncate">
                     {post.author.name}
@@ -298,17 +288,7 @@ export default function PostDetailsPage() {
                   className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs"
                 >
                   <CardContent className="p-0 flex gap-3.5">
-                    <Avatar className="size-9 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700 shrink-0 mt-0.5">
-                      <AvatarImage
-                        src={
-                          comment.author?.avatarUrl ||
-                          `https://api.dicebear.com/7.x/avataaars/svg?seed=${comment.author?.name}`
-                        }
-                      />
-                      <AvatarFallback className="bg-blue-600 text-white text-xs font-bold rounded-xl">
-                        {comment.author?.name?.[0] || "U"}
-                      </AvatarFallback>
-                    </Avatar>
+                    <PersonAvatar className="size-9 ring-1 ring-slate-200 dark:ring-slate-700 shrink-0 mt-0.5" name={comment.author?.name} src={comment.author?.avatarUrl} />
 
                     <div className="flex-1 min-w-0 space-y-1">
                       <div className="flex items-baseline justify-between gap-2">

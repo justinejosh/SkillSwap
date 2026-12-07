@@ -6,7 +6,7 @@ import { Link, useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Textarea } from "@/app/components/ui/textarea";
-import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar";
+import { PersonAvatar } from "@/app/components/ui/avatar";
 import { ArrowLeft, Loader2, Plus, X, Search, Filter } from "lucide-react";
 import { API_BASE_URL } from "@/config";
 
@@ -349,17 +349,7 @@ export default function CommunityForumPage() {
                 className="block bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-6 shadow-xs hover:shadow-md hover:border-blue-300 dark:hover:border-blue-500/50 transition-colors motion-safe:transition-shadow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300 group"
               >
                 <div className="flex items-start gap-4">
-                  <Avatar className="size-11 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700 shrink-0">
-                    <AvatarImage
-                      src={
-                        post.author?.avatarUrl ||
-                        `https://api.dicebear.com/7.x/avataaars/svg?seed=${post.author?.name}`
-                      }
-                    />
-                    <AvatarFallback className="bg-blue-600 text-white font-black rounded-xl text-xs">
-                      {post.author?.name?.[0]}
-                    </AvatarFallback>
-                  </Avatar>
+                  <PersonAvatar className="size-11 ring-1 ring-slate-200 dark:ring-slate-700 shrink-0" name={post.author?.name} src={post.author?.avatarUrl} />
 
                   <div className="flex-1 min-w-0 space-y-2">
                     <div className="flex flex-wrap items-center gap-2">

@@ -5,6 +5,7 @@ import type { PeerMatch } from "@/app/components/MatchCard";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
 import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
 import { Button } from "@/app/components/ui/button";
+import { PersonAvatar } from "@/app/components/ui/avatar";
 import { ArrowLeft, GraduationCap, Star, Repeat, Users } from "lucide-react";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { useEffect, useState } from "react";
@@ -51,21 +52,7 @@ export function PortfolioContent({ profile }: { profile: PublicProfile }) {
     <div className="space-y-7">
       {/* Profile Header */}
       <div className="flex flex-col sm:flex-row sm:items-start gap-4 sm:gap-5">
-        {profile.avatarUrl ? (
-          <img
-            src={profile.avatarUrl}
-            referrerPolicy="no-referrer"
-            alt=""
-            className="size-20 rounded-2xl object-cover ring-1 ring-slate-200 dark:ring-slate-700 shrink-0"
-          />
-        ) : (
-          <span
-            aria-hidden="true"
-            className="flex size-20 shrink-0 items-center justify-center rounded-2xl bg-[#D1E8FC]/60 border border-[#BDE0FE] text-3xl font-black text-blue-700 dark:bg-blue-950/60 dark:border-blue-800/60 dark:text-blue-300"
-          >
-            {profile.name[0]}
-          </span>
-        )}
+        <PersonAvatar name={profile.name} src={profile.avatarUrl} className="size-20 text-2xl ring-1 ring-slate-200 dark:ring-slate-700" />
 
         <div className="min-w-0 flex-1 space-y-2.5">
           <div>

@@ -78,7 +78,7 @@ export function StudentManagement({ refreshKey }: { refreshKey: number }) {
     <div className="admin-filters">
       <label>Search accounts<input type="search" maxLength={100} value={filters.search} onChange={e => filter("search", e.target.value)} /></label>
       <label>Program<select disabled={filters.role === "ADMIN" || !options} value={filters.programId} onChange={e => filter("programId", e.target.value)}>
-        <option value="">All programs</option>{options?.programs.map(p => <option key={p.id} value={p.id}>{p.code} — {p.label}</option>)}
+        <option value="">All programs</option>{options?.programs.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
       </select></label>
       <label>Account status<select value={filters.status} onChange={e => filter("status", e.target.value)}>
         <option value="">All statuses</option><option value="ACTIVE">Not suspended</option><option value="SUSPENDED">Suspended</option>
@@ -116,12 +116,13 @@ export function StudentManagement({ refreshKey }: { refreshKey: number }) {
               <td data-label="Account status"><AdminStatus status={statusOf(row)} />
                 {row.activeSuspension?.expiresAt && <p className="admin-record-caption">Until <AdminDate value={row.activeSuspension.expiresAt} /></p>}
               </td>
-              <td data-label="Activity"><span className="admin-record-caption">Activity unavailable</span></td>
+              <td data-label="Activity"><span className="admin-record-caption">Unavailable</span></td>
               <td><Button size="sm" variant="outline" onClick={e => { setTab("profile"); detail.inspect(row, e.currentTarget); }}>View details<span className="sr-only"> for {row.name}</span></Button></td>
             </tr>;
           })}</tbody>
         </table>
       </div>}
+      {data.users.length > 0 && <p className="admin-record-caption">Live activity data is unavailable. Account status describes access.</p>}
       {!data.users.length && !error && !loading && <p>No accounts match these filters.</p>}
       <AdminPager page={data.page} total={data.total} pageSize={data.pageSize} onPage={setPage} />
     </div>}
@@ -135,7 +136,7 @@ export function StudentManagement({ refreshKey }: { refreshKey: number }) {
           <section className="admin-panel">
             <h3 className="mb-3 font-semibold">Academic profile</h3>
             <dl className="admin-definition-list">
-              <dt>Program</dt><dd>{user.program ? user.program.code + " — " + user.program.label : user.role === "ADMIN" ? "Not applicable" : "Not provided"}</dd>
+              <dt>Program</dt><dd>{user.program?.label ?? (user.role === "ADMIN" ? "Not applicable" : "Not provided")}</dd>
               <dt>Year level</dt><dd>{user.yearLevel?.name ?? (user.role === "ADMIN" ? "Not applicable" : "Not provided")}</dd>
               <dt>Department</dt><dd>{user.program?.department?.name ?? (user.role === "ADMIN" ? "Not applicable" : "Not provided")}</dd>
             </dl>

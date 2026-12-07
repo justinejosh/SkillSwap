@@ -5,7 +5,7 @@ import { LoadingContent } from "@/app/components/PageSkeleton";
 import { AdminShell } from "@/app/components/admin/AdminShell";
 import { AssessmentDirectory } from "@/app/components/admin/AssessmentDirectory";
 import { AdminReports } from "@/app/components/admin/AdminReports";
-import { AdminConfirm, AdminDate, AdminDetailPanel, AdminStatus, useAdminDetail } from "@/app/components/admin/AdminUI";
+import { AdminConfirm, AdminDate, AdminDetailPanel, AdminStatus, AuditDetails, useAdminDetail } from "@/app/components/admin/AdminUI";
 import { AdvancedAssessmentScope } from "@/app/components/AdvancedAssessmentScope";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -99,36 +99,44 @@ export default function AssessmentAdminPage() {
     }
   }
   function prepareImport() {
-    try {const parsed=JSON.parse(json);if(!parsed||typeof parsed!=="object"||Array.isArray(parsed))throw new Error("Use a JSON object.");setImportCandidate(parsed);setError("");return true;}
-    catch(e){setError(`Invalid question-bank JSON: ${e instanceof Error?e.message:"check its syntax"}`);return false;}
+    let parsed;
+    try { parsed = JSON.parse(json); }
+    catch { setError("Invalid question-bank JSON. Check the punctuation or choose another file. Your text was kept."); return false; }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) ||
+        !skills.some(skill => skill.id === parsed.skillId) ||
+        !["BASIC", "ADVANCED"].includes(parsed.level) ||
+        !Array.isArray(parsed.items) || !parsed.items.length ||
+        parsed.items.some((item: { prompt?: unknown } | null) => typeof item?.prompt !== "string" || !item.prompt.trim())) {
+      setError("Choose a catalog skill and supply a Basic or Advanced bank with at least one question prompt.");
+      return false;
+    }
+    setImportCandidate(parsed);
+    setError("");
+    return true;
   }
   const inputClass =
     "w-full rounded-lg border border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-900";
   return <AdminShell title={section==="academic"?"Academic Configuration":section==="reports"?"Reports":"Assessment Management"}>
-    {["directory","import"].includes(section)&&<nav aria-label="Assessment workspace" className="admin-workspace-tabs flex flex-wrap gap-3 text-sm"><Link className="rounded-lg border border-blue-300 px-3 py-2 text-blue-700 dark:text-blue-300" aria-current={section==="directory"?"page":undefined} to="/admin/assessments">Assessment Questions</Link><Link className="rounded-lg border border-blue-300 px-3 py-2 text-blue-700 dark:text-blue-300" aria-current={section==="import"?"page":undefined} to="/admin/assessments?section=import">Add Assessment Questions</Link></nav>}
-    <div className="admin-section-heading"><p className="admin-record-caption">{updated ? <>Last updated <AdminDate value={updated}/></> : "Administrative records"}</p><Button variant="outline" size="sm" disabled={loading||busy} onClick={()=>void load(false).catch(e=>setError("Showing previously loaded records. "+e.message))}>Refresh records</Button></div>
+    {["directory","import"].includes(section)&&<nav aria-label="Assessment workspace" className="admin-workspace-tabs flex flex-wrap gap-3 text-sm"><Link className="rounded-lg border border-blue-300 px-3 py-2 text-blue-700 dark:text-blue-300" aria-current={section==="directory"?"page":undefined} to="/admin/assessments">Assessment Questions</Link><Link className="rounded-lg border border-blue-300 px-3 py-2 text-blue-700 dark:text-blue-300" aria-current={section==="import"?"page":undefined} to="/admin/assessments?section=import">Import questions</Link></nav>}
+    <div className="admin-section-heading"><p className="admin-record-caption">{updated ? <>Last updated <AdminDate value={updated}/></> : "Administrative records"}</p><Button variant="outline" size="sm" disabled={loading||busy} onClick={()=>void load(false).catch(e=>setError("Showing previously loaded records. "+e.message))}>Refresh</Button></div>
     {error&&<p role="alert" className="admin-error">{error}</p>}{notice&&<p role="status" className="admin-panel">{notice}</p>}
     {loading?<LoadingContent layout={section==="import"?"form":"table"} label="Loading administration records..." />:!ready?<Button variant="outline" onClick={()=>void load().catch(e=>setError(e.message))}>Retry loading records</Button>:<>
       {section==="directory"&&<AssessmentDirectory banks={banks} busy={busy} action={action}/>}
       {section==="import"&&(        <section className="admin-panel space-y-4">
-          <AdvancedAssessmentScope />
           <h2 className="text-xl font-semibold">
-            Add Assessment Questions
+            Import questions
           </h2>
-          <p className="text-sm">The preset catalog contains 80 skills. Adding the catalog creates no question banks, approvals or assessment tiers.</p>
-          <AdminConfirm label="Set Up Skill Catalog" title="Initialize missing canonical skill records?" description="This idempotent setup adds or reuses canonical skills. It does not create banks, review approvals or tiers. Use only when catalog initialization is needed." disabled={busy} onConfirm={() => action(
+          <p className="text-sm">Choose a skill, add question data, and preview the questions before importing a draft.</p>
+          <details>
+          <summary className="cursor-pointer">Catalog setup</summary>
+          <AdminConfirm label="Set Up Skill Catalog" title="Initialize missing canonical skill records?" description="This setup adds or reuses canonical skills. It does not create banks, review approvals or tiers." disabled={busy} onConfirm={() => action(
             () => api("/admin/skill-catalog/initialize", { method: "POST", body: "{}" }),
             "Preset skills added or reused. Existing skills and assessment history were retained.",
           )}/>
-          <p className="text-sm">
-            Basic versions use 10 equally weighted multiple-choice questions.
-            Advanced versions use 5–10 applied scenario choices with predefined
-            rubrics. The default threshold is 80%. Published versions are
-            immutable; import another version to revise content or thresholds.
-            No arbitrary questions are generated.
-          </p>
+          </details>
           <AssessmentSkillPicker skills={skills} selectedId={(()=>{try{return JSON.parse(json).skillId||"";}catch{return "";}})()} onSelect={id=>{try{const value=JSON.parse(json);if(!value||typeof value!=="object"||Array.isArray(value))throw new Error("Use a JSON object.");setJson(JSON.stringify({...value,skillId:id},null,2));setError("");}catch{setError("Fix the assessment question data before selecting a skill. Your entered text has been retained.");}}}/>
           <div className="space-y-2">{panelButton("guide","View Import Guide")}<div id="admin-guide-panel" role="region" aria-label="Import Guide" hidden={!panels.guide} className="space-y-3 pt-4">
+            <AdvancedAssessmentScope />
             <p className="text-sm">
               Each item contains kind (MULTIPLE_CHOICE for basic, APPLIED_CHOICE
               for advanced), prompt, competency, rubric, points, and options.
@@ -138,6 +146,21 @@ export default function AssessmentAdminPage() {
             </p>
           </div></div>
           <form onSubmit={e=>e.preventDefault()} className="space-y-3">
+            <label className="grid max-w-md gap-1 text-sm font-medium">Choose a question file
+              <input type="file" accept=".json,application/json" onChange={async event => {
+                const input = event.currentTarget;
+                const file = input.files?.[0];
+                input.value = "";
+                if (!file) return;
+                if (file.size > 1024 * 1024) { setError("Choose a question file under 1 MB."); return; }
+                try {
+                  const contents = await file.text();
+                  setJson(contents);
+                  setError("");
+                  setPanels(old => ({ ...old, advanced: true }));
+                } catch { setError("The question file could not be opened. Choose another file or paste the data."); }
+              }}/>
+            </label>
             <div className="space-y-2">{panelButton("advanced","Advanced Import Options")}<div id="admin-advanced-panel" role="region" aria-label="Advanced Import Options" hidden={!panels.advanced} className="space-y-3 pt-4">
             <label htmlFor="bank-json" className="block font-semibold">
               Assessment Question Data
@@ -150,7 +173,16 @@ export default function AssessmentAdminPage() {
               spellCheck={false}
             />
             </div></div>
-            <AdminConfirm label="Import Draft" disabled={busy} beforeOpen={prepareImport} title={`Import a draft for ${skills.find(s=>s.id===importCandidate?.skillId)?.name||importCandidate?.skillId||"the selected skill"} · ${importCandidate?.level||"level not supplied"}?`} description="Creates a new DRAFT version only. It is unavailable to students until a genuine review and separate publication. No existing version or question is overwritten." onConfirm={()=>action(()=>api("/admin/assessments/versions",{method:"POST",body:JSON.stringify(importCandidate)}),"Draft imported. It remains unavailable to students until validated and published.")}/>
+            <AdminConfirm label="Import Draft" disabled={busy} beforeOpen={prepareImport}
+              title={`Preview draft for ${skills.find(s=>s.id===importCandidate?.skillId)?.name ?? "the selected skill"}`}
+              description="The server validates the draft before saving. Students can take it after a recorded review and separate publication."
+              preview={importCandidate && <section aria-label="Question preview" className="min-w-0 space-y-2 text-sm">
+                <p>{importCandidate.level === "BASIC" ? "Basic" : "Advanced"} · {importCandidate.items.length} questions in the pool</p>
+                <ol className="list-decimal space-y-2 pl-6 [overflow-wrap:anywhere]">
+                  {importCandidate.items.map((item:{prompt:string}, index:number) => <li key={index}>{item.prompt}</li>)}
+                </ol>
+              </section>}
+              onConfirm={()=>action(()=>api("/admin/assessments/versions",{method:"POST",body:JSON.stringify(importCandidate)}),"Draft imported. It remains unavailable to students until validated and published.")}/>
           </form>
         </section>
 )}
@@ -161,9 +193,9 @@ export default function AssessmentAdminPage() {
             stable codes. Empty lists remain unavailable rather than receiving
             guessed values.
           </p>
-          <div className="space-y-2">{panelButton("option","Add Academic Option",true)}<AdminDetailPanel open={panels.option} close={()=>close("option")} restoreFocus={event=>{event.preventDefault();panelRefs.current.option?.focus({preventScroll:true});}} title="Academic Option" description="Add an official department or year level."><div id="admin-option-panel" role="region" aria-label="Academic Option" className="space-y-3 pt-4">{error && <p role="alert" className="admin-error">{error}</p>}{notice && <p role="status">{notice}</p>}
+          <div className="space-y-2">{panelButton("option","Add Academic Option",true)}<AdminDetailPanel compact open={panels.option} close={()=>close("option")} restoreFocus={event=>{event.preventDefault();panelRefs.current.option?.focus({preventScroll:true});}} title="Academic Option" description="Add an official department or year level."><div id="admin-option-panel" role="region" aria-label="Academic Option" className="space-y-3">{error && <p role="alert" className="admin-error">{error}</p>}{notice && <p role="status">{notice}</p>}
           <form
-            className="grid gap-3 sm:grid-cols-2"
+            className="grid gap-3"
             onSubmit={(e) => {
               e.preventDefault();
               void action(
@@ -230,9 +262,9 @@ export default function AssessmentAdminPage() {
                 />
               </label>
             )}
-            <Button disabled={busy}>Add Official Option</Button>
+            <div className="mt-2 flex flex-wrap justify-end gap-2"><Button type="button" variant="outline" aria-label="Close Academic Option" onClick={()=>close("option")}>Cancel</Button><Button disabled={busy}>Add Official Option</Button></div>
           </form>
-          {closeButton("option","Academic Option")}</div></AdminDetailPanel></div>
+          </div></AdminDetailPanel></div>
         </section>
         <section className="admin-panel space-y-4">
           <h2 className="text-xl font-semibold">
@@ -301,19 +333,19 @@ export default function AssessmentAdminPage() {
 </div></details>
           <h3>Programs</h3><label className="block text-sm">Search academic programs<input type="search" value={programSearch} onChange={e=>setProgramSearch(e.target.value)}/></label>
           <div className="admin-scroll" tabIndex={0} aria-label="Scrollable academic program directory">
-            <table className="admin-table admin-academic-table">
+            <table className="admin-table admin-responsive-table" role="table">
               <caption className="sr-only">Academic program directory</caption>
-              <thead><tr><th>Program</th><th>College / department</th><th>Allowed years</th><th>Stored mapping status</th><th>Evidence</th></tr></thead>
-              <tbody>{academicData.programs.filter(p=>`${p.code} ${p.label} ${p.department?.name||""}`.toLowerCase().includes(programSearch.toLowerCase())).map(p=><tr key={p.id}>
-                <td><strong>{p.label}</strong></td>
-                <td>{p.department?.name||"Not assigned"}</td>
-                <td>{descendingAcademicYears(p.yearLevels).reverse().map((y:any)=>y.name).join(", ")||"Not configured"}</td>
-                <td><AdminStatus plain indicator={p.mappingValidatedAt?"check":"dot"} status={p.mappingValidatedAt?"Validation recorded":p.department?"Provisional":"Not recorded"}/>{!p.mappingValidatedAt&&<p className="admin-record-caption">Excluded from WRMR</p>}</td>
-                <td><Button type="button" variant="outline" size="sm" aria-label={`Stored mapping evidence for ${p.label}`} aria-expanded={selectedProgramId===p.id} onClick={event=>programDetail.inspect(p.id,event.currentTarget)}>View details</Button></td>
+              <thead role="rowgroup"><tr role="row"><th scope="col">Program</th><th scope="col">College / department</th><th scope="col">Allowed years</th><th scope="col">Mapping status</th><th scope="col">Evidence</th></tr></thead>
+              <tbody role="rowgroup">{academicData.programs.filter(p=>`${p.code} ${p.label} ${p.department?.name||""}`.toLowerCase().includes(programSearch.toLowerCase())).map(p=><tr role="row" key={p.id}>
+                <td role="cell"><strong>{p.label}</strong></td>
+                <td role="cell" data-label="College / department">{p.department?.name||"Not assigned"}</td>
+                <td role="cell" data-label="Allowed years">{descendingAcademicYears(p.yearLevels).reverse().map((y:any)=>y.name).join(", ")||"Not configured"}</td>
+                <td role="cell" data-label="Mapping status"><AdminStatus plain indicator={p.mappingValidatedAt?"check":"dot"} status={p.mappingValidatedAt?"Validation recorded":p.department?"Provisional":"Not recorded"}/>{!p.mappingValidatedAt&&<p className="admin-record-caption">Excluded from WRMR</p>}</td>
+                <td role="cell"><Button type="button" variant="outline" size="sm" aria-label={`Stored mapping evidence for ${p.label}`} aria-expanded={selectedProgramId===p.id} onClick={event=>programDetail.inspect(p.id,event.currentTarget)}>View details</Button></td>
               </tr>)}</tbody>
             </table>
           </div>
-          <AdminDetailPanel open={!!selectedProgram} close={programDetail.close} restoreFocus={programDetail.restoreFocus} title="Program mapping details" description={selectedProgram?.label ?? "Academic mapping"}>{selectedProgram&&<section aria-label="Program mapping details" className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{selectedProgram.label}</h3><Button type="button" variant="ghost" size="sm" onClick={programDetail.close}>Close program details</Button></div><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt>College / department</dt><dd>{selectedProgram.department?.name||"Not assigned"}</dd></div><div><dt>Eligible year levels</dt><dd>{descendingAcademicYears(selectedProgram.yearLevels).reverse().map((y:any)=>y.name).join(", ")||"Not configured"}</dd></div><div><dt>Stored mapping status</dt><dd>{selectedProgram.mappingValidatedAt?"Validation recorded":selectedProgram.department?"Provisional":"Not recorded"}</dd></div><div><dt>Validation date</dt><dd>{selectedProgram.mappingValidatedAt?<AdminDate value={selectedProgram.mappingValidatedAt}/>:"Not recorded"}</dd></div></dl><p className="text-sm">Recorded evidence is shown as stored; this view does not establish university approval.</p><pre className="whitespace-pre-wrap break-words text-sm">{selectedProgram.mappingNotes||"No mapping evidence supplied."}</pre><details><summary className="cursor-pointer text-sm">Technical review details</summary><p className="mt-2 break-all text-sm">Program ID: {selectedProgram.id} · Mapping version {selectedProgram.mappingVersion} · Reviewer ID: {selectedProgram.mappingValidatedById||"not recorded"}</p></details></section>}</AdminDetailPanel>
+          <AdminDetailPanel open={!!selectedProgram} close={programDetail.close} restoreFocus={programDetail.restoreFocus} title="Program mapping details" description="Department, eligible years and recorded review">{selectedProgram&&<section aria-label="Program mapping details" className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{selectedProgram.label}</h3><Button type="button" variant="ghost" size="sm" onClick={programDetail.close}>Close program details</Button></div><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt>College / department</dt><dd>{selectedProgram.department?.name||"Not assigned"}</dd></div><div><dt>Eligible year levels</dt><dd>{descendingAcademicYears(selectedProgram.yearLevels).reverse().map((y:any)=>y.name).join(", ")||"Not configured"}</dd></div><div><dt>Mapping status</dt><dd>{selectedProgram.mappingValidatedAt?"Validation recorded":selectedProgram.department?"Provisional":"Not recorded"}</dd></div><div><dt>Validation date</dt><dd>{selectedProgram.mappingValidatedAt?<AdminDate value={selectedProgram.mappingValidatedAt}/>:"Not recorded"}</dd></div></dl><p className="text-sm">Recorded evidence is shown as stored; this view does not establish university approval.</p><pre className="whitespace-pre-wrap break-words text-sm">{selectedProgram.mappingNotes||"No mapping evidence supplied."}</pre><p className="text-sm">Reviewed by {selectedProgram.mappingValidatedByName || (selectedProgram.mappingValidatedAt ? "Administrator name unavailable" : "—")}</p><AuditDetails references={[{label:"Program ID",value:selectedProgram.id},{label:"Mapping version",value:String(selectedProgram.mappingVersion ?? "")},{label:"Reviewer ID",value:selectedProgram.mappingValidatedById}]} /></section>}</AdminDetailPanel>
           <h3 className="text-lg font-semibold">Departments and year levels</h3>
           <div className="flex flex-wrap gap-3">{panelButton("department","Change Department")}{panelButton("years","Manage Year Levels")}</div>
           <AdminDetailPanel open={panels.department} close={()=>close("department")} restoreFocus={event=>{event.preventDefault();panelRefs.current.department?.focus({preventScroll:true});}} title="Change Department" description="Review and record the program’s department mapping."><div id="admin-department-panel" role="region" aria-label="Change Department" className="space-y-3 pt-4">{error && <p role="alert" className="admin-error">{error}</p>}{notice && <p role="status">{notice}</p>}<h4 className="font-semibold">Change Department</h4>

@@ -1,5 +1,5 @@
 import { LoadingContent } from "@/app/components/PageSkeleton";
-import { AdminDate, AdminDetailPanel, AdminStatus, useAdminDetail } from "@/app/components/admin/AdminUI";
+import { AdminDate, AdminDetailPanel, AdminStatus, AuditDetails, adminStatusLabel, useAdminDetail } from "@/app/components/admin/AdminUI";
 import { AdminShell } from "@/app/components/admin/AdminShell";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -55,7 +55,7 @@ export default function IntegrityAdminPage() {
   return (
     <AdminShell title="Integrity Review">
       <div className="space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">Repeated-partner evidence review</h2><Button variant="outline" disabled={loading||busy} onClick={()=>void load().catch(e=>setError(e.message))}>Refresh evidence</Button></div>
+        <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold">Repeated-partner evidence review</h2><Button variant="outline" disabled={loading||busy} onClick={()=>void load().catch(e=>setError(e.message))}>Refresh</Button></div>
         <p className="text-sm">
           Repeated exchanges and mutual five-star reviews can be legitimate.
           These signals support human review and are not findings of misconduct.
@@ -156,10 +156,13 @@ export default function IntegrityAdminPage() {
                 · <AdminStatus status={review.status}/>
               </h3>
               {review.details?.events.map((event: any, index: number) => (
-                <p key={index} className="break-words text-sm">
-                  <AdminDate value={event.at}/> · {event.action} · Administrator {event.administratorId}: {event.notes}
-                </p>
+                <section key={index} className="space-y-1 text-sm [overflow-wrap:anywhere]">
+                  <p><AdminDate value={event.at}/> · {adminStatusLabel(String(event.action ?? "Review event"))} · {event.administratorName || "Administrator name unavailable"}</p>
+                  {event.notes && <p className="whitespace-pre-wrap">{event.notes}</p>}
+                </section>
               ))}
+              <AuditDetails references={[{label:"Review ID",value:review.id},...(review.details?.events ?? []).map((event:any,index:number) =>
+                ({label:`Administrator ID for event ${index+1}`,value:event.administratorId}))]} />
               {review.details?.evidence&&<details><summary className="cursor-pointer text-sm font-semibold">Recorded case evidence</summary><pre className="mt-3 rounded-xl bg-slate-100 p-3 text-xs dark:bg-slate-800">{JSON.stringify(review.details.evidence,null,2)}</pre></details>}
               {review.status === "PENDING" && review.details && (
                 <form

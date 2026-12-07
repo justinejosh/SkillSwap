@@ -1,6 +1,7 @@
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import LegalNoticeDialog from "@/app/components/LegalNoticeDialog";
+import GoogleSignIn from "@/app/components/GoogleSignIn";
 import { authenticatedFetch } from "@/app/lib/api";
 import { api } from "@/app/lib/api";
 import { PortfolioContent } from "@/app/pages/PublicProfilePage";
@@ -10,11 +11,7 @@ import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
 import { Card, CardContent } from "@/app/components/ui/card";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@/app/components/ui/avatar";
+import { PersonAvatar } from "@/app/components/ui/avatar";
 import {
   ArrowLeft,
   Star,
@@ -22,7 +19,6 @@ import {
   Save,
   Repeat,
   Users,
-  Camera,
   FileText,
 } from "lucide-react";
 import { API_BASE_URL } from "@/config";
@@ -45,6 +41,11 @@ export default function ProfilePage() {
   const [bio, setBio] = useState("");
   const [gender, setGender] = useState("Prefer not to say");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [googleLinked, setGoogleLinked] = useState(false);
+  const [showGooglePhoto, setShowGooglePhoto] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [photoError, setPhotoError] = useState("");
+  const [photoNotice, setPhotoNotice] = useState("");
 
   const [programId, setProgramId] = useState("");
   const [yearLevelId, setYearLevelId] = useState("");
@@ -55,12 +56,18 @@ export default function ProfilePage() {
   const [profileError, setProfileError] = useState("");
   const [profileNotice, setProfileNotice] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const googlePhotoTrigger = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     fetchUserProfile();
     api("/academic-options")
       .then(setAcademicOptions)
       .catch((e) => setProfileError(e.message));
+    const controller = new AbortController();
+    void api<{ googleLinked?: boolean }>("/auth/methods", { signal: controller.signal })
+      .then(methods => setGoogleLinked(methods.googleLinked === true))
+      .catch(() => { /* Upload and initials remain available. */ });
+    return () => controller.abort();
   }, []);
 
   const fetchUserProfile = async () => {
@@ -117,18 +124,57 @@ export default function ProfilePage() {
     }
   };
 
+  function showSavedPhoto(avatar: string) {
+    setAvatarUrl(avatar);
+    setProfile((current: typeof profile) => current ? { ...current, avatarUrl: avatar } : current);
+    setPhotoNotice(avatar ? "Profile photo saved." : "Your avatar now uses initials.");
+    setShowGooglePhoto(false);
+    try {
+      const current = JSON.parse(localStorage.getItem("knoxite_user") || "{}");
+      if (current.id === profile?.id) localStorage.setItem("knoxite_user", JSON.stringify({ ...current, avatarUrl: avatar }));
+    } catch {}
+  }
+
+  async function savePhoto(avatar: string) {
+    setPhotoBusy(true);
+    setPhotoNotice("");
+    setPhotoError("");
+    try {
+      await api("/profile/update", { method: "PUT", body: JSON.stringify({ avatarUrl: avatar }) });
+      showSavedPhoto(avatar);
+    } catch (error) {
+      setPhotoError(error instanceof Error ? error.message : "Could not save your profile photo.");
+    } finally {
+      setPhotoBusy(false);
+    }
+  }
+
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = "";
     if (!file) return;
 
     if (file.size > 5 * 1024 * 1024) {
-      setProfileError("Please select an image smaller than 5MB.");
+      setPhotoError("Please select an image smaller than 5MB.");
+      return;
+    }
+    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+      setPhotoError("Choose a JPEG, PNG, or WebP image.");
       return;
     }
 
+    const unreadable = () => {
+      setPhotoError("This image could not be opened. Choose another photo.");
+      setPhotoBusy(false);
+    };
+    setPhotoBusy(true);
+    setPhotoError("");
+    setPhotoNotice("");
     const reader = new FileReader();
+    reader.onerror = unreadable;
     reader.onload = (event) => {
       const img = new Image();
+      img.onerror = unreadable;
       img.onload = () => {
         const canvas = document.createElement("canvas");
         const MAX_WIDTH = 400;
@@ -151,10 +197,11 @@ export default function ProfilePage() {
         canvas.width = width;
         canvas.height = height;
         const ctx = canvas.getContext("2d");
-        ctx?.drawImage(img, 0, 0, width, height);
+        if (!ctx) { unreadable(); return; }
+        ctx.drawImage(img, 0, 0, width, height);
 
         const compressedBase64 = canvas.toDataURL("image/jpeg", 0.7);
-        setAvatarUrl(compressedBase64);
+        void savePhoto(compressedBase64);
       };
       img.src = event.target?.result as string;
     };
@@ -181,7 +228,6 @@ export default function ProfilePage() {
           name,
           bio,
           gender,
-          avatarUrl,
           programId,
           yearLevelId,
         }),
@@ -206,7 +252,7 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
+    <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative transition-colors duration-200">
       <div className="sticky top-3 z-30 px-4 sm:px-6">
         <header className="knoxite-student-header max-w-4xl mx-auto">
           <div className="flex items-center gap-2.5">
@@ -253,22 +299,9 @@ export default function ProfilePage() {
             <Card className="border-slate-200/90 dark:border-slate-800 shadow-sm rounded-3xl overflow-hidden bg-white dark:bg-slate-900">
               <CardContent className="pt-6 px-5 sm:px-8 pb-6">
                 <div className="flex flex-col items-center text-center mb-5 pb-5 border-b border-slate-100 dark:border-slate-800">
-                  <div className="relative group mb-3">
-                    <Avatar className="size-24 rounded-2xl border-4 border-white dark:border-slate-800 shadow-md ring-1 ring-slate-200 dark:ring-slate-700">
-                      <AvatarImage src={avatarUrl} className="object-cover" />
-                      <AvatarFallback className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 text-2xl font-black rounded-2xl">
-                        {name ? name.charAt(0).toUpperCase() : "U"}
-                      </AvatarFallback>
-                    </Avatar>
+                  <div className="mb-3">
+                    <PersonAvatar className="size-24 border-4 border-white dark:border-slate-800 shadow-md ring-1 ring-slate-200 dark:ring-slate-700" name={name} src={avatarUrl} />
 
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="absolute -bottom-1 -right-1 bg-blue-600 text-white p-2 rounded-xl shadow-md border-2 border-white dark:border-slate-900 hover:bg-blue-700 transition-colors"
-                      title="Change Avatar"
-                    >
-                      <Camera className="size-3.5" />
-                    </button>
                     <input
                       type="file"
                       ref={fileInputRef}
@@ -284,6 +317,28 @@ export default function ProfilePage() {
                   <p className="text-slate-500 dark:text-slate-400 text-xs font-medium mt-0.5 max-w-full [overflow-wrap:anywhere]">
                     {profile?.email}
                   </p>
+                  <details className="mt-3 w-full max-w-sm">
+                    <summary className="cursor-pointer rounded-md p-2 font-semibold text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-blue-300">Change photo</summary>
+                    <p className="mb-2 text-sm text-muted-foreground">
+                      {/^https:\/\/lh[3-6]\.googleusercontent\.com\//.test(avatarUrl)
+                        ? "Using a Google photo" : avatarUrl ? "Using a profile photo" : "Using initials"}
+                    </p>
+                    <div className="flex flex-wrap justify-center gap-2">
+                      <Button type="button" variant="outline" disabled={photoBusy || showGooglePhoto} onClick={() => fileInputRef.current?.click()}>Upload photo</Button>
+                      {googleLinked && <Button ref={googlePhotoTrigger} type="button" variant="outline" disabled={photoBusy} aria-expanded={showGooglePhoto}
+                        aria-controls={showGooglePhoto ? "profile-google-photo" : undefined}
+                        onClick={() => { setPhotoNotice(""); setPhotoError(""); setShowGooglePhoto(value => !value); }}>
+                        {showGooglePhoto ? "Cancel Google photo" : "Use Google photo"}
+                      </Button>}
+                      <Button type="button" variant="outline" disabled={photoBusy || showGooglePhoto} onClick={() => void savePhoto("")}>Use initials</Button>
+                    </div>
+                    {showGooglePhoto && <div id="profile-google-photo" className="mt-3"><GoogleSignIn onPhoto={avatar => {
+                      showSavedPhoto(avatar);
+                      googlePhotoTrigger.current?.focus({ preventScroll: true });
+                    }} /></div>}
+                    {photoError && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{photoError}</p>}
+                    {photoNotice && <p role="status" className="mt-2 text-sm">{photoNotice}</p>}
+                  </details>
 
                   {/* Unified 3-Column Pipe-Divided Scoreboard */}
                   <div

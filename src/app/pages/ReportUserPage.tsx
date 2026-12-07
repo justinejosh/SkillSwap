@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api, ApiError } from "@/app/lib/api";
 import { Button } from "@/app/components/ui/button";
-import { Avatar, AvatarFallback, AvatarImage } from "@/app/components/ui/avatar";
+import { PersonAvatar } from "@/app/components/ui/avatar";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
 import type { PublicProfile } from "./PublicProfilePage";
 
@@ -158,12 +158,7 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
           <section aria-label="Reported student" className="space-y-2 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/60">
             <h2 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">Reported student</h2>
             {target ? <div className="flex items-center gap-3">
-              <Avatar className="size-11 rounded-xl">
-                <AvatarImage src={target.avatarUrl ?? undefined} alt="" referrerPolicy="no-referrer" className="object-cover" />
-                <AvatarFallback aria-hidden="true" className="rounded-xl bg-blue-100 font-bold text-blue-800 dark:bg-blue-950 dark:text-blue-200">
-                  {target.name.trim()[0].toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
+              <PersonAvatar className="size-11" name={target.name} src={target.avatarUrl} />
               <div className="min-w-0 break-words">
                 <p className="text-sm font-semibold">{target.name}</p>
                 {targetAcademic && <p className="text-xs text-slate-600 dark:text-slate-300">{targetAcademic}</p>}

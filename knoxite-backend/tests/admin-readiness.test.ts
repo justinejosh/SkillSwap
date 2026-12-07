@@ -63,7 +63,7 @@ test("bounded directory query excludes credentials and preserves role/status/sea
       program:{select:{id:true,code:true,label:true,department:{select:{name:true}}}},yearLevel:{select:{id:true,name:true}},
     });
     assert.deepEqual(f.state.avatarQuery,{
-      where:{id:{in:["a","b"]},role:"USER",avatarUrl:{not:null}},select:{id:true},
+      where:{id:{in:["a","b"]},role:"USER",avatarUrl:{not:""}},select:{id:true},
     });
     for (const query of [f.state.directoryQuery,f.state.avatarQuery]) {
       assert.equal(query.select.passwordHash,undefined);

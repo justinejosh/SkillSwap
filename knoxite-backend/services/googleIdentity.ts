@@ -58,10 +58,14 @@ export function eligibleGoogleIdentity(
   // Called only after the backend verifier accepted the signed Google token.
   if (!pilotAccountAllowed(email, config))
     throw new HttpError(403, "This account is not authorized for the local OAuth pilot.");
+  const picture = typeof payload.picture === "string" &&
+    /^https:\/\/lh[3-6]\.googleusercontent\.com\/[\x21-\x7e]+$/.test(payload.picture) &&
+    payload.picture.length <= 2000 ? payload.picture : undefined;
   return {
     subject: payload.sub,
     email,
     hostedDomain: payload.hd.toLowerCase(),
     name: typeof payload.name === "string" ? payload.name.slice(0, 100) : "",
+    ...(picture ? { picture } : {}),
   };
 }

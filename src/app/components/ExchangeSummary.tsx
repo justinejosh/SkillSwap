@@ -1,7 +1,7 @@
 import { currentAccountId } from "@/app/lib/theme";
 import { Link } from "react-router";
 import type { ReactNode } from "react";
-import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
+import { PersonAvatar } from "./ui/avatar";
 
 export function exchangeStatusLabel(status: string) {
   const labels: Record<string, string> = {
@@ -64,10 +64,7 @@ export function ExchangePartner({ person, label = "Your swap partner", status, l
   const name = person?.name || "Partner";
   return <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
     <div className="flex min-w-0 flex-1 basis-36 items-center gap-3">
-      <Avatar className="size-10 shrink-0">
-        <AvatarImage src={person?.avatarUrl || undefined} alt="" referrerPolicy="no-referrer" />
-        <AvatarFallback className="bg-blue-100 font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200">{name[0]}</AvatarFallback>
-      </Avatar>
+      <PersonAvatar className="size-10 shrink-0" name={person?.name} src={person?.avatarUrl} />
       <div className="min-w-0 flex-1">
         <p className="text-xs text-slate-600 dark:text-slate-300">{label}</p>
         {link && person?.id ? <Link to={`/students/${encodeURIComponent(person.id)}`} className="block break-words font-bold hover:underline">{name}</Link>

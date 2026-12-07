@@ -17,11 +17,7 @@ import { useCallback, useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import { Badge } from "@/app/components/ui/badge";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@/app/components/ui/avatar";
+import { PersonAvatar } from "@/app/components/ui/avatar";
 import {
   Dialog,
   DialogContent,
@@ -98,10 +94,7 @@ export default function DashboardPage() {
     setCurrentUserId(user.id);
     setCurrentUserName(user.name || "Student");
     setCurrentUserEmail(user.email || "");
-    setCurrentUserAvatar(
-      user.avatarUrl ||
-        `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.name || "User"}`,
-    );
+    setCurrentUserAvatar(user.avatarUrl || "");
     fetchDashboardData();
   }, [navigate]);
 
@@ -265,12 +258,13 @@ export default function DashboardPage() {
   );
 
   return (
-    <div data-recommendation-page className="knoxite-surface min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
+    <div data-recommendation-page className="knoxite-surface min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 font-sans flex flex-col relative transition-colors duration-200">
       <div className="sticky top-4 z-30 px-4 sm:px-6">
         <header className="knoxite-student-header max-w-7xl mx-auto">
-          <div
-            onClick={() => navigate("/dashboard")}
-            className="flex items-center gap-2.5 cursor-pointer"
+          <Link
+            to="/dashboard"
+            aria-label="Knoxite dashboard"
+            className="flex min-h-11 items-center gap-2.5 rounded-lg focus-visible:outline-2 focus-visible:outline-blue-600"
           >
             <KnoxiteLogo className="size-9" />
             <div className="flex items-baseline gap-2">
@@ -278,15 +272,9 @@ export default function DashboardPage() {
                 Knoxite
               </span>
             </div>
-          </div>
+          </Link>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-2.5">
-            {successMessage && (
-              <Badge className="bg-emerald-600 text-white font-semibold px-3 py-1 rounded-lg mr-2">
-                {successMessage}
-              </Badge>
-            )}
-
             <HelpGuideDialog onReplayTour={() => startTour(true)} />
 
             <DashboardInbox open={inbox} setOpen={panel => { setInbox(panel); if (panel) setIsProfileMenuOpen(false); }} />
@@ -310,15 +298,7 @@ export default function DashboardPage() {
                 className="relative flex items-center justify-center rounded-full motion-safe:transition-transform active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300"
                 title="Account Menu"
               >
-                <Avatar className="size-9 rounded-full ring-2 ring-slate-200/80 dark:ring-slate-700 hover:ring-blue-500 transition-all">
-                  <AvatarImage
-                    src={currentUserAvatar}
-                    className="object-cover"
-                  />
-                  <AvatarFallback className="bg-blue-600 text-white text-xs font-bold">
-                    {currentUserName.charAt(0).toUpperCase()}
-                  </AvatarFallback>
-                </Avatar>
+                <PersonAvatar className="size-9 ring-2 ring-slate-200/80 dark:ring-slate-700 hover:ring-blue-500 transition-all" name={currentUserName} src={currentUserAvatar} />
                 <span className="absolute -bottom-0.5 -right-0.5 size-4 bg-slate-800 dark:bg-slate-700 text-white rounded-full flex items-center justify-center border-2 border-white dark:border-slate-900">
                   <ChevronDown className="size-2.5 stroke-[3]" />
                 </span>
@@ -336,15 +316,7 @@ export default function DashboardPage() {
                     }}
                     className="p-3 rounded-xl hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors cursor-pointer flex items-center gap-3 border-b border-slate-100 dark:border-slate-800"
                   >
-                    <Avatar className="size-11 rounded-full ring-1 ring-slate-200 dark:ring-slate-700 shrink-0">
-                      <AvatarImage
-                        src={currentUserAvatar}
-                        className="object-cover"
-                      />
-                      <AvatarFallback className="bg-blue-600 text-white font-bold">
-                        {currentUserName.charAt(0).toUpperCase()}
-                      </AvatarFallback>
-                    </Avatar>
+                    <PersonAvatar className="size-11 ring-1 ring-slate-200 dark:ring-slate-700 shrink-0" name={currentUserName} src={currentUserAvatar} />
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
                         {currentUserName}
@@ -436,10 +408,10 @@ export default function DashboardPage() {
         </header>
       </div>
 
-      <div className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 pt-8 pb-16 grid grid-cols-1 md:grid-cols-12 gap-8 relative z-10">
-        <aside className="md:col-span-3 space-y-4">
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs">
-            <nav className="flex flex-col gap-1.5">
+      <div className="relative z-10 mx-auto grid w-full max-w-7xl flex-1 grid-cols-1 gap-4 px-4 pt-5 pb-16 sm:px-6 lg:grid-cols-12 lg:gap-8 lg:pt-8">
+        <aside className="min-w-0 lg:col-span-3">
+          <div className="rounded-2xl border border-slate-200/90 bg-white p-2 shadow-xs lg:rounded-3xl lg:p-5 dark:border-slate-800 dark:bg-slate-900">
+            <nav aria-label="Student navigation" className="grid grid-cols-2 gap-1 md:grid-cols-4 lg:grid-cols-1">
               <div>
                 <button
                   id="tour-knoxhub"
@@ -483,7 +455,8 @@ export default function DashboardPage() {
           </div>
         </aside>
 
-        <main className="min-w-0 md:col-span-9 space-y-10">
+        <main className="min-w-0 space-y-6 lg:col-span-9 lg:space-y-10">
+          {successMessage && <p role="status" className="rounded-lg bg-emerald-50 px-4 py-2 font-medium text-emerald-800 [overflow-wrap:anywhere] dark:bg-emerald-950 dark:text-emerald-200">{successMessage}</p>}
           <ExchangeGuide userId={currentUserId} candidates={events.filter(event =>
             event.kind === "accepted" && swaps.some(swap => swap.id === event.swapId && swap.status === "PENDING_AGREEMENT")
           ).map(event => ({ id: event.id, text: "Your partner accepted your request. You can now review your skill swap agreement.", href: event.href, action: "View Agreement" }))} />

@@ -3,15 +3,17 @@ import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
-import { peerIsReciprocal, type PeerMatch } from "@/app/components/MatchCard";
+import { peerIsReciprocal, type PeerMatch, type RecommendationDisclosures } from "@/app/components/MatchCard";
+import { currentAccountId } from "@/app/lib/theme";
 import { studentMessage } from "@/app/lib/studentCopy";
 import { MatchResults } from "@/app/components/MatchResults";
 import {
   KnoxHubSupplyDemand,
+  matchesHubSkill,
   SkillTrendItem,
 } from "@/app/components/KnoxHubSupplyDemand";
-import { useState, useEffect, useMemo, useCallback } from "react";
-import { Link, useNavigate } from "react-router";
+import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { Link, useNavigate, useNavigationType, useSearchParams } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import { Badge } from "@/app/components/ui/badge";
 import { ArrowLeft } from "lucide-react";
@@ -29,6 +31,8 @@ interface RawSkillTrend {
   total?: number;
 }
 
+let previousVisit: { account: string | null; query: string; top: number; cards: Map<string, RecommendationDisclosures> } | undefined;
+
 function normalizeSkillTrends(rawTrends: unknown): SkillTrendItem[] {
   if (!Array.isArray(rawTrends)) return [];
 
@@ -42,15 +46,15 @@ function normalizeSkillTrends(rawTrends: unknown): SkillTrendItem[] {
           ? entry.offered
           : typeof entry.supply === "number"
             ? entry.supply
-            : 0;
+            : null;
       const wanted =
         typeof entry.wanted === "number"
           ? entry.wanted
           : typeof entry.demand === "number"
             ? entry.demand
-            : 0;
+            : null;
       const total =
-        typeof entry.total === "number" ? entry.total : offered + wanted;
+        typeof entry.total === "number" ? entry.total : (offered ?? 0) + (wanted ?? 0);
 
       return {
         key: entry.key || entry.id || `${name.toLowerCase()}-${index}`,
@@ -74,10 +78,45 @@ export default function KnoxHubPage() {
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [viewMode, setViewMode] = useState<"all" | "matches">("all");
-  const [activeSkillFilter, setActiveSkillFilter] = useState<string | null>(
-    null,
-  );
+  const [urlParams, setUrlParams] = useSearchParams();
+  const [params, setParams] = useState(urlParams);
+  const currentParams = useRef(params);
+  const navigationType = useNavigationType();
+  const query = params.toString();
+  const visit = navigationType === "POP" && previousVisit?.query === query && previousVisit.account === currentAccountId()
+    ? previousVisit : undefined;
+  const pendingScroll = useRef(visit?.top);
+  const disclosures = useRef(visit?.cards ?? new Map<string, RecommendationDisclosures>());
+  const viewMode = params.get("view") === "matches" ? "matches" : "all";
+  const activeSkillFilter = params.get("skill");
+  const setFilters = (values: Record<string, string | null>) => {
+    const next = new URLSearchParams(currentParams.current);
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
+    currentParams.current = next;
+    setParams(next);
+    setUrlParams(next, { replace: true, preventScrollReset: true });
+  };
+
+  useEffect(() => {
+    if (navigationType === "POP") {
+      currentParams.current = urlParams;
+      setParams(urlParams);
+    }
+  }, [navigationType, urlParams]);
+
+  useEffect(() => {
+    const top = pendingScroll.current;
+    if (isLoading || error || top === undefined) return;
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo({ top, behavior: "instant" });
+      pendingScroll.current = undefined;
+      previousVisit = undefined;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [isLoading, error]);
 
   const [selectedMatch, setSelectedMatch] = useState<PeerMatch | null>(null);
   const [swapMessage, setSwapMessage] = useState(
@@ -132,33 +171,9 @@ export default function KnoxHubPage() {
   }, [fetchHubListings]);
 
   const filteredMatches = useMemo(() => {
-    const q = (activeSkillFilter || "").toLowerCase().trim();
-
     return matches.filter((peer) => {
-      if (viewMode === "matches") {
-        if (!peerIsReciprocal(peer)) return false;
-        if (!q) return true;
-
-        const mutualOfferedMatch = (peer.matchingOfferedSkills ?? []).some(
-          (s) => s.name?.toLowerCase().includes(q),
-        );
-        const mutualWantedMatch = (peer.matchingWantedSkills ?? []).some(
-          (s) => s.name?.toLowerCase().includes(q),
-        );
-
-        return mutualOfferedMatch || mutualWantedMatch;
-      }
-
-      if (!q) return true;
-
-      const offeredMatch = (peer.offeredSkills ?? []).some((s) =>
-        s.name?.toLowerCase().includes(q),
-      );
-      const wantedMatch = (peer.wantedSkills ?? []).some((s) =>
-        s.name?.toLowerCase().includes(q),
-      );
-
-      return offeredMatch || wantedMatch;
+      if (viewMode === "matches" && !peerIsReciprocal(peer)) return false;
+      return !activeSkillFilter || matchesHubSkill(peer, activeSkillFilter, viewMode === "matches");
     });
   }, [matches, viewMode, activeSkillFilter]);
 
@@ -250,7 +265,10 @@ export default function KnoxHubPage() {
         </header>
       </div>
 
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 pt-6 pb-20 space-y-5 relative z-10">
+      <main className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 pt-6 pb-20 space-y-5 relative z-10" onClickCapture={event => {
+        if (event.target instanceof Element && event.target.closest('a[href^="/students/"]'))
+          previousVisit = { account: currentAccountId(), query, top: window.scrollY, cards: new Map(disclosures.current) };
+      }}>
         {isLoading ? (
           <KnoxHubSkeleton />
         ) : (
@@ -265,9 +283,11 @@ export default function KnoxHubPage() {
                 skillTrends={skillTrends}
                 matches={matches}
                 activeSkillFilter={activeSkillFilter}
-                onSelectSkill={setActiveSkillFilter}
+                onSelectSkill={value => setFilters({ skill: value })}
                 viewMode={viewMode}
-                onViewModeChange={setViewMode}
+                onViewModeChange={value => setFilters({ view: value === "all" ? null : value })}
+                filters={params}
+                onFiltersChange={setFilters}
               />
             )}
 
@@ -297,7 +317,8 @@ export default function KnoxHubPage() {
                 idPrefix="hub-matches"
                 mode={viewMode === "matches" ? "matches" : "hub"}
                 skillFilter={activeSkillFilter || ""}
-                onClearSkillFilter={() => setActiveSkillFilter(null)}
+                onClearSkillFilter={() => setFilters({ skill: null })}
+                disclosures={disclosures.current}
               />
             )}
 

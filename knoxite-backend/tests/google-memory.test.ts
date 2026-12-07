@@ -12,7 +12,7 @@ import { googleTestEnvironment } from "./googleFixture";
 
 async function fixture(extra: NodeJS.ProcessEnv = {}, deliver?: (email: string, link: string, purpose?: string) => Promise<void>) {
   const config = loadConfig({ ...googleTestEnvironment(), INSTITUTION_EMAIL_DOMAINS: "student.fatima.edu.ph", ...(extra.NODE_ENV==="production"?{SESSION_TIMEOUTS_ENABLED:"true",REGISTRATION_NOTICE_APPROVED:"true",REGISTRATION_NOTICE_VERSION:"TEST_NOTICE_v1"}:{}), ...extra });
-  const state: Record<string, any[]> = { user: [], externalIdentity: [], googleAuthChallenge: [], authSession: [], registrationConsent: [], emailVerificationToken: [] };
+  const state: Record<string, any[]> = { user: [], externalIdentity: [], googleAuthChallenge: [], authSession: [], registrationConsent: [], emailVerificationToken: [], adminAudit: [] };
   function matches(row: any, where: any): boolean {
     return Object.entries(where || {}).every(([key, value]: [string, any]) => {
       if (key === "OR") return value.some((v: any) => matches(row, v));
@@ -75,9 +75,12 @@ async function fixture(extra: NodeJS.ProcessEnv = {}, deliver?: (email: string, 
     const r = await fetch(base + path, { method, headers: { Origin: origin, ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: r.status, data: await r.json() as any };
   }
-  async function start(linkToken?: string, changes: any = {}, suppliedPassword = password) {
+  async function start(linkToken?: string, changes: any = {}, suppliedPassword = password, photo = false) {
     const browserProof = randomBytes(32).toString("base64url");
-    const started = await call(linkToken ? "/auth/google/link/challenge" : "/auth/google/challenge", { browserProofHash: createHash("sha256").update(browserProof).digest("hex"), ...(linkToken ? { currentPassword: suppliedPassword } : {}) }, linkToken);
+    const started = await call(photo ? "/auth/google/photo/challenge" : linkToken ? "/auth/google/link/challenge" : "/auth/google/challenge", {
+      browserProofHash: createHash("sha256").update(browserProof).digest("hex"),
+      ...(linkToken && !photo ? { currentPassword: suppliedPassword } : {}),
+    }, linkToken);
     if (started.status !== 200) return { failed: started };
     const credential = randomUUID();
     credentials.set(credential, { sub: "synthetic-workspace-subject", iss: "https://accounts.google.com", aud: config.google.clientId, iat: Math.floor(Date.now()/1000), exp: Math.floor(Date.now()/1000)+3600, email, email_verified: true, hd: config.google.hostedDomains[0], nonce: started.data.nonce, ...changes });
@@ -90,6 +93,42 @@ async function fixture(extra: NodeJS.ProcessEnv = {}, deliver?: (email: string, 
     async close() { server.close(); await once(server, "close"); },
   };
 }
+
+test("verified Google photos honor initials, uploads, moderation, and the exact linked subject", async () => {
+  const f = await fixture();
+  const picture = "https://lh3.googleusercontent.com/synthetic-picture";
+  const upload = "data:image/png;base64,iVBORw0KGgo=";
+  try {
+    const account = await f.local({ avatarUrl: null });
+    await f.db.externalIdentity.create({ data: { provider: "GOOGLE", subject: "synthetic-workspace-subject", userId: account.id } });
+    const googleLogin = async () => f.call("/auth/google/login", (await f.start(undefined, { picture })).body);
+    const firstLogin = await googleLogin();
+    assert.equal(firstLogin.status, 200);
+    assert.equal(firstLogin.data.user.avatarUrl, picture);
+    const session = firstLogin.data.token;
+    assert.equal((await f.call("/profile/update", { avatarUrl: upload }, session, "PUT")).status, 200);
+    assert.equal((await googleLogin()).data.user.avatarUrl, upload);
+    assert.equal((await f.call("/profile/update", { avatarUrl: "" }, session, "PUT")).status, 200);
+    assert.equal((await googleLogin()).data.user.avatarUrl, "");
+
+    const unrelated = await f.start(session, { picture, sub: "unlinked-subject" }, f.password, true);
+    assert.equal((await f.call("/auth/google/photo", unrelated.body, session)).status, 403);
+    assert.equal(f.state.user[0].avatarUrl, "");
+    const noPhoto = await f.start(session, { picture: "https://example.invalid/untrusted" }, f.password, true);
+    assert.equal((await f.call("/auth/google/photo", noPhoto.body, session)).status, 422);
+    const linked = await f.start(session, { picture }, f.password, true);
+    const chosen = await f.call("/auth/google/photo", linked.body, session);
+    assert.equal(chosen.status, 200);
+    assert.equal(chosen.data.avatarUrl, picture);
+    assert.equal((await f.call("/auth/google/photo", linked.body, session)).status, 422);
+
+    await f.db.user.update({ where: { id: account.id }, data: { avatarUrl: null } });
+    await f.db.adminAudit.create({ data: { subjectUserId: account.id, action: "REMOVE_PROFILE_PICTURE" } });
+    assert.equal((await googleLogin()).data.user.avatarUrl, null);
+    assert.equal(f.state.externalIdentity.length, 1);
+    assert.equal(f.state.user.length, 1);
+  } finally { await f.close(); }
+});
 
 test("one campus IP completes 100 registrations, email verifications and logins in five minutes", { timeout: 300_000 }, async (t) => {
   const verification = new Map<string, string>(), recovery = new Map<string, string>();

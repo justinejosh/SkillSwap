@@ -12,3 +12,41 @@
 .knoxite-student-back {
   @apply size-9 shrink-0 rounded-xl;
 }
+
+:root { --viewport-height: 100vh; }
+@supports (height: 100dvh) { :root { --viewport-height: 100dvh; } }
+
+[data-slot="dialog-content"], [data-slot="alert-dialog-content"] {
+  top: calc(var(--visible-top, 0px) + var(--visible-height, var(--viewport-height)) / 2);
+  max-height: calc(var(--visible-height, var(--viewport-height)) - 2rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
+}
+[data-slot="dialog-content"] [data-slot="dialog-header"] { padding-inline-end: 1.75rem; }
+[data-slot="sheet-content"] {
+  max-height: var(--visible-height, var(--viewport-height));
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  padding-bottom: max(1rem, env(safe-area-inset-bottom));
+}
+[data-slot="sheet-content"][data-side="left"], [data-slot="sheet-content"][data-side="right"] {
+  top: var(--visible-top, 0px);
+  bottom: auto;
+  height: var(--visible-height, var(--viewport-height));
+}
+
+@media (pointer: coarse), (max-width: 639px) {
+  .knoxite-student-back { width: 44px; height: 44px; }
+  [data-slot="input"], [data-slot="textarea"], [data-slot="select-trigger"] { font-size: 1rem; }
+  nav[aria-label="Student navigation"] button { min-height: 44px; }
+}
+@media (max-height: 560px) and (orientation: landscape) {
+  .sticky:has(> .knoxite-student-header) { position: relative; top: auto; }
+}
+.knoxite-chat-viewport {
+  height: var(--visible-height, var(--viewport-height));
+  top: var(--visible-top, 0px);
+  padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
+  padding-bottom: env(safe-area-inset-bottom);
+}

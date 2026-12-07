@@ -137,7 +137,7 @@ test("Chat composition keeps newlines and rejected drafts at all requested width
   const { log, input, posts } = await chat(page);
   const send = page.getByRole("button", { name: "Send message" });
   await expect(send).toBeDisabled();
-  for (const width of [320,360,375,390,430,768,1280]) {
+  for (const width of [320,360,375,390,430,768,820,1024,1280,1440]) {
     await page.setViewportSize({ width, height: 600 });
     await expect(send).toBeInViewport();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -156,7 +156,11 @@ test("Chat composition keeps newlines and rejected drafts at all requested width
   await expect(input).toHaveValue(draft);
   await input.evaluate(node => node.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true })));
   expect(posts).toHaveLength(0);
-  await input.press("Enter");
+  if (await page.evaluate(() => matchMedia("(pointer: coarse)").matches)) {
+    await send.click();
+  } else {
+    await input.press("Enter");
+  }
   await expect(page.getByRole("alert")).toContainText("Revise the message");
   await expect(input).toHaveValue(draft);
   await send.click();
@@ -180,14 +184,40 @@ test("Chat composition keeps newlines and rejected drafts at all requested width
   })).toEqual({ insideCard: true, insideViewport: true, clickable: true });
 });
 
-test("Chat polling preserves older-message scroll and offers a jump to latest", async ({ page }) => {
+test("chat composer stays inside an offset visible viewport while retaining focus and draft", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const { input, posts } = await chat(page);
+  const send = page.getByRole("button", { name: "Send message" });
+  await input.fill("Synthetic keyboard draft");
+  await input.focus();
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, {
+      height: { configurable: true, value: 360 },
+      offsetTop: { configurable: true, value: 56 },
+    });
+    viewport.dispatchEvent(new Event("resize"));
+  });
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("Synthetic keyboard draft");
+  await expect.poll(async () => (await send.boundingBox())!.y).toBeGreaterThan(56);
+  const target = (await send.boundingBox())!;
+  expect(target.y + target.height).toBeLessThanOrEqual(416);
+  expect(posts).toHaveLength(0);
+});
+
+test("Chat polling preserves older-message scroll and offers a jump to latest", async ({ page, browserName, isMobile }) => {
   const { log, messages } = await chat(page);
   await expect(log.getByText("Synthetic message 31", { exact: true })).toBeInViewport();
   await log.focus();
   await page.keyboard.press("Home");
   await expect.poll(() => log.evaluate(el => el.scrollTop)).toBe(0);
-  await log.hover();
-  await page.mouse.wheel(0, 180);
+  if (browserName === "webkit" && isMobile) {
+    await log.evaluate(el => el.scrollBy({ top: 180, behavior: "instant" }));
+  } else {
+    await log.hover();
+    await page.mouse.wheel(0, 180);
+  }
   await expect.poll(() => log.evaluate(el => el.scrollTop)).toBeGreaterThan(0);
   const original = log.getByText("Synthetic message 0", { exact: true });
   const offset = (await original.boundingBox())!.y - (await log.boundingBox())!.y;

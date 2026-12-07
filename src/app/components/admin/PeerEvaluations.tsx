@@ -3,8 +3,7 @@ import { Star } from "lucide-react";
 import { api } from "@/app/lib/api";
 import { LoadingContent } from "../PageSkeleton";
 import { Button } from "../ui/button";
-import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
-import { AdminDate, AdminDetailPanel, AdminPager, AdminStatus, useAdminDetail } from "./AdminUI";
+import { AdminDate, AdminDetailPanel, AdminPager, AdminStatus, AuditDetails, adminStatusLabel, useAdminDetail } from "./AdminUI";
 
 interface Evaluation {
   id: string; rating: number; comment: string | null; createdAt: string; isValidated: boolean; countedInOverview: boolean;
@@ -32,11 +31,11 @@ export function PeerEvaluations({ refreshKey }: { refreshKey: number }) {
   const control = "grid min-w-0 flex-1 basis-36 gap-2";
   return <section className="admin-panel space-y-4" aria-label="Student evaluation directory">
     <h2 className="text-lg font-semibold">Student feedback</h2>
-    <details><summary>What counts as a validated evaluation</summary><p className="text-sm text-slate-600 dark:text-slate-300">The Overview count includes validated evaluations on completed, integrity-verified exchanges. These are review submissions, not unique students. Evaluations are read-only.</p></details>
+    <details><summary>Which reviews count?</summary><p className="text-sm text-slate-600 dark:text-slate-300">Dashboard totals count validated reviews on completed exchanges that passed integrity checks. Each review is counted separately. Evaluations are read-only.</p></details>
     <div className="admin-filters">
       <div className={control}><label htmlFor={`${id}-search`}>Search student names</label><input id={`${id}-search`} type="search" maxLength={100} value={filters.search} onChange={e => filter("search", e.target.value)} /></div>
       <div className={control}><label htmlFor={`${id}-rating`}>Rating</label><select id={`${id}-rating`} value={filters.rating} onChange={e => filter("rating", e.target.value)}><option value="">All ratings</option>{[5, 4, 3, 2, 1].map(n => <option key={n} value={n}>{n} {n === 1 ? "star" : "stars"}</option>)}</select></div>
-      <div className={control}><label htmlFor={`${id}-validation`}>Validation status</label><select id={`${id}-validation`} value={filters.validation} onChange={e => filter("validation", e.target.value)}><option value="COUNTED">Included in Overview</option><option value="VALIDATED">Validated — all exchanges</option><option value="UNVALIDATED">Not validated</option><option value="ALL">All evaluations</option></select></div>
+      <div className={control}><label htmlFor={`${id}-validation`}>Validation status</label><select id={`${id}-validation`} value={filters.validation} onChange={e => filter("validation", e.target.value)}><option value="COUNTED">Included in dashboard totals</option><option value="VALIDATED">Validated — all exchanges</option><option value="UNVALIDATED">Not validated</option><option value="ALL">All evaluations</option></select></div>
       <div className={control}><label htmlFor={`${id}-sort`}>Order evaluations</label><select id={`${id}-sort`} value={filters.sort} onChange={e => filter("sort", e.target.value)}><option value="newest">Newest first</option><option value="oldest">Oldest first</option></select></div>
     </div>
     {filters.validation !== "COUNTED" && <p className="text-sm text-slate-600 dark:text-slate-300">This view may include evaluations outside the Overview count. Each record shows its stored validation status.</p>}
@@ -53,7 +52,7 @@ export function PeerEvaluations({ refreshKey }: { refreshKey: number }) {
       <AdminPager page={data.page} total={data.total} pageSize={data.pageSize} onPage={setPage} />
     </>}
     <AdminDetailPanel open={!!review} close={detail.close} restoreFocus={detail.restoreFocus} title="Evaluation details" description="Read the feedback and exchange context.">
-      {review && <div className="space-y-3"><p><strong>{review.reviewer.name}</strong> reviewed <strong>{review.reviewee.name}</strong></p><p>Rating: {review.rating} / 5 · <AdminDate value={review.createdAt} /></p><p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{review.comment?.trim() || "No written feedback."}</p><div className="admin-panel space-y-2"><h3>Skill exchange</h3><p className="break-words">{review.swap.offeredSkill.name} ⇄ {review.swap.wantedSkill.name}</p><Popover><PopoverTrigger asChild><button type="button" className="admin-minimal-action mt-1 text-left text-xs text-slate-600 underline-offset-2 hover:underline dark:text-slate-300" aria-label={`View full exchange ID ${review.swap.id.slice(0, 8)}`}>Exchange {review.swap.id.slice(0, 8)}</button></PopoverTrigger><PopoverContent aria-label="Full exchange ID" className="admin-id-popover w-72 max-w-[calc(100vw-2rem)] text-sm data-[state=open]:animate-none data-[state=closed]:animate-none"><p className="font-medium">Full exchange ID</p><p className="mt-1 select-text break-all font-mono text-xs">{review.swap.id}</p></PopoverContent></Popover><p className="mt-1 text-xs capitalize text-slate-600 dark:text-slate-300">{review.swap.status.replaceAll("_", " ").toLowerCase()}</p></div></div>}
+      {review && <div className="space-y-3 [overflow-wrap:anywhere]"><p><strong>{review.reviewer.name}</strong> reviewed <strong>{review.reviewee.name}</strong></p><p>Rating: {review.rating} / 5 · <AdminDate value={review.createdAt} /></p><p className="whitespace-pre-wrap">{review.comment?.trim() ? review.comment : "No written feedback."}</p><section><h3 className="font-semibold">Skill exchange</h3><p>{review.swap.offeredSkill.name} ⇄ {review.swap.wantedSkill.name}</p><p className="text-sm text-slate-600 dark:text-slate-300">{adminStatusLabel(review.swap.status)}</p></section><AuditDetails references={[{label:"Exchange ID",value:review.swap.id}]}/></div>}
     </AdminDetailPanel>
   </section>;
 }

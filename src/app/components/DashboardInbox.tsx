@@ -5,7 +5,7 @@ import { activityTime, NotificationActivity } from "./NotificationActivity";
 import { useStudentNotices } from "./StudentNotifications";
 import { Button } from "./ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
-import { Avatar, AvatarFallback, AvatarImage } from "./ui/avatar";
+import { PersonAvatar } from "./ui/avatar";
 
 export type InboxPanel = "chat" | "activity" | null;
 
@@ -26,7 +26,7 @@ export function DashboardInbox({ open, setOpen }: { open: InboxPanel; setOpen: (
     <PopoverTrigger asChild>
       <Button id={kind === "chat" ? "tour-nav-messages" : "tour-nav-notifications"}
         title={title} aria-label={count ? `${title}, ${count} unread` : title}
-        variant="ghost" size="icon" className="relative size-9 rounded-xl text-slate-600 dark:text-slate-300">
+        variant="ghost" size="icon" className="relative size-11 rounded-xl text-slate-600 sm:size-9 dark:text-slate-300">
         <Icon aria-hidden="true" className="size-5 md:size-6" />
         {!!count && <span aria-hidden="true" className="absolute -top-0.5 -right-0.5 min-w-4 rounded-full bg-rose-700 px-1 text-[10px] font-bold text-white">{count > 99 ? "99+" : count}</span>}
       </Button>
@@ -57,10 +57,7 @@ export function DashboardInbox({ open, setOpen }: { open: InboxPanel; setOpen: (
               to={`/chat?partnerId=${encodeURIComponent(entry.partner.id)}&swapId=${encodeURIComponent(entry.swapId)}`}
               onClick={() => setOpen(null)}
               className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-2 focus-visible:outline-2">
-              <Avatar className="size-9">
-                <AvatarImage referrerPolicy="no-referrer" src={entry.partner.avatarUrl || undefined} alt="" />
-                <AvatarFallback>{entry.partner.name[0]}</AvatarFallback>
-              </Avatar>
+              <PersonAvatar className="size-9" name={entry.partner.name} src={entry.partner.avatarUrl} />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-sm font-semibold">{entry.partner.name}</span>
                 <span className="block truncate text-xs">{entry.preview || "Start a conversation"}</span>

@@ -1,12 +1,14 @@
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
-import { ReactNode, useState } from "react";
+import { ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { Menu, Moon, Sun, LogOut, LayoutDashboard, ChartNoAxesCombined, Star, Users, BookOpenCheck, MessagesSquare, Flag, Trophy, ShieldCheck, GraduationCap, ChevronRight } from "lucide-react";
+import { Menu, Moon, Sun, LogOut, LayoutDashboard, ChartNoAxesCombined, Star, Users, BookOpenCheck, MessagesSquare, Flag, Trophy, ShieldCheck, GraduationCap, UserRound } from "lucide-react";
 import { useAccountTheme } from "@/app/lib/theme";
 import { logoutSession } from "@/app/lib/api";
 import { Button } from "@/app/components/ui/button";
-import { AdminConfirm } from "./AdminUI";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
+import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/app/components/ui/sheet";
+import { Popover, PopoverContent, PopoverTrigger } from "@/app/components/ui/popover";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/app/components/ui/alert-dialog";
 
 export const adminNavigation = [
   ["Overview", "/admin-dashboard"], ["Analytics & Trends", "/admin-dashboard?section=analytics"],
@@ -20,26 +22,56 @@ const navigationIcons = [LayoutDashboard, ChartNoAxesCombined, Star, Users, Book
 export function AdminShell({title,children}:{title:string;children:ReactNode}) {
   const administrator = useVerifiedUser();
   const [open,setOpen]=useState(false),[error,setError]=useState("");
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const accountTrigger = useRef<HTMLButtonElement>(null);
   const [dark,toggle]=useAccountTheme();const location=useLocation(),navigate=useNavigate();
   const section=new URLSearchParams(location.search).get("section");
+  useEffect(() => {
+    const wide = window.matchMedia("(min-width: 64rem)");
+    const closeOnWide = () => { if (wide.matches) setOpen(false); };
+    wide.addEventListener("change", closeOnWide);
+    return () => wide.removeEventListener("change", closeOnWide);
+  }, []);
+  const navigation = () => <nav aria-label="Admin navigation" className="space-y-1">
+    {adminNavigation.map(([label,href],index)=>{const Icon=navigationIcons[index];const target=new URL(href,"http://admin.local"),active=location.pathname===target.pathname&&((section||"")===(target.searchParams.get("section")||"")||(href==="/admin/assessments"&&section==="import"));return <Link key={href} to={href} tabIndex={0} onClick={()=>setOpen(false)} aria-current={active?"page":undefined} className="admin-nav-link flex items-center gap-3 rounded-xl"><Icon className="size-[18px] shrink-0" aria-hidden="true"/><span>{label}</span></Link>;})}
+  </nav>;
   return <div className="admin-console knoxite-surface min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
-    <div className="mx-auto grid max-w-[1600px] md:grid-cols-[250px_minmax(0,1fr)]">
-      <aside className="admin-sidebar border-b border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900 md:sticky md:top-0 md:h-screen md:overflow-y-auto md:border-b-0 md:border-r">
-        <div className="flex items-center justify-between gap-3"><Link to="/admin-dashboard" className="admin-brand flex items-center gap-3 text-lg font-bold"><KnoxiteLogo className="size-[42px]" />Knoxite<span className="sr-only"> administration</span></Link><Button variant="outline" size="icon" className="size-11 md:hidden" aria-label="Administrator navigation" aria-expanded={open} aria-controls="admin-navigation" onClick={()=>setOpen(!open)}><Menu className="size-4"/></Button></div>
-        <p className="mt-3 text-xs font-semibold text-slate-600 dark:text-slate-300">ADMINISTRATION</p>
-        <nav id="admin-navigation" aria-label="Admin navigation" className={`${open?"block":"hidden"} mt-4 space-y-1 md:block`}>
-          {adminNavigation.map(([label,href],index)=>{const Icon=navigationIcons[index];const target=new URL(href,"http://admin.local"),active=location.pathname===target.pathname&&((section||"")===(target.searchParams.get("section")||"")||(href==="/admin/assessments"&&section==="import"));return <Link key={href} to={href} onClick={()=>setOpen(false)} aria-current={active?"page":undefined} className="admin-nav-link flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium focus-visible:outline-2 focus-visible:outline-blue-600"><Icon className="size-[18px] shrink-0" aria-hidden="true"/><span>{label}</span></Link>;})}
-        </nav>
+    <div className="mx-auto grid max-w-[1600px] lg:grid-cols-[220px_minmax(0,1fr)]">
+      <aside className="admin-sidebar hidden border-r lg:sticky lg:top-0 lg:block lg:h-dvh lg:overflow-y-auto">
+        <Link to="/admin-dashboard" className="admin-brand flex items-center gap-3 font-bold"><KnoxiteLogo className="size-10" />Knoxite<span className="sr-only"> administration</span></Link>
+        <div className="mt-5">{navigation()}</div>
       </aside>
       <div className="min-w-0">
-        <header className="admin-header flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-slate-900 sm:px-6">
-          <div className="min-w-0"><nav aria-label="Breadcrumb" className="admin-breadcrumb text-xs text-slate-600 dark:text-slate-300"><Link to="/admin-dashboard">Administration</Link><ChevronRight className="size-3" aria-hidden="true"/><span>{title}</span></nav><h1 className="mt-2 break-words text-2xl font-bold">{title}</h1></div>
-          <div className="admin-header-actions flex flex-wrap items-center gap-2"><Button variant="outline" size="sm" aria-pressed={dark} onClick={toggle}>{dark?<Sun className="mr-1 size-4"/>:<Moon className="mr-1 size-4"/>}Dark Mode</Button><AdminConfirm label="Sign Out" title="Sign out of Knoxite?" description="Your current session will be revoked by the server." onConfirm={async()=>{setError("");try{await logoutSession();navigate("/login");}catch(e){setError(e instanceof Error?e.message:"Sign out was not confirmed. Please retry.");}}} icon={<LogOut className="mr-1 size-4"/>}/></div>
-          {administrator?.role === "ADMIN" && <div className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-            <p className="admin-record-caption [overflow-wrap:anywhere]">Signed in as <strong>{administrator.name}</strong></p>
-            <Link to="/security" aria-current={location.pathname === "/security" ? "page" : undefined}
-              className="inline-flex items-center gap-1.5 rounded text-blue-700 hover:underline dark:text-blue-300"><ShieldCheck size={15} aria-hidden="true" />Account Security</Link>
-          </div>}
+        <header className="admin-header grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-b px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_auto]">
+          <Sheet open={open} onOpenChange={setOpen}>
+            <SheetTrigger asChild><Button variant="outline" size="icon" className="size-11 lg:hidden" aria-label="Administrator navigation"><Menu className="size-5"/></Button></SheetTrigger>
+            <SheetContent side="left" className="admin-console admin-detail-panel w-[min(20rem,100%)] overflow-y-auto p-4" onCloseAutoFocus={event=>{if(window.matchMedia("(min-width: 64rem)").matches){event.preventDefault();document.getElementById("admin-page-title")?.focus({preventScroll:true});}}}>
+              <SheetTitle className="pr-12 text-lg">Knoxite administration</SheetTitle>
+              <SheetDescription className="sr-only">Choose an admin page.</SheetDescription>
+              {navigation()}
+            </SheetContent>
+          </Sheet>
+          <h1 id="admin-page-title" tabIndex={-1} className="min-w-0 [overflow-wrap:anywhere]">{title}</h1>
+          <Popover open={accountOpen} onOpenChange={setAccountOpen}>
+            <PopoverTrigger asChild><Button ref={accountTrigger} type="button" variant="outline" aria-label="Administrator account" className="size-11 px-2 sm:w-auto sm:max-w-48"><UserRound aria-hidden="true"/><span className="hidden truncate sm:inline">{administrator?.name || "Account"}</span></Button></PopoverTrigger>
+            <PopoverContent onCloseAutoFocus={event=>{if(confirmSignOut)event.preventDefault();}} align="end" className="admin-console admin-account-popover w-64 max-w-[calc(100vw-2rem)] space-y-2">
+              <p className="text-sm [overflow-wrap:anywhere]">Signed in as <strong>{administrator?.name}</strong></p>
+              <Link to="/security" tabIndex={0} className="flex min-h-11 items-center gap-2 rounded-md text-sm text-blue-700 hover:underline dark:text-blue-300"><ShieldCheck size={16} aria-hidden="true"/>Account Security</Link>
+              <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" size="sm" className="min-h-11" aria-pressed={dark} onClick={toggle}>{dark?<Sun className="size-4"/>:<Moon className="size-4"/>}Dark Mode</Button><Button type="button" variant="outline" size="sm" className="min-h-11" onClick={()=>{setAccountOpen(false);setConfirmSignOut(true);}}><LogOut className="size-4"/>Sign Out</Button></div>
+            </PopoverContent>
+          </Popover>
+          <AlertDialog open={confirmSignOut} onOpenChange={open=>{if(!signingOut)setConfirmSignOut(open);}}>
+            <AlertDialogContent className="admin-dialog" onCloseAutoFocus={event=>{event.preventDefault();accountTrigger.current?.focus({preventScroll:true});}}>
+              <AlertDialogHeader><AlertDialogTitle>Sign out of Knoxite?</AlertDialogTitle><AlertDialogDescription>Your current session will be revoked by the server.</AlertDialogDescription></AlertDialogHeader>
+              <AlertDialogFooter><AlertDialogCancel disabled={signingOut}>Cancel</AlertDialogCancel><Button disabled={signingOut} onClick={async()=>{
+                setSigningOut(true);setError("");
+                try{await logoutSession();navigate("/login");}catch(e){setError(e instanceof Error?e.message:"Sign out was not confirmed. Please retry.");}
+                finally{setSigningOut(false);setConfirmSignOut(false);}
+              }}>{signingOut?"Working...":"Confirm"}</Button></AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </header>
         <main id="admin-content" className="admin-content min-w-0 space-y-5 p-4 sm:p-6">{error&&<p role="alert" className="admin-error">{error}</p>}{children}</main>
       </div>

@@ -16,11 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/app/components/ui/card";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@/app/components/ui/avatar";
+import { PersonAvatar } from "@/app/components/ui/avatar";
 import {
   Dialog,
   DialogContent,
@@ -637,18 +633,7 @@ export default function SwapAgreementPage() {
             </CardHeader>
             <CardContent className="pt-6 space-y-4">
               <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800">
-                <Avatar className="size-12 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700 shrink-0">
-                  <AvatarImage
-                    src={
-                      participants.me.avatarUrl ||
-                      `https://api.dicebear.com/7.x/avataaars/svg?seed=${participants.me.name}`
-                    }
-                    className="object-cover"
-                  />
-                  <AvatarFallback className="bg-slate-900 dark:bg-slate-700 text-white font-bold rounded-xl text-xs">
-                    {participants.me.name?.[0] || "Y"}
-                  </AvatarFallback>
-                </Avatar>
+                <PersonAvatar className="size-12 ring-1 ring-slate-200 dark:ring-slate-700 shrink-0" name={participants.me.name} src={participants.me.avatarUrl} />
                 <div className="min-w-0 flex-1">
                   <span className="text-[10px] font-bold uppercase tracking-widest text-blue-600 dark:text-blue-400 block">
                     You
@@ -669,18 +654,7 @@ export default function SwapAgreementPage() {
               </div>
 
               <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800">
-                <Avatar className="size-12 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700 shrink-0">
-                  <AvatarImage
-                    src={
-                      participants.partner.avatarUrl ||
-                      `https://api.dicebear.com/7.x/avataaars/svg?seed=${participants.partner.name}`
-                    }
-                    className="object-cover"
-                  />
-                  <AvatarFallback className="bg-blue-600 text-white font-bold rounded-xl text-xs">
-                    {participants.partner.name?.[0] || "P"}
-                  </AvatarFallback>
-                </Avatar>
+                <PersonAvatar className="size-12 ring-1 ring-slate-200 dark:ring-slate-700 shrink-0" name={participants.partner.name} src={participants.partner.avatarUrl} />
                 <div className="min-w-0 flex-1">
                   <span className="text-[10px] font-bold uppercase tracking-widest text-emerald-600 dark:text-emerald-400 block">
                     Student Partner

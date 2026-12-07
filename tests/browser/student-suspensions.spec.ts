@@ -61,7 +61,7 @@ async function completeForm(page: Page) {
   await d.getByRole("combobox", { name: /^Suspension reason/ }).selectOption("OTHER");
   await d.getByLabel("Explain Other", { exact: true }).fill("Synthetic reviewed reason");
   await d.getByRole("combobox", { name: /^Suspension duration/ }).selectOption({ label: "7 days" });
-  await d.getByRole("textbox", { name: "Student-facing explanation", exact: true }).fill(notice.explanation);
+  await d.getByRole("textbox", { name: "Explanation shown to the student", exact: true }).fill(notice.explanation);
   await d.getByRole("textbox", { name: "Private administrator notes (optional)", exact: true }).fill("PRIVATE SYNTHETIC NOTES");
   return d;
 }
@@ -105,7 +105,7 @@ for (const theme of ["light", "dark"]) {
     await page.setViewportSize(originalViewport);await d.getByRole("button",{name:"Confirm Suspension",exact:true}).scrollIntoViewIfNeeded();
     await page.screenshot({path:info.outputPath(`suspension-summary-${theme}.png`)});
     await d.getByRole("button", { name: "Cancel", exact: true }).click(); expect(state.confirmations).toHaveLength(0);
-    await row.getByRole("button", { name: "Suspend account", exact: true }).click(); await expect(d.getByRole("textbox", { name: "Student-facing explanation", exact: true })).toHaveValue(notice.explanation);
+    await row.getByRole("button", { name: "Suspend account", exact: true }).click(); await expect(d.getByRole("textbox", { name: "Explanation shown to the student", exact: true })).toHaveValue(notice.explanation);
     await d.getByRole("button", { name: "Review Suspension", exact: true }).click(); let release:()=>void=()=>{}; state.hold = new Promise<void>(resolve=>{release=resolve;});
     await d.getByRole("button", { name: "Confirm Suspension", exact: true }).click(); await expect(d.getByRole("button", { name: "Suspending...", exact: true })).toBeDisabled(); await d.getByRole("button", { name: "Suspending...", exact: true }).evaluate((b:HTMLButtonElement)=>b.click()); expect(state.confirmations).toHaveLength(1); release();
     await expect(d).toHaveCount(0);await expect(page.getByRole("status").filter({hasText:"Student temporarily suspended."})).toContainText("Started:");await expect(page.getByRole("status").filter({hasText:"Student temporarily suspended."})).toContainText(suspensionDate("2026-11-26T02:01:00Z")); await expect(row.getByRole("button", { name: "Suspend account", exact: true })).toBeDisabled();
@@ -200,7 +200,7 @@ test("recovery disables creation while history and recoverable report errors rem
   await openReport(page);await page.getByRole("button",{name:"Suspend Student",exact:true}).click();const d=await completeForm(page);
   await d.getByRole("button",{name:"Review Suspension",exact:true}).click();
   await expect(d.getByRole("alert")).toContainText("New suspensions are disabled");
-  await expect(d.getByRole("textbox",{name:"Student-facing explanation",exact:true})).toHaveValue(notice.explanation);
+  await expect(d.getByRole("textbox",{name:"Explanation shown to the student",exact:true})).toHaveValue(notice.explanation);
   expect(state.confirmations).toHaveLength(0);expect(state.suspended).toBe(false);
 });
 test("long student names fit narrow suspension dialogs and history; closing restores keyboard focus",async({page})=>{

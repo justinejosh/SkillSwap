@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/lib/api";
 import { Button } from "@/app/components/ui/button";
+import { PersonAvatar } from "@/app/components/ui/avatar";
 import { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger } from "@/app/components/ui/dialog";
 
 type Picture = { url: string | null; fingerprint: string | null };
@@ -72,15 +73,15 @@ export function StudentAvatarReview({ student, onRemoved }: {
   }
 
   const url = imageSource(picture?.url);
-  const initial = <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-slate-100 text-sm dark:bg-slate-800">{student.name[0]?.toUpperCase() || "?"}</span>;
+  const photo = <PersonAvatar name={student.name} src={url} className="size-8 text-xs" />;
   return <span ref={container} tabIndex={-1} className="inline-flex shrink-0 items-center">
-    {!student.hasAvatar ? initial : <Dialog open={open} onOpenChange={next => {
+    {!student.hasAvatar ? photo : <Dialog open={open} onOpenChange={next => {
       if (busy) return;
       setOpen(next); setError(""); setReason(""); setExplanation("");
     }}>
       <DialogTrigger asChild>
-        <button ref={trigger} type="button" className="rounded-full focus-visible:outline-2" aria-label={`Inspect profile picture for ${student.name}`}>
-          {url ? <img className="size-8 rounded-full object-cover" src={url} referrerPolicy="no-referrer" alt="" /> : initial}
+        <button ref={trigger} type="button" className="grid min-h-11 min-w-11 place-items-center rounded-full focus-visible:outline-2" aria-label={`Inspect profile picture for ${student.name}`}>
+          {photo}
         </button>
       </DialogTrigger>
       <DialogContent className="max-h-[85dvh] overflow-y-auto" onCloseAutoFocus={event => {

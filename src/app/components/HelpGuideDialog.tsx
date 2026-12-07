@@ -54,7 +54,7 @@ export function HelpGuideDialog({ onReplayTour }: { onReplayTour?: () => void } 
     }}>
       <DropdownMenuTrigger asChild>
         <Button ref={triggerRef} data-knoxite-help-trigger type="button" variant="ghost" size="icon" title="Help & Support" aria-label="Help & Support"
-          className="size-9 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
+          className="size-11 rounded-xl text-slate-600 hover:bg-slate-100 hover:text-slate-900 sm:size-9 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white">
           <CircleHelp aria-hidden="true" className="size-5" />
         </Button>
       </DropdownMenuTrigger>

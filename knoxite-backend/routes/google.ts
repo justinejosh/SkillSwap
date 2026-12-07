@@ -22,6 +22,7 @@ import { authAttemptLimit, authWorkQueue, fieldKey, minute } from "../lib/authLi
 const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 const random = () => randomBytes(32).toString("base64url");
+type GooglePurpose = "LOGIN" | "LINK" | "PHOTO";
 const collision = (linkRequired = false) =>
   new HttpError(
     409,
@@ -37,6 +38,10 @@ function sameHash(a: string, b: string) {
   return (
     a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b))
   );
+}
+function matchesNonce(nonce: unknown, saved: GoogleAuthChallenge) {
+  return typeof nonce === "string" && /^[A-Za-z0-9_-]{43}$/.test(nonce) &&
+    sameHash(saved.nonceHash, digest(nonce));
 }
 
 export function googleRouter(
@@ -129,14 +134,29 @@ export function googleRouter(
       throw new HttpError(403, "Current password is incorrect.");
     return user;
   }
-  async function challenge(req: Request, purpose: "LOGIN" | "LINK") {
+  async function setDefaultGooglePhoto(tx: Prisma.TransactionClient, userId: string, photo?: string) {
+    if (!photo) return;
+    // A moderator's removal must also survive subsequent automatic sign-ins.
+    const removed = await tx.adminAudit.findFirst({
+      where: { subjectUserId: userId, action: "REMOVE_PROFILE_PICTURE" },
+      select: { id: true },
+    });
+    if (removed) return;
+    const changed = await tx.user.updateMany({
+      where: { id: userId, avatarUrl: null },
+      data: { avatarUrl: photo },
+    });
+    if (changed.count) return photo;
+  }
+  async function challenge(req: Request, purpose: GooglePurpose) {
     const browserProofHash = text(
       req.body.browserProofHash,
       "Browser proof",
       64,
     );
     if (!/^[a-f0-9]{64}$/.test(browserProofHash)) throw invalid();
-    const user = purpose === "LINK" ? await freshPassword(req) : null;
+    const user = purpose === "LINK" ? await freshPassword(req)
+      : purpose === "PHOTO" ? await db.user.findUniqueOrThrow({ where: { id: actor(req) } }) : null;
     const nonce = random();
     await cleanExpiredChallenges();
     const createChallenge = (client: Prisma.TransactionClient) => client.googleAuthChallenge.create({
@@ -173,6 +193,15 @@ export function googleRouter(
       res.json(await challenge(req, "LINK"));
     }),
   );
+  router.post("/google/photo/challenge", auth, requireStudent, linkedLimit(), work(async (req, res) => {
+    onlyKeys(req.body, ["browserProofHash"]);
+    const linked = await db.externalIdentity.findUnique({
+      where: { userId_provider: { userId: actor(req), provider: "GOOGLE" } },
+      select: { id: true },
+    });
+    if (!linked) throw new HttpError(403, "Connect your institutional Google account first.");
+    res.json(await challenge(req, "PHOTO"));
+  }));
 
   function validateChallenge(
     saved: GoogleAuthChallenge | null,
@@ -192,7 +221,7 @@ export function googleRouter(
     )
       throw invalid();
     if (
-      purpose === "LINK" &&
+      (purpose === "LINK" || purpose === "PHOTO") &&
       (saved.userId !== actor(req) || saved.sessionId !== req.sessionId)
     )
       throw invalid();
@@ -205,7 +234,7 @@ export function googleRouter(
     });
     if (changed.count !== 1) throw invalid();
   }
-  async function credential(req: Request, purpose: "LOGIN" | "LINK") {
+  async function credential(req: Request, purpose: GooglePurpose) {
     onlyKeys(req.body, ["challengeId", "credential", "browserProof"]);
     const id = text(req.body.challengeId, "Challenge", 100);
     const saved = validateChallenge(
@@ -219,12 +248,7 @@ export function googleRouter(
     );
     const identity = eligibleGoogleIdentity(payload, config);
     const nonce = (payload as typeof payload & { nonce?: string }).nonce;
-    if (
-      typeof nonce !== "string" ||
-      !/^[A-Za-z0-9_-]{43}$/.test(nonce) ||
-      !sameHash(saved.nonceHash, digest(nonce))
-    )
-      throw invalid();
+    if (!matchesNonce(nonce, saved)) throw invalid();
     return { saved, identity };
   }
   router.post("/google/login", loginLimit, work(async (req, res) => {
@@ -259,6 +283,10 @@ export function googleRouter(
           user,
           req.get("User-Agent") || "Unknown device",
         );
+        if ("user" in session && user.avatarUrl === null) {
+          const photo = await setDefaultGooglePhoto(tx, user.id, identity.picture);
+          if (photo) session.user.avatarUrl = photo;
+        }
         await tx.externalIdentity.update({
           where: { id: linked.id },
           data: {
@@ -295,6 +323,7 @@ export function googleRouter(
         onboardingId: pending.id,
         email: identity.email,
         name: identity.name,
+        ...(identity.picture ? { hasPhoto: true } : {}),
       };
     });
     if ("suspension" in result) { res.status(403).json({ error: "Your account access is suspended.", details: { code: "ACCOUNT_SUSPENDED", suspension: result.suspension } }); return; }
@@ -309,6 +338,7 @@ export function googleRouter(
       "yearLevelId",
       "termsAccepted",
       "noticeVersion",
+      "photoCredential",
     ]);
     if (req.body.termsAccepted !== true)
       throw new HttpError(
@@ -320,6 +350,18 @@ export function googleRouter(
     const name = text(req.body.name, "Display name", 100);
     const programId = text(req.body.programId, "College program");
     const yearLevelId = text(req.body.yearLevelId, "Year level");
+    let verifiedPhoto: { subject: string; email: string; hostedDomain: string; picture: string } | undefined;
+    if (req.body.photoCredential !== undefined) {
+      const pending = validateChallenge(await db.googleAuthChallenge.findUnique({ where: { id } }), req, "ONBOARD");
+      try {
+        const payload = await verify(text(req.body.photoCredential, "Google credential", 16384), config.google.clientId);
+        const identity = eligibleGoogleIdentity(payload, config);
+        if (identity.picture && matchesNonce((payload as typeof payload & { nonce?: string }).nonce, pending))
+          verifiedPhoto = { ...identity, picture: identity.picture };
+      } catch {
+        // The onboarding ticket is already verified. Optional photo retrieval cannot block registration.
+      }
+    }
     const result = await transact(async (tx) => {
       await tx.$queryRaw`SELECT id FROM GoogleAuthChallenge WHERE id = ${id} FOR UPDATE`;
       const pending = validateChallenge(
@@ -359,6 +401,9 @@ export function googleRouter(
           emailVerifiedAt: new Date(),
           programId,
           yearLevelId,
+          ...(verifiedPhoto && verifiedPhoto.subject === pending.subject &&
+            verifiedPhoto.email === pending.verifiedEmail && verifiedPhoto.hostedDomain === pending.hostedDomain
+            ? { avatarUrl: verifiedPhoto.picture } : {}),
         },
       });
       await recordRegistrationConsent(tx, user.id, consentVersion);
@@ -432,11 +477,38 @@ export function googleRouter(
         },
       });
       await assertIdentityNotRestricted(tx, config.accountDeletion, { email: user.email, googleSubject: identity.subject });
+      if (user.avatarUrl === null) await setDefaultGooglePhoto(tx, user.id, identity.picture);
     });
     res.json({
       message:
         "Google linked to your existing account. Your profile and exchange history are preserved.",
     });
+  }));
+  router.post("/google/photo", auth, requireStudent, linkedLimit(), work(async (req, res) => {
+    const { saved, identity } = await credential(req, "PHOTO");
+    const picture = identity.picture;
+    if (!picture) throw new HttpError(422, "Your linked Google account did not provide a photo.");
+    await transact(async tx => {
+      await lockLiveStudent(tx, actor(req));
+      const user = await tx.user.findUniqueOrThrow({ where: { id: actor(req) } });
+      const [session, linked] = await Promise.all([
+        tx.authSession.findFirst({ where: {
+          id: req.sessionId, userId: user.id, revokedAt: null, expiresAt: { gt: new Date() },
+        }, select: { id: true } }),
+        tx.externalIdentity.findUnique({
+          where: { userId_provider: { userId: user.id, provider: "GOOGLE" } },
+          select: { subject: true },
+        }),
+      ]);
+      if (!session || user.role !== "USER" || user.tokenVersion !== saved.tokenVersion ||
+          user.isSuspended || user.activeSuspensionId || !user.emailVerifiedAt ||
+          user.email.toLowerCase() !== identity.email || linked?.subject !== identity.subject)
+        throw new HttpError(403, "Choose the institutional Google account already linked to Knoxite.");
+      await assertIdentityNotRestricted(tx, config.accountDeletion, { email: user.email, googleSubject: identity.subject });
+      await consume(tx, saved.id);
+      await tx.user.update({ where: { id: user.id }, data: { avatarUrl: picture } });
+    });
+    res.json({ avatarUrl: picture });
   }));
   router.delete("/google/link", auth, requireStudent, linkedLimit(), work(async (req, res) => {
     onlyKeys(req.body, ["currentPassword"]);

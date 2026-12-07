@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { useId, useState } from "react";
 import { CheckCircle2, ChevronDown, GraduationCap, Star } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
+import { PersonAvatar } from "@/app/components/ui/avatar";
 import { AssessmentTier } from "./AssessmentBadge";
 import { useVerifiedUser } from "./AuthGuard";
 export interface PeerMatch {
@@ -117,8 +118,12 @@ function getSkillPills(
 
 const formatPoints = new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format;
 
-function RecommendationFactors({ peer }: { peer: PeerMatch }) {
-  const [showCalculation, setShowCalculation] = useState(false);
+function RecommendationFactors({ peer, initiallyOpen = false, onOpenChange }: {
+  peer: PeerMatch;
+  initiallyOpen?: boolean;
+  onOpenChange?: (open: boolean) => void;
+}) {
+  const [showCalculation, setShowCalculation] = useState(initiallyOpen);
   const calculationId = useId();
   const details = peer.matchDetails;
   let feedback = "No validated ratings yet.";
@@ -168,7 +173,10 @@ function RecommendationFactors({ peer }: { peer: PeerMatch }) {
       <p className="rounded-md bg-blue-50 p-2 leading-relaxed text-blue-900 dark:bg-blue-950 dark:text-blue-200">There is not enough recorded information to calculate a recommendation score yet. You can still request a skill swap with this student.</p>
     )}
     <button type="button" aria-expanded={showCalculation} aria-controls={calculationId}
-      onClick={() => setShowCalculation(value => !value)}
+      onClick={() => {
+        setShowCalculation(!showCalculation);
+        onOpenChange?.(!showCalculation);
+      }}
       className="flex min-h-10 w-full items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200">
       <span>{showCalculation ? "Hide score calculation" : "How is the score calculated?"}</span>
       <ChevronDown aria-hidden="true" className={`size-4 shrink-0 motion-safe:transition-transform ${showCalculation ? "rotate-180" : ""}`} />
@@ -210,11 +218,15 @@ function RecommendationFactors({ peer }: { peer: PeerMatch }) {
   </div>;
 }
 
+export type RecommendationDisclosures = { details?: boolean; calculation?: boolean };
+
 export function MatchCard({
   peer,
   onRequest,
   onViewProfile,
   initiallyExpanded = false,
+  initiallyShowCalculation,
+  onDisclosureChange,
   mode = "matches",
   skillFilter = null,
 }: {
@@ -222,6 +234,8 @@ export function MatchCard({
   onRequest: () => void;
   onViewProfile?: () => void;
   initiallyExpanded?: boolean;
+  initiallyShowCalculation?: boolean;
+  onDisclosureChange?: (state: RecommendationDisclosures) => void;
   mode?: "matches" | "hub";
   skillFilter?: string | null;
 }) {
@@ -240,11 +254,7 @@ export function MatchCard({
       className="@container rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm transition hover:border-blue-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-500/60"
     >
       <div className="flex min-w-0 items-start gap-3">
-          {peer.avatarUrl ? (
-            <img src={peer.avatarUrl} referrerPolicy="no-referrer" className="size-11 shrink-0 rounded-xl object-cover" alt="" />
-          ) : (
-            <span aria-hidden="true" className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-blue-100 font-semibold text-blue-900 dark:bg-blue-950 dark:text-blue-200">{peer.name[0] || "?"}</span>
-          )}
+          <PersonAvatar name={peer.name} src={peer.avatarUrl} className="size-11 text-sm" />
           <div className="min-w-0">
             <h3 className="[overflow-wrap:anywhere] text-base font-semibold text-slate-900 dark:text-white">{peer.name}</h3>
             <div className="mt-1 flex flex-wrap items-center gap-1.5">
@@ -261,7 +271,10 @@ export function MatchCard({
             </div>
           </div>
       </div>
-      <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => setExpanded(value => !value)} className="mt-1 flex min-h-10 w-full items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200">
+      <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => {
+        setExpanded(!expanded);
+        onDisclosureChange?.({ details: !expanded });
+      }} className="mt-1 flex min-h-10 w-full items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200">
         <span>{disclosure}</span>
         <ChevronDown aria-hidden="true" className={`size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-200 ${expanded ? "rotate-180" : ""}`} />
       </button>
@@ -273,7 +286,8 @@ export function MatchCard({
             <p className="text-slate-600 dark:text-slate-300">You each teach what the other wants to learn.</p>
           </div>
         </div>}
-        {isReciprocal && !onViewProfile && <RecommendationFactors peer={peer} />}
+        {isReciprocal && !onViewProfile && <RecommendationFactors peer={peer} initiallyOpen={initiallyShowCalculation}
+          onOpenChange={calculation => onDisclosureChange?.({ calculation })} />}
         <div className="flex flex-wrap items-center gap-2">
           {onViewProfile ? <button type="button" onClick={onViewProfile} className={profileStyle}>View Profile to See Skills</button> :
             <Link to={`/students/${peer.id}`} state={isReciprocal && viewer ? {

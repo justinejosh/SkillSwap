@@ -76,10 +76,11 @@ for (const theme of ["light", "dark"]) {
     await expect(search).toHaveValue(selectedEmail);
     expect(await page.evaluate(() => scrollY)).toBe(scroll);
     state.failure = "/api/admin/users";
-    await page.getByRole("button", { name: "Refresh data", exact: true }).click();
+    await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("Showing previously loaded accounts");
     await expect(trigger).toBeVisible();
     expect(state.requests.some((entry: string) => entry.includes("session-activity"))).toBe(false);
+    await page.getByRole("button", { name: "Administrator account" }).click();
     await page.getByRole("link", { name: "Account Security", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Account Security", exact: true })).toBeVisible();
     await expect(page.getByText("Admin login ID", { exact: true })).toBeVisible();
@@ -221,7 +222,7 @@ test("student server role cannot mount administrative workspaces or fetch privat
 test("shared admin navigation supports all workspaces, direct links, Back and truthful overview metrics",async({page},info)=>{
   const state=await fixture(page);await page.goto("/admin-dashboard");await expect(page.getByRole("heading",{name:"Registered Students",exact:true}).locator("..")).toContainText("2");await expect(page.getByRole("heading",{name:"Completed Swaps",exact:true}).locator("..")).toContainText("4");await expect(page.getByText("All registered accounts (includes ADMIN)",{exact:true}).locator("..")).toContainText("3");
   for(const title of ["Analytics & Trends","Student Evaluations","Student Management","Assessment Management","Forum Moderation","Reports","Leaderboard Audit","Integrity Review","Academic Configuration","Overview"]){await nav(page,title);await expect(page.getByRole("heading",{level:1,name:title,exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
-  await page.reload();await page.getByRole("button",{name:"Refresh data",exact:true}).click();expect(state.mutations).toHaveLength(0);await page.screenshot({path:info.outputPath("overview.png"),fullPage:true});await page.goto("/analytics");await expect(page).toHaveURL(/section=analytics/);await expect(page.getByRole("heading",{name:"Skill Supply vs. Demand",exact:true})).toBeVisible();
+  await page.reload();await page.getByRole("button",{name:"Refresh",exact:true}).click();expect(state.mutations).toHaveLength(0);await page.screenshot({path:info.outputPath("overview.png"),fullPage:true});await page.goto("/analytics");await expect(page).toHaveURL(/section=analytics/);await expect(page.getByRole("heading",{name:"Skill Supply vs. Demand",exact:true})).toBeVisible();
 });
 test("supply/demand filters, sorting, zero and missing values keep full skill names and readable chart data",async({page},info)=>{
   await fixture(page);await page.goto("/admin-dashboard?section=analytics");await page.getByRole("combobox",{name:"Skill category",exact:true}).selectOption("technology");await page.getByRole("combobox",{name:"Entries shown",exact:true}).selectOption("all");await page.getByRole("button",{name:"View Data Table",exact:true}).click();const table=page.getByRole("table",{name:"Current filtered preset skill supply and demand",exact:true});await expect(table.locator("tbody tr")).toHaveCount(10);const python=table.getByRole("row").filter({hasText:"Python Programming Fundamentals"});await expect(python.locator("td")).toHaveText(["Python Programming Fundamentals","technology","0","8","+8"]);await page.getByLabel("Search skills",{exact:true}).fill("PYTHON");await expect(table.locator("tbody tr")).toHaveCount(1);await page.getByLabel("Search skills",{exact:true}).fill("");await page.getByRole("combobox",{name:"Sort skills",exact:true}).selectOption("supply");await expect(table.locator("tbody tr").first()).toContainText("Java Programming Fundamentals");await page.getByRole("combobox",{name:"Sort skills",exact:true}).selectOption("shortage");await expect(table.locator("tbody tr").first()).toContainText("Python Programming Fundamentals");
@@ -245,13 +246,13 @@ test("monthly evidence distinguishes real zero from no outcomes and excluded evi
   await fixture(page);await page.goto("/admin-dashboard?section=analytics");const table=page.getByRole("table",{name:"Monthly completion evidence in UTC",exact:true});await expect(table.getByRole("row").filter({hasText:"2026-08"})).toContainText("0.0%");await expect(table.getByRole("row").filter({hasText:"2026-06"})).toContainText("No concluded exchanges");await expect(table.getByRole("row").filter({hasText:"2026-07"})).toContainText("No eligible outcomes");await expect(table.getByRole("row").filter({hasText:"2026-11"})).toContainText("80.0%");await page.getByRole("combobox",{name:"Reporting period",exact:true}).selectOption("3");await expect(table.locator("tbody tr")).toHaveCount(3);
 });
 test("assessment directory filters and pagination keep private details collapsed and versions deep-linkable",async({page},info)=>{
-  await fixture(page);await page.goto("/admin/assessments");const table=page.getByRole("table");await expect(table.locator("tbody tr")).toHaveCount(10);await expect(page.getByText("PRIVATE KEY FIXTURE",{exact:false})).toHaveCount(0);await page.getByRole("button",{name:"Next",exact:true}).click();await expect(page.getByText("Page 2 of 4",{exact:false})).toBeVisible();await page.getByLabel("Search assessment banks",{exact:true}).fill("Python");await expect(table.locator("tbody tr")).toHaveCount(3);await page.getByRole("combobox",{name:"Publication status",exact:true}).selectOption("PUBLISHED");await expect(table.locator("tbody tr")).toHaveCount(1);await page.getByRole("button",{name:"Details for Python Programming Fundamentals BASIC version 2",exact:true}).click();await expect(page).toHaveURL(/version=v-0-2/);const details=page.getByRole("region",{name:"Assessment version details",exact:true});await expect(details).toBeFocused();await expect(details).toBeInViewport();await expect(details).toContainText("Pass 80%");await details.getByRole("tab",{name:"Review & publication",exact:true}).click();await expect(details).toContainText("b".repeat(64));await expect(details).toContainText("not faculty or university approval");await details.getByRole("tab",{name:"Questions",exact:true}).click();await expect(details.getByText("PRIVATE KEY FIXTURE",{exact:true})).toBeVisible();await expect(details.getByText("Correct answer",{exact:true})).toBeVisible();await expect(details.getByRole("radio")).toHaveCount(0);await expect(details.getByText("Multiple choice",{exact:true})).toBeVisible();await expect(details.getByRole("button",{name:"Previous question"})).toBeDisabled();await details.getByRole("button",{name:"Next question"}).press("Enter");await expect(details.getByRole("heading",{name:"Question 2 of 2"})).toBeVisible();await expect(details.getByRole("button",{name:"Next question"})).toBeDisabled();await details.getByRole("button",{name:"Previous question"}).click();await expect(details.getByRole("heading",{name:"Question 1 of 2"})).toBeVisible();await page.screenshot({path:info.outputPath("assessment-questions.png"),fullPage:true});await page.reload();await expect(page.getByRole("region",{name:"Assessment version details",exact:true})).toBeVisible();await page.getByRole("button",{name:"Close details",exact:true}).click();await page.goBack();await expect(page.getByRole("region",{name:"Assessment version details",exact:true})).toBeVisible();await page.screenshot({path:info.outputPath("assessments.png"),fullPage:true});
+  await fixture(page);await page.goto("/admin/assessments");const table=page.getByRole("table");await expect(table.locator("tbody tr")).toHaveCount(10);await expect(page.getByText("PRIVATE KEY FIXTURE",{exact:false})).toHaveCount(0);await page.getByRole("button",{name:"Next",exact:true}).click();await expect(page.getByText("Page 2 of 4",{exact:false})).toBeVisible();await page.getByLabel("Search assessment banks",{exact:true}).fill("Python");await expect(table.locator("tbody tr")).toHaveCount(3);await page.getByRole("combobox",{name:"Publication status",exact:true}).selectOption("PUBLISHED");await expect(table.locator("tbody tr")).toHaveCount(1);await page.getByRole("button",{name:"Details for Python Programming Fundamentals BASIC version 2",exact:true}).click();await expect(page).toHaveURL(/version=v-0-2/);const details=page.getByRole("region",{name:"Assessment version details",exact:true});await expect(details).toBeFocused();await expect(details).toBeInViewport();await expect(details.getByText("Passing score",{exact:true})).toBeVisible();await expect(details.getByText("80%",{exact:true})).toBeVisible();await details.getByRole("tab",{name:"Review & publication",exact:true}).click();await expect(details.getByText("b".repeat(64),{exact:false})).toBeHidden();await details.getByText("Audit details",{exact:true}).press("Enter");await expect(details.getByText("b".repeat(64),{exact:false})).toBeVisible();await expect(details).toContainText("does not establish faculty or university approval");await details.getByRole("tab",{name:"Questions",exact:true}).click();await expect(details.getByText("PRIVATE KEY FIXTURE",{exact:true})).toBeVisible();await expect(details.getByText("Correct answer",{exact:true})).toBeVisible();await expect(details.getByRole("radio")).toHaveCount(0);await expect(details.getByText("Multiple choice",{exact:true})).toBeVisible();await expect(details.getByRole("button",{name:"Previous question"})).toBeDisabled();await details.getByRole("button",{name:"Next question"}).press("Enter");await expect(details.getByRole("heading",{name:"Question 2 of 2"})).toBeVisible();await expect(details.getByRole("button",{name:"Next question"})).toBeDisabled();await details.getByRole("button",{name:"Previous question"}).click();await expect(details.getByRole("heading",{name:"Question 1 of 2"})).toBeVisible();await page.screenshot({path:info.outputPath("assessment-questions.png"),fullPage:true});await page.reload();await expect(page.getByRole("region",{name:"Assessment version details",exact:true})).toBeVisible();await page.getByRole("button",{name:"Close details",exact:true}).click();await page.goBack();await expect(page.getByRole("region",{name:"Assessment version details",exact:true})).toBeVisible();await page.screenshot({path:info.outputPath("assessments.png"),fullPage:true});
 });
 test("assessment retirement identifies the exact version, requires confirmation and reports failures",async({page})=>{
-  const state=await fixture(page);state.failRetire=true;await page.goto("/admin/assessments?version=v-0-2");await page.getByRole("tab",{name:"Review & publication",exact:true}).click();await page.getByRole("button",{name:"Retire Version",exact:true}).click();await expect(page.getByRole("alertdialog")).toContainText("Python Programming Fundamentals · BASIC · version 2");await page.getByRole("button",{name:"Cancel",exact:true}).click();expect(state.mutations).toHaveLength(0);await page.getByRole("button",{name:"Retire Version",exact:true}).click();await page.getByRole("button",{name:"Confirm",exact:true}).click();await expect(page.getByRole("alert")).toContainText("Retirement unavailable");expect(state.mutations).toHaveLength(1);expect(state.banks[0].versions.find((v:any)=>v.id==="v-0-2").status).toBe("PUBLISHED");
+  const state=await fixture(page);state.failRetire=true;await page.goto("/admin/assessments?version=v-0-2");await page.getByRole("tab",{name:"Review & publication",exact:true}).click();await page.getByRole("button",{name:"Retire Version",exact:true}).click();await expect(page.getByRole("alertdialog")).toContainText("Python Programming Fundamentals · Basic · Version 2");await page.getByRole("button",{name:"Cancel",exact:true}).click();expect(state.mutations).toHaveLength(0);await page.getByRole("button",{name:"Retire Version",exact:true}).click();await page.getByRole("button",{name:"Confirm",exact:true}).click();await expect(page.getByRole("alert")).toContainText("Retirement unavailable");expect(state.mutations).toHaveLength(1);expect(state.banks[0].versions.find((v:any)=>v.id==="v-0-2").status).toBe("PUBLISHED");
 });
 test("import validates JSON and confirms DRAFT-only behavior without automatic setup",async({page})=>{
-  const state=await fixture(page);await page.goto("/admin/assessments?section=import");await page.getByText("Advanced Import Options",{exact:true}).click();await page.getByLabel("Assessment Question Data",{exact:true}).fill("{broken");await page.getByRole("button",{name:"Import Draft",exact:true}).click();await expect(page.getByRole("alert")).toContainText("Invalid question-bank JSON");expect(state.mutations).toHaveLength(0);await page.getByLabel("Assessment Question Data",{exact:true}).fill(JSON.stringify({skillId:"s-0",level:"BASIC",title:"SYNTHETIC FIXTURE ONLY",learningOutcomes:"Unreviewed synthetic test fixture",questionCount:10,passingPercent:80,durationMinutes:20,items:Array.from({length:10},(_,i)=>({kind:"MULTIPLE_CHOICE",prompt:`Synthetic test-only item ${i}`,competency:"Synthetic test fixture",rubric:"Fixture only",points:1,options:[0,1,2,3].map(n=>({text:`Fixture option ${n}`,isCorrect:n===0}))}))}));await page.getByRole("button",{name:"Import Draft",exact:true}).click();await expect(page.getByRole("alertdialog")).toContainText("DRAFT version only");await page.getByRole("button",{name:"Confirm",exact:true}).click();await expect(
+  const state=await fixture(page);await page.goto("/admin/assessments?section=import");await page.getByText("Advanced Import Options",{exact:true}).click();await page.getByLabel("Assessment Question Data",{exact:true}).fill("{broken");await page.getByRole("button",{name:"Import Draft",exact:true}).click();await expect(page.getByRole("alert")).toContainText("Invalid question-bank JSON");expect(state.mutations).toHaveLength(0);await page.getByLabel("Assessment Question Data",{exact:true}).fill(JSON.stringify({skillId:"s-0",level:"BASIC",title:"SYNTHETIC FIXTURE ONLY",learningOutcomes:"Unreviewed synthetic test fixture",questionCount:10,passingPercent:80,durationMinutes:20,items:Array.from({length:10},(_,i)=>({kind:"MULTIPLE_CHOICE",prompt:`Synthetic test-only item ${i}`,competency:"Synthetic test fixture",rubric:"Fixture only",points:1,options:[0,1,2,3].map(n=>({text:`Fixture option ${n}`,isCorrect:n===0}))}))}));await page.getByRole("button",{name:"Import Draft",exact:true}).click();const preview=page.getByRole("alertdialog");await expect(preview).toContainText("before saving");await expect(preview.getByRole("region",{name:"Question preview"}).getByRole("listitem")).toHaveCount(10);await expect(preview.getByText("Synthetic test-only item 9",{exact:true})).toBeVisible();expect(state.mutations).toHaveLength(0);await page.getByRole("button",{name:"Confirm",exact:true}).click();await expect(
   page.getByRole("status").filter({ hasText: "Draft imported." })
 ).toContainText("unavailable to students");expect(state.mutations.map((m:any)=>m.path)).toEqual(["/api/admin/assessments/versions"]);
 });
@@ -281,7 +282,8 @@ test("account management distinguishes admins, limits result pages and confirms 
   const table=page.getByRole("table",{name:"Registered account directory"});
   await expect(table.locator("tbody tr")).toHaveCount(20);
   await expect(table).not.toContainText("Synthetic Account 0");
-  await expect(table).toContainText("Activity unavailable");
+  await expect(table.locator('td[data-label="Activity"]').first()).toHaveText("Unavailable");
+  await expect(page.getByText("Live activity data is unavailable. Account status describes access.")).toBeVisible();
   await page.getByRole("combobox",{name:"Program",exact:true}).selectOption(state.programs[0].id);
   await expect(table.locator("tbody tr")).toHaveCount(1);
   await expect(table).toContainText(state.programs[0].code);
@@ -313,10 +315,10 @@ test("account management distinguishes admins, limits result pages and confirms 
   expect(state.mutations).toHaveLength(0);
 });
 test("forum inspection and reports preserve explicit moderation actions and case notes",async({page})=>{
-  const state=await fixture(page);await page.goto("/admin-dashboard?section=forum");await page.getByRole("button",{name:"Inspect",exact:true}).click();await expect(page.getByRole("dialog",{name:"Thread details",exact:true})).toContainText("Synthetic reply");await page.getByRole("button",{name:"Delete thread",exact:true}).click();await page.getByRole("button",{name:"Cancel",exact:true}).click();expect(state.mutations).toHaveLength(0);await page.goto("/admin/assessments?section=reports");await page.getByRole("button",{name:/View report about/}).click();await page.getByLabel("Resolution notes for Synthetic Reported Student",{exact:true}).fill("Synthetic reviewed disposition");await page.getByRole("button",{name:"Dismiss",exact:true}).click();await page.getByRole("button",{name:"Confirm",exact:true}).click();await expect(page.getByText("Resolution: Synthetic reviewed disposition",{exact:true})).toBeVisible();expect(state.mutations.map((m:any)=>m.path)).toEqual(["/api/admin/reports/report"]);
+  const state=await fixture(page);await page.goto("/admin-dashboard?section=forum");await page.getByRole("button",{name:"Inspect",exact:true}).click();await expect(page.getByRole("dialog",{name:"Thread details",exact:true})).toContainText("Synthetic reply");await page.getByRole("button",{name:"Delete thread",exact:true}).click();await page.getByRole("button",{name:"Cancel",exact:true}).click();expect(state.mutations).toHaveLength(0);await page.goto("/admin/assessments?section=reports");await page.getByRole("button",{name:/View report about/}).click();await page.getByLabel("Resolution notes for Synthetic Reported Student",{exact:true}).fill("Synthetic reviewed disposition");await page.getByRole("button",{name:"Dismiss",exact:true}).click();await page.getByRole("button",{name:"Confirm",exact:true}).click();const report=page.getByRole("dialog",{name:"Report details"});await expect(report.getByRole("heading",{name:"Resolution",exact:true})).toBeVisible();await expect(report.getByText("Synthetic reviewed disposition",{exact:true})).toBeVisible();expect(state.mutations.map((m:any)=>m.path)).toEqual(["/api/admin/reports/report"]);
 });
 test("leaderboard audit shows approved metrics and honest empty states without invented points",async({page})=>{
-  const state=await fixture(page);await page.goto("/admin-dashboard?section=leaderboard");await expect(page.getByRole("table")).toContainText("4.5/5");await page.getByRole("tab",{name:"Most Active",exact:true}).click();await expect(page.getByRole("table")).toContainText("80.0%");await expect(page.getByRole("columnheader",{name:"Raw completed exchanges",exact:true})).toBeVisible();state.mentors=[];state.activity=[];await page.getByRole("button",{name:"Refresh data",exact:true}).click();await expect(page.getByRole("status")).toContainText("two different students");expect(state.mutations).toHaveLength(0);
+  const state=await fixture(page);await page.goto("/admin-dashboard?section=leaderboard");await expect(page.getByRole("table")).toContainText("4.5/5");await page.getByRole("tab",{name:"Most Active",exact:true}).click();await expect(page.getByRole("table")).toContainText("80.0%");await expect(page.getByRole("columnheader",{name:"Raw completed exchanges",exact:true})).toBeVisible();state.mentors=[];state.activity=[];await page.getByRole("button",{name:"Refresh",exact:true}).click();await expect(page.getByRole("status")).toContainText("two different students");expect(state.mutations).toHaveLength(0);
 });
 test("dark mode persists across admin routes, and read failures do not fabricate empty records",async({page},info)=>{
   const state=await fixture(page,{theme:"dark",empty:true});await page.goto("/admin-dashboard");await expect(page.locator("html")).toHaveClass(/dark/);await page.goto("/admin/assessments");await expect(page.getByRole("status")).toContainText("No question banks");await page.goto("/admin/integrity");await expect(page.getByText("No repeated-partner signals are available.",{exact:true})).toBeVisible();await page.reload();await expect(page.locator("html")).toHaveClass(/dark/);await page.screenshot({path:info.outputPath("integrity-dark.png"),fullPage:true});state.failure="/api/admin/assessments";await page.goto("/admin/assessments");await expect(page.getByRole("alert")).toContainText("unavailable");await expect(page.getByText("No question banks.",{exact:false})).toHaveCount(0);await expect(page.getByRole("button",{name:"Retry loading records",exact:true})).toBeVisible();state.failure="";await page.getByRole("button",{name:"Retry loading records",exact:true}).click();await expect(page.getByRole("alert")).toHaveCount(0);await expect(page.getByRole("status")).toContainText("No question banks");expect(state.mutations).toHaveLength(0);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
@@ -384,6 +386,8 @@ for (const theme of ["light", "dark"]) {
     await page.goto("/admin/assessments?version=v-0-2");
     await expect(page.getByRole("region", { name: "Assessment version details", exact: true })).toBeFocused();
     await page.getByRole("tab", { name: "Review & publication", exact: true }).click();
+    await expect(page.getByText("b".repeat(64), { exact: false })).toBeHidden();
+    await page.getByText("Audit details", { exact: true }).press("Enter");
     await expect(page.getByText("b".repeat(64), { exact: false })).toBeVisible();
     await page.screenshot({ path: info.outputPath(`assessment-${theme}.png`), fullPage: true });
     await page.getByRole("button", { name: "Retire Version", exact: true }).click();
@@ -394,6 +398,7 @@ for (const theme of ["light", "dark"]) {
     await page.reload();
     if (theme === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
     else await expect(page.locator("html")).not.toHaveClass(/dark/);
+    await page.getByRole("button", {name:"Administrator account",exact:true}).click();
     await page.getByRole("button", {name:"Dark Mode",exact:true}).click();
     if(theme === "dark")await expect(page.locator("html")).not.toHaveClass(/dark/);
     else await expect(page.locator("html")).toHaveClass(/dark/);
@@ -438,20 +443,72 @@ test("narrow-screen admin UI review",async({page},info)=>{
 
 test("admin header actions align on narrow screens and preserve theme and sign-out confirmation",async({page},info)=>{
   const state=await fixture(page);
-  for(const width of [320,390,1280]){
-    await page.setViewportSize({width,height:840});await page.goto("/admin-dashboard");
+  await page.goto("/admin-dashboard");
+  for(const width of [320,360,390,430,768,820,1024,1440]){
+    await page.setViewportSize({width,height:width===820?430:840});
+    const account=page.getByRole("button",{name:"Administrator account",exact:true});
+    const toggle=page.getByRole("button",{name:"Administrator navigation",exact:true});
+    if (width < 1024) {
+      await toggle.press("Enter");
+      const drawer=page.getByRole("dialog",{name:"Knoxite administration"});
+      await expect(drawer.getByRole("link",{name:"Overview"})).toHaveAttribute("aria-current","page");
+      await page.keyboard.press("Escape");
+      await expect(drawer).toBeHidden();
+      await expect(toggle).toBeFocused();
+    } else await expect(toggle).toBeHidden();
+    expect((await account.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await account.press("Enter");
     const theme=page.getByRole("button",{name:"Dark Mode",exact:true});
     const signout=page.getByRole("button",{name:"Sign Out",exact:true});
     for(const mode of ["light","dark"]){
       if((await theme.getAttribute("aria-pressed"))===(mode==="dark"?"false":"true"))await theme.click();
-      const a=await theme.boundingBox(),b=await signout.boundingBox();
-      if(width<768){expect(a!.y).toBeCloseTo(b!.y,0);expect(a!.height).toBeGreaterThanOrEqual(44);expect(b!.height).toBeGreaterThanOrEqual(44);}
+      if(width<768){
+        await expect.poll(async () => Math.abs((await theme.boundingBox())!.y - (await signout.boundingBox())!.y)).toBeLessThan(0.5);
+        await expect(theme).toHaveCSS("min-height","44px");
+        await expect(signout).toHaveCSS("min-height","44px");
+      }
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       if(width===320)await page.screenshot({path:info.outputPath(`header-${mode}.png`)});
     }
-    await signout.click();await expect(page.getByRole("alertdialog")).toBeVisible();await page.getByRole("button",{name:"Cancel",exact:true}).click();
+    await signout.click();await expect(page.getByRole("alertdialog")).toBeVisible();await page.getByRole("button",{name:"Cancel",exact:true}).click();await expect(account).toBeFocused();
   }
   expect(state.mutations).toHaveLength(0);
+});
+
+test("larger text and a short tablet viewport keep admin navigation and form actions reachable", async ({ page, context, browserName }, info) => {
+  await fixture(page, { theme: "dark" });
+  await page.setViewportSize({ width: 820, height: 430 });
+  await page.goto("/admin/assessments?section=academic");
+  await page.evaluate(() => { document.documentElement.style.fontSize = "20px"; });
+  const menu = page.getByRole("button", { name: "Administrator navigation" });
+  await menu.click();
+  const navigation = page.getByRole("dialog", { name: "Knoxite administration" });
+  const current = navigation.getByRole("link", { name: "Academic Configuration" });
+  await expect(current).toHaveAttribute("aria-current", "page");
+  await current.scrollIntoViewIfNeeded();
+  await expect(current).toBeInViewport();
+  await page.keyboard.press("Escape");
+  await expect(menu).toBeFocused();
+  const trigger = page.getByRole("button", { name: "Add Academic Option", exact: true });
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Academic Option" });
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  const close = dialog.getByRole("button", { name: "Close Academic Option" });
+  await close.scrollIntoViewIfNeeded();
+  await expect(close).toBeInViewport();
+  await page.screenshot({ path: info.outputPath("short-tablet-large-text.png") });
+  await close.press("Enter");
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  if (browserName === "chromium") {
+    const cdp = await context.newCDPSession(page);
+    await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1.25 });
+    await expect.poll(() => page.evaluate(() => window.visualViewport?.scale)).toBe(1.25);
+    await expect.poll(() => page.evaluate(() => document.documentElement.style.getPropertyValue("--visible-height"))).toBe("");
+    await cdp.send("Emulation.setPageScaleFactor", { pageScaleFactor: 1 });
+    await expect(trigger).toBeFocused();
+    await cdp.detach();
+  }
 });
 
 
@@ -465,7 +522,7 @@ test("academic years display ascending without mutating full, partial or first-y
   const partial=table.locator("tbody tr").filter({hasText:state.programs[1].label});await expect(partial).toContainText("1st Year, 3rd Year");
   await full.getByRole("button",{name:`Stored mapping evidence for ${state.programs[0].label}`,exact:true}).click();
   const detail=page.getByRole("region",{name:"Program mapping details",exact:true});await expect(detail).toContainText("1st Year, 2nd Year, 3rd Year, 4th Year");
-  await expect(detail).toContainText("Synthetic mapping evidence; not an institutional approval.");await detail.getByText("Technical review details",{exact:true}).click();await expect(detail).toContainText("synthetic-admin");
+  await expect(detail).toContainText("Synthetic mapping evidence; not an institutional approval.");await detail.getByText("Audit details",{exact:true}).click();await expect(detail).toContainText("synthetic-admin");
   await detail.getByRole("button",{name:"Close program details",exact:true}).click();await expect(detail).toHaveCount(0);
   for(const code of ["BSIT","BSIHM-CA","BSIHM-HACLO"])await expect(table.locator("tbody tr").filter({has:page.getByText(code,{exact:true})})).toContainText("1st Year");
   expect(JSON.stringify(state.programs)).toBe(reviewed);expect(state.mutations).toHaveLength(0);expect(before).not.toBe(reviewed);
@@ -504,10 +561,13 @@ for (const theme of ["light", "dark"]) {
     state.programs[1].mappingValidatedAt=null;state.programs[2].mappingValidatedAt=null;state.programs[2].department=null;
     const originalViewport=page.viewportSize()!;
     await page.goto("/admin-dashboard");
-    const header=page.locator(".admin-header"),actions=header.locator(".admin-header-actions");
-    await expect(actions.getByRole("button")).toHaveCount(2);
+    const header=page.locator(".admin-header"),account=header.getByRole("button",{name:"Administrator account"});
+    await expect(account).toBeVisible();
+    await account.click();
     await expect(header.getByText("Administrator",{exact:true})).toHaveCount(0);
-    await expect(header.getByRole("link",{name:"Account Security"})).toBeVisible();await expect(header).toContainText("Signed in as Synthetic Admin");
+    await expect(page.getByRole("link",{name:"Account Security"})).toBeVisible();await expect(page.getByText("Signed in as Synthetic Admin")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(account).toBeFocused();
     await expect(page.locator(".admin-metric-value")).toHaveText(["2","0","4","8"]);
     for(const width of [320,768,1280]){
       await page.setViewportSize({width,height:900});
@@ -518,7 +578,7 @@ for (const theme of ["light", "dark"]) {
     await page.setViewportSize(originalViewport);
     await page.screenshot({path:info.outputPath(`minimal-overview-${theme}.png`),fullPage:true});
     const toggle=page.getByRole("button",{name:"Administrator navigation",exact:true});if(await toggle.isVisible())await toggle.click();
-    const active=page.locator(".admin-nav-link[aria-current=page]");await expect(active).toHaveText("Overview");await expect(active).toHaveCSS("box-shadow","none");await expect(active).toHaveCSS("border-left-width","0px");
+    const active=page.getByRole("navigation",{name:"Admin navigation",exact:true}).getByRole("link",{name:"Overview",exact:true});await expect(active).toHaveAttribute("aria-current","page");await expect(active).toHaveCSS("box-shadow","none");await expect(active).toHaveCSS("border-left-width","0px");
     await expect(active).toHaveCSS("background-color",theme==="light"?"rgb(234, 241, 255)":"rgb(26, 48, 80)");
     await expect(active).toHaveCSS("color",theme==="light"?"rgb(36, 88, 211)":"rgb(191, 219, 254)");
     await expect(page.locator(".admin-nav-dot")).toHaveCount(0);
@@ -536,17 +596,23 @@ for (const theme of ["light", "dark"]) {
     await readableContrast(page,".admin-status-plain",".admin-panel");
     const evalTrigger=row.getByRole("button",{name:/View details/});await evalTrigger.click();
     const evaluation=page.getByRole("dialog",{name:"Evaluation details",exact:true});
-    const id=evaluation.getByRole("button",{name:"View full exchange ID 12345678",exact:true});await expect(id).toHaveText("Exchange 12345678");await expect(evaluation.getByText("completed",{exact:true})).toHaveClass(/text-xs/);
-    await id.scrollIntoViewIfNeeded();await id.focus();await page.keyboard.press("Enter");const popup=page.getByRole("dialog",{name:"Full exchange ID",exact:true});await expect(popup).toContainText(uuid);await expect(popup).toHaveCSS("background-color",theme==="light"?"rgb(255, 255, 255)":"rgb(17, 30, 50)");
-    const bounds=await popup.boundingBox();expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(originalViewport.width);
-    await page.screenshot({path:info.outputPath(`full-exchange-id-${theme}.png`)});
-    await page.keyboard.press("Escape");await expect(popup).toHaveCount(0);await expect(id).toBeFocused();expect(state.evaluations[0].swap.id).toBe(uuid);await page.keyboard.press("Escape");await expect(evalTrigger).toBeFocused();
+    const summary=evaluation.getByText("Audit details",{exact:true});
+    await expect(evaluation.getByText(uuid,{exact:true})).toBeHidden();
+    await summary.press("Enter");
+    await expect(evaluation.getByText(uuid,{exact:true})).toBeVisible();
+    await page.evaluate(() => Object.defineProperty(navigator.clipboard, "writeText", { configurable:true, value: async (value:string) => { document.body.dataset.copied = value; } }));
+    await evaluation.getByRole("button",{name:"Copy Exchange ID",exact:true}).press("Enter");
+    await expect(page.locator("body")).toHaveAttribute("data-copied",uuid);
+    await page.screenshot({path:info.outputPath("full-exchange-id-"+theme+".png")});
+    expect(state.evaluations[0].swap.id).toBe(uuid);
+    await page.keyboard.press("Escape");
+    await expect(evalTrigger).toBeFocused();
     await page.getByLabel("Validation status",{exact:true}).selectOption("UNVALIDATED");await expect(table.locator("tbody tr")).toHaveCount(1);await expect(table.locator(".admin-status-plain")).toHaveText("Not validated");await expect(table.locator(".admin-status-plain svg")).toHaveCount(0);
     await page.goto("/admin-dashboard?section=students");const accounts=page.getByRole("table",{name:"Registered account directory",exact:true});
     for(const [index,status,disabled]of [[1,"Not suspended",false],[2,"Suspended",true],[3,"Suspended",true]] as const){
       const account=accounts.locator("tbody tr").filter({hasText:`synthetic-account-${index}-long-address@fixture.test`});
       await expect(account.locator(".admin-status")).toHaveText(status);
-      await expect(account).toContainText("Activity unavailable");
+      await expect(account.locator('td[data-label="Activity"]')).toHaveText("Unavailable");
       const detail=account.getByRole("button",{name:/View details/});
       await detail.click();
       const suspend=page.getByRole("button",{name:"Suspend account",exact:true});

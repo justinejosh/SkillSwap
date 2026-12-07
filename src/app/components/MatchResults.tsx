@@ -1,6 +1,6 @@
 import { useRef } from "react";
 import { X } from "lucide-react";
-import { MatchCard, type PeerMatch, peerIsReciprocal } from "./MatchCard";
+import { MatchCard, type PeerMatch, type RecommendationDisclosures, peerIsReciprocal } from "./MatchCard";
 import { MatchCardColumns } from "./MatchCardColumns";
 
 export function MatchResults({
@@ -10,6 +10,7 @@ export function MatchResults({
   mode = "matches",
   skillFilter = null,
   onClearSkillFilter,
+  disclosures,
 }: {
   matches: PeerMatch[];
   onRequest: (peer: PeerMatch) => void;
@@ -17,6 +18,7 @@ export function MatchResults({
   mode?: "matches" | "hub";
   skillFilter?: string | null;
   onClearSkillFilter?: () => void;
+  disclosures?: Map<string, RecommendationDisclosures>;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const awaitingEvidence = matches.filter((peer) => peerIsReciprocal(peer) && peer.matchScore === null);
@@ -33,6 +35,11 @@ export function MatchResults({
           onRequest={() => onRequest(peer)}
           skillFilter={skillFilter}
           mode={cardMode}
+          initiallyExpanded={disclosures?.get(peer.id)?.details}
+          initiallyShowCalculation={disclosures?.get(peer.id)?.calculation}
+          onDisclosureChange={disclosures && (state => {
+            disclosures.set(peer.id, { ...disclosures.get(peer.id), ...state });
+          })}
         />
       ))}
     </MatchCardColumns>

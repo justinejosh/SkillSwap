@@ -146,7 +146,8 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
             "Avatar must be a bounded image or HTTPS URL.",
           );
       }
-      data.avatarUrl = avatar || null;
+      // Empty is an explicit initials choice. Null means no photo preference yet.
+      data.avatarUrl = avatar;
     }
     if (
       req.body.programId !== undefined ||

@@ -16,11 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/app/components/ui/card";
-import {
-  Avatar,
-  AvatarFallback,
-  AvatarImage,
-} from "@/app/components/ui/avatar";
+import { PersonAvatar } from "@/app/components/ui/avatar";
 import { ScrollArea } from "@/app/components/ui/scroll-area";
 import { Popover, PopoverContent, PopoverTrigger } from "@/app/components/ui/popover";
 import {
@@ -48,7 +44,6 @@ type Conversation = {
   status: string;
   closed: boolean;
   user: string;
-  avatarFallback: string;
   avatarUrl?: string | null;
   swapInfo: string;
   fullSwapInfo: string;
@@ -130,7 +125,6 @@ export default function ChatPage() {
   const [sendErrors, setSendErrors] = useState<Record<string, string>>({});
   const [sending, setSending] = useState<string[]>([]);
   const [newMessages, setNewMessages] = useState(false);
-  const [visibleHeight, setVisibleHeight] = useState<number>();
   const inFlight = useRef(new Set<string>());
   const attempts = useRef(new Map<string, { id: string; content: string }>());
   const threadId: string = selectedPartner?.swapId || "";
@@ -171,15 +165,6 @@ export default function ChatPage() {
       window.clearTimeout(timeout);
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
-  }, []);
-
-  useEffect(() => {
-    const viewport = window.visualViewport;
-    if (!viewport) return;
-    const resize = () => setVisibleHeight(viewport.scale === 1 ? viewport.height : undefined);
-    viewport.addEventListener("resize", resize);
-    resize();
-    return () => viewport.removeEventListener("resize", resize);
   }, []);
 
   const handleBackClick = () => {
@@ -224,7 +209,7 @@ export default function ChatPage() {
           return [{
             id: partner.id, swapId: swap.id, status: swap.status,
             closed: ["COMPLETED", "CANCELLED"].includes(swap.status),
-            user: partner.name, avatarFallback: partner.name?.[0] || "P", avatarUrl: partner.avatarUrl,
+            user: partner.name, avatarUrl: partner.avatarUrl,
             swapInfo: `${shortSkillLabel(offered)} ↔ ${shortSkillLabel(wanted)}`,
             fullSwapInfo: offered && wanted ? `${offered} ↔ ${wanted}` : "",
           }];
@@ -470,7 +455,7 @@ export default function ChatPage() {
   }
 
   return (
-    <div style={{ height: visibleHeight }} className="h-dvh knoxite-surface text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden font-sans relative transition-colors duration-200">
+    <div className="knoxite-chat-viewport knoxite-surface text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden font-sans relative transition-colors duration-200">
       {header}
 
       <div className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 overflow-hidden min-h-0 relative z-10">
@@ -484,7 +469,7 @@ export default function ChatPage() {
               <CardTitle className="text-sm font-bold">Conversations</CardTitle>
               <input type="search" aria-label="Search conversations" placeholder="Search conversations" value={search}
                 onChange={event => setSearch(event.target.value)}
-                className="h-10 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-sm dark:border-slate-700 dark:bg-slate-800" />
+                className="h-11 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 text-base md:text-sm dark:border-slate-700 dark:bg-slate-800" />
               <div role="group" aria-label="Conversation view" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
                 <Button type="button" variant="ghost" aria-pressed={activeTab === "active"} onClick={() => showList("active")}
                   className={activeTab === "active" ? primaryButtonClass : ""}>Active</Button>
@@ -528,18 +513,7 @@ export default function ChatPage() {
                         }`}
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <Avatar className="size-10 rounded-xl ring-1 ring-slate-200/50 dark:ring-slate-700 shrink-0">
-                            <AvatarImage src={conv.avatarUrl || undefined} alt="" />
-                            <AvatarFallback
-                              className={`font-black rounded-xl text-xs ${
-                                isSelected
-                                  ? "bg-blue-800 text-white"
-                                  : "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200"
-                              }`}
-                            >
-                              {conv.avatarFallback}
-                            </AvatarFallback>
-                          </Avatar>
+                          <PersonAvatar className="size-10 ring-1 ring-slate-200/50 dark:ring-slate-700 shrink-0" name={conv.user} src={conv.avatarUrl} />
                           <div className="flex-1 min-w-0 pr-1">
                             <h3
                               className={`font-bold text-sm truncate ${
@@ -585,12 +559,7 @@ export default function ChatPage() {
                 <CardHeader className="block min-w-0 border-b border-slate-100 dark:border-slate-800 flex-none px-3 py-2.5 [.border-b]:pb-2.5 sm:px-5 bg-white dark:bg-slate-900">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-1 basis-44 items-center gap-2 min-w-0">
-                      <Avatar className="size-10 shrink-0 rounded-xl ring-1 ring-slate-200 dark:ring-slate-700">
-                        <AvatarImage src={selectedPartner.avatarUrl || undefined} alt="" />
-                        <AvatarFallback className="bg-blue-600 text-white font-black rounded-xl text-xs">
-                          {selectedPartner.avatarFallback}
-                        </AvatarFallback>
-                      </Avatar>
+                      <PersonAvatar className="size-10 shrink-0 ring-1 ring-slate-200 dark:ring-slate-700" name={selectedPartner.user} src={selectedPartner.avatarUrl} />
                       <div className="min-w-0">
                         <CardTitle className="text-sm md:text-base text-slate-900 dark:text-white font-bold leading-tight [overflow-wrap:anywhere]">
                           {selectedPartner.user}

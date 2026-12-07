@@ -34,14 +34,26 @@ export function integrityRouter(db: PrismaClient) {
       where: { reason: INTEGRITY_REVIEW_REASON },
       orderBy: { createdAt: "desc" },
     });
+    const reviews = cases.map(row => ({ row, details: parseIntegrityCase(row.description) }));
+    const ids = [...new Set<string>(reviews.flatMap(review =>
+      review.details?.events.flatMap((event: { administratorId?: unknown } | null) =>
+        typeof event?.administratorId === "string" ? [event.administratorId] : []) ?? []))];
+    const administrators = ids.length ? await db.user.findMany({
+      where: { role: "ADMIN", id: { in: ids } }, select: { id: true, name: true },
+    }) : [];
+    const names = new Map(administrators.map(administrator => [administrator.id, administrator.name]));
     res.json(
-      cases.map((row) => ({
+      reviews.map(({ row, details }) => ({
         id: row.id,
         status: row.status,
         createdAt: row.createdAt,
         resolvedAt: row.resolvedAt,
         resolvedById: row.resolvedById,
-        details: parseIntegrityCase(row.description),
+        details: details && {
+          ...details,
+          events: details.events.map((event: { administratorId?: string } | null) =>
+            ({ ...event, administratorName: names.get(event?.administratorId ?? "") ?? null })),
+        },
       })),
     );
   });
