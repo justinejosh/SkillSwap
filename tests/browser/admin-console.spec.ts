@@ -7,11 +7,13 @@ async function fixture(page:Page,{role="ADMIN",theme="light",empty=false}={}) {
   page.setDefaultTimeout(10000);
   const state:any={role,requests:[],mutations:[],failure:"",failRetire:false,users:Array.from({length:25},(_,i)=>({id:`u-${i}`,name:`Synthetic Account ${i}`,email:`synthetic-account-${i}-long-address@fixture.test`,role:i===0?"ADMIN":"USER",isSuspended:i===2,createdAt:"2026-11-01T00:00:00Z"})),reports:[{id:"report",reporter:{name:"Synthetic Reporter"},target:{id:"u-1",name:"Synthetic Reported Student"},reason:"NO_SHOW",status:"PENDING",description:"Synthetic concern, not real student data.",createdAt:"2026-11-01T00:00:00Z"}],catalog:catalog.map((p:any,i:number)=>({...p,skillId:`s-${i}`,supply:i===0?0:i===1?9:2,demand:i===0?8:i===1?0:3,availability:"AVAILABLE"}))};
   state.catalog[5]={...state.catalog[5],supply:null,demand:null,availability:"NOT_INITIALIZED"};
-  state.banks=empty?[]:catalog.slice(0,15).map((s:any,i:number)=>({id:`bank-${i}`,title:`Synthetic ${s.name}`,skill:{id:`s-${i}`,name:s.name,category:s.category},level:i%2?"ADVANCED":"BASIC",versions:[2,1].map(v=>({id:`v-${i}-${v}`,version:v,status:v===2?"PUBLISHED":"RETIRED",questionCount:i%2?6:10,passingPercent:80,durationMinutes:20,maxStarts:3,windowHours:168,cooldownHours:24,_count:{attempts:i},learningOutcomes:"Synthetic fixture learning objectives.",createdAt:"2026-11-01T00:00Z",validatedAt:"2026-11-02T00:00Z",validatedById:"synthetic-reviewer",publishedAt:"2026-11-03T00:00Z",validationNotes:JSON.stringify({scope:"Local project-owner/team pilot only; not faculty or university approval",sourceHash:"b".repeat(64)}),items:[{prompt:"SYNTHETIC PRIVATE PROMPT",competency:"Fixture only",rubric:"Synthetic grading rule",options:[{text:"PRIVATE KEY FIXTURE",isCorrect:true}]}]}))}));
+  state.banks=empty?[]:catalog.slice(0,15).map((s:any,i:number)=>({id:`bank-${i}`,title:`Synthetic ${s.name}`,skill:{id:`s-${i}`,name:s.name,category:s.category},level:i%2?"ADVANCED":"BASIC",versions:[2,1].map(v=>({id:`v-${i}-${v}`,version:v,status:v===2?"PUBLISHED":"RETIRED",questionCount:i%2?6:10,passingPercent:80,durationMinutes:20,maxStarts:3,windowHours:168,cooldownHours:24,_count:{attempts:i},learningOutcomes:"Synthetic fixture learning objectives.",createdAt:"2026-11-01T00:00Z",validatedAt:"2026-11-02T00:00Z",validatedById:"synthetic-reviewer",publishedAt:"2026-11-03T00:00Z",validationNotes:JSON.stringify({scope:"Local project-owner/team pilot only; not faculty or university approval",sourceHash:"b".repeat(64)}),items:[{kind:i%2?"APPLIED_CHOICE":"MULTIPLE_CHOICE",prompt:"SYNTHETIC PRIVATE PROMPT",competency:"Fixture only",rubric:"Synthetic grading rule",explanation:"Synthetic answer explanation.",options:[{text:"PRIVATE KEY FIXTURE",isCorrect:true},{text:"Synthetic distractor",isCorrect:false}]},{kind:i%2?"APPLIED_CHOICE":"MULTIPLE_CHOICE",prompt:"SECOND SYNTHETIC PROMPT",options:[{text:"Synthetic answer",isCorrect:true}]}]}))}));
   if(!empty)state.banks[0].versions.unshift({...state.banks[0].versions[0],id:"draft",version:3,status:"DRAFT",validatedAt:null,validationNotes:null});
   state.programs=academic.programs.map((p:any)=>{const d=departments.departments.find((d:any)=>d.programCodes.includes(p.code));return{...p,id:p.code,department:{id:d.code,name:d.name},mappingValidatedAt:"2026-11-01T00:00Z",mappingValidatedById:"synthetic-admin",mappingVersion:1,mappingNotes:"Synthetic mapping evidence; not an institutional approval.",yearLevels:academic.yearLevels.slice(0,["BSIT","BSIHM-CA","BSIHM-HACLO"].includes(p.code)?1:4).map((y:any)=>({...y,id:y.code}))};});
   state.evaluations=empty?[]:Array.from({length:8},(_,i)=>({id:`evaluation-${i}`,reviewer:{name:`Synthetic Reviewer ${i}`},reviewee:{name:`Synthetic Partner ${i}`},rating:i%5+1,comment:i===0?null:`Synthetic feedback ${i}`,createdAt:`2026-11-${String(i+1).padStart(2,"0")}T12:00:00Z`,isValidated:true,countedInOverview:true,swap:{id:`exchange-${i}`,status:"COMPLETED",offeredSkill:{name:"Python Programming Fundamentals"},wantedSkill:{name:"SQL Fundamentals"}}}));
   state.evalQueries=[];
+  state.adminEmail="private-admin@fixture.test";
+  state.users[1]={...state.users[1],program:state.programs[0],yearLevel:state.programs[0].yearLevels[0]};
   state.months=[{period:"2026-06",rate:null,completed:0,eligibleConcluded:0,excludedConcluded:0},{period:"2026-07",rate:null,completed:0,eligibleConcluded:0,excludedConcluded:2},{period:"2026-08",rate:0,completed:0,eligibleConcluded:1,excludedConcluded:0},{period:"2026-09",rate:null,completed:0,eligibleConcluded:0,excludedConcluded:0},{period:"2026-10",rate:null,completed:0,eligibleConcluded:0,excludedConcluded:0},{period:"2026-11",rate:80,completed:4,eligibleConcluded:5,excludedConcluded:0}];
   state.mentors=empty?[]:[{id:"ranked",name:"Synthetic Mentor",rating:4.5,reviews:4,uniqueCompletedPartners:2}];state.activity=empty?[]:[{id:"ranked",name:"Synthetic Mentor",uniqueCompletedPartners:2,completionRate:.8,totalSwaps:12}];
   state.replies=[{id:"reply",content:"Synthetic reply",author:{id:"replier",name:"Synthetic Replier"},createdAt:"2026-11-01T00:00Z"}];
@@ -20,7 +22,9 @@ async function fixture(page:Page,{role="ADMIN",theme="light",empty=false}={}) {
   await page.route("**/*",async route=>{const u=new URL(route.request().url()),p=u.pathname,m=route.request().method();if(u.origin==="http://127.0.0.1:5174")return route.continue();if(u.origin!=="http://127.0.0.1:5009")return route.abort();state.requests.push(`${m} ${p}`);
     if(state.failure===p)return route.fulfill({status:503,json:{error:"Synthetic endpoint unavailable"}});
     if(m!=="GET"){const body=route.request().postDataJSON();state.mutations.push({path:p,method:m,body});if(state.failRetire&&p.endsWith("/retire"))return route.fulfill({status:503,json:{error:"Retirement unavailable in fixture"}});if(p.startsWith("/api/forum/posts/post/comments/")&&m==="DELETE"){state.replies=state.replies.filter((r:any)=>r.id!==p.split("/").pop());state.posts[0]._count.comments=state.replies.length;}if(p==="/api/auth/logout")return route.fulfill({json:{message:"Signed out"}});if(p==="/api/admin/reports/report"){state.reports[0]={...state.reports[0],status:body.status,resolution:body.resolution};}return route.fulfill({status:p.endsWith("/versions")?201:200,json:{id:"synthetic-new",message:"Synthetic action saved"}});}
-    if(p==="/api/profile")return route.fulfill({json:{id:"admin",name:"Synthetic Admin",role:state.role,email:"private-admin@fixture.test",offeredSkills:[],wantedSkills:[],metrics:{}}});
+    if(p==="/api/profile")return route.fulfill({json:{id:"admin",name:"Synthetic Admin",role:state.role,email:state.adminEmail,offeredSkills:[],wantedSkills:[],metrics:{}}});
+    if(p==="/api/auth/methods")return route.fulfill({json:{hasPassword:true,googleEnabled:false,googleLinked:null}});
+    if(p==="/api/auth/admin-recovery")return route.fulfill({json:{status:"pending"}});
     if(p==="/api/auth/session-status")return route.fulfill({json:{enabled:false}});
     if(p==="/api/analytics")return route.fulfill({json:{systemHealth:{totalUsers:2,totalReviews:state.evaluations.filter((r:any)=>r.countedInOverview).length,totalSwaps:5},swapMetrics:{completedSwaps:4,activeSwaps:0,pendingSwaps:1,legacyConcludedSwaps:0},monthlyCompletion:state.months,skillTrends:{catalog:state.catalog},reporting:{undatedConcluded:0}}});
     if(p==="/api/admin/peer-evaluations"){
@@ -30,10 +34,12 @@ async function fixture(page:Page,{role="ADMIN",theme="light",empty=false}={}) {
       const page=Number(u.searchParams.get("page")),pageSize=Number(u.searchParams.get("pageSize"));return route.fulfill({json:{reviews:rows.slice((page-1)*pageSize,page*pageSize),page,pageSize,total:rows.length,validation:mode}});
     }
     if(p==="/api/admin/dashboard-data")return route.fulfill({json:{stats:{totalUsers:3,reportedIssues:1},recentUsers:[]}});
-    if(p==="/api/admin/users"){let rows=state.users.filter((a:any)=>(!u.searchParams.get("role")||a.role===u.searchParams.get("role"))&&(!u.searchParams.get("status")||a.isSuspended===(u.searchParams.get("status")==="SUSPENDED"))&&`${a.name} ${a.email}`.toLowerCase().includes((u.searchParams.get("search")||"").toLowerCase()));const page=Number(u.searchParams.get("page"));return route.fulfill({json:{users:rows.slice((page-1)*20,page*20),page,pageSize:20,total:rows.length}});}
+    if(p==="/api/admin/user-directory-options")return route.fulfill({json:{programs:state.programs,yearLevels:academic.yearLevels.map((y:any)=>({...y,id:y.code}))}});
+    if(p==="/api/admin/users"){let rows=state.users.filter((a:any)=>(!u.searchParams.get("role")||a.role===u.searchParams.get("role"))&&(!u.searchParams.get("programId")||a.program?.id===u.searchParams.get("programId"))&&(!u.searchParams.get("yearLevelId")||a.yearLevel?.id===u.searchParams.get("yearLevelId"))&&(!u.searchParams.get("status")||a.isSuspended===(u.searchParams.get("status")==="SUSPENDED"))&&`${a.name} ${a.email}`.toLowerCase().includes((u.searchParams.get("search")||"").toLowerCase()));const page=Number(u.searchParams.get("page"));return route.fulfill({json:{users:rows.slice((page-1)*20,page*20),page,pageSize:20,total:rows.length}});}
     if(p==="/api/admin/assessments")return route.fulfill({json:state.banks});
     if(p==="/api/admin/assessment-catalog")return route.fulfill({json:catalog.map((s:any,i:number)=>({...s,id:`s-${i}`}))});
     if(p==="/api/admin/academic-programs")return route.fulfill({json:{programs:state.programs,departments:departments.departments.map((d:any)=>({...d,id:d.code,isActive:true})),yearLevels:academic.yearLevels.map((y:any)=>({...y,id:y.code})),provisionalDraft:departments}});
+    if(p==="/api/admin/moderation-audit")return route.fulfill({json:{records:[],total:0}});
     if(p==="/api/admin/reports")return route.fulfill({json:empty?[]:state.reports});
     if(p==="/api/forum/posts")return route.fulfill({json:state.posts});
     if(p==="/api/forum/posts/post")return route.fulfill({json:{...state.posts[0],comments:state.replies}});
@@ -43,6 +49,47 @@ async function fixture(page:Page,{role="ADMIN",theme="light",empty=false}={}) {
   });return state;
 }
 async function nav(page:Page,name:string){const toggle=page.getByRole("button",{name:"Administrator navigation",exact:true});if(await toggle.isVisible())await toggle.click();await page.getByRole("navigation",{name:"Admin navigation",exact:true}).getByRole("link",{name,exact:true}).click();}
+
+for (const theme of ["light", "dark"]) {
+  test(`${theme} directory overlays and administrator security preserve context`, async ({ page }, info) => {
+    const state = await fixture(page, { theme });
+    state.adminEmail = "synthetic@knoxite.admin";
+    await page.goto("/admin-dashboard?section=students");
+    const search = page.getByLabel("Search accounts", { exact: true });
+    const selectedEmail = state.users[1].email;
+    await search.fill(selectedEmail);
+    const trigger = page.getByRole("button", { name: "View details for Synthetic Account 1", exact: true });
+    await expect(trigger).toBeVisible();
+    await page.screenshot({ path: info.outputPath("directory.png"), fullPage: true });
+    const table = page.getByRole("table", { name: "Registered account directory", includeHidden: true });
+    const original = await table.evaluate(el => ({ width: el.clientWidth, x: el.getBoundingClientRect().x }));
+    await trigger.focus();
+    const scroll = await page.evaluate(() => scrollY);
+    await page.keyboard.press("Enter");
+    const panel = page.getByRole("dialog", { name: "Synthetic Account 1", exact: true });
+    await expect(panel).toContainText("Activity unavailable");
+    await expect(panel).toContainText(state.programs[0].department.name);
+    expect(await table.evaluate(el => ({ width: el.clientWidth, x: el.getBoundingClientRect().x }))).toEqual(original);
+    await page.screenshot({ path: info.outputPath("student-detail.png"), animations: "disabled" });
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await expect(search).toHaveValue(selectedEmail);
+    expect(await page.evaluate(() => scrollY)).toBe(scroll);
+    state.failure = "/api/admin/users";
+    await page.getByRole("button", { name: "Refresh data", exact: true }).click();
+    await expect(page.getByRole("alert")).toContainText("Showing previously loaded accounts");
+    await expect(trigger).toBeVisible();
+    expect(state.requests.some((entry: string) => entry.includes("session-activity"))).toBe(false);
+    await page.getByRole("link", { name: "Account Security", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Account Security", exact: true })).toBeVisible();
+    await expect(page.getByText("Admin login ID", { exact: true })).toBeVisible();
+    await expect(page.getByText("synthetic@knoxite.admin", { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Change password", exact: true })).toBeEnabled();
+    await expect(page.getByText("Verify recovery contact", { exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath("account-security.png"), fullPage: true });
+    expect(state.mutations).toHaveLength(0);
+  });
+}
 
 for (const theme of ["light", "dark"]) {
   test(`${theme} student evaluations link matches Overview and supports server filters and pagination`, async ({page},info) => {
@@ -58,7 +105,11 @@ for (const theme of ["light", "dark"]) {
     const table=page.getByRole("table",{name:"Student evaluations",exact:true});
     await expect(table.locator("tbody tr")).toHaveCount(20);
     await expect(page.getByRole("status")).toHaveText("Showing 20 of 25 matching evaluations.");
-    await expect(table).toContainText("Python Programming Fundamentals ⇄ SQL Fundamentals");
+    const detail = table.getByRole("button", { name: /View details/ }).first();
+    await detail.click();
+    await expect(page.getByRole("dialog", { name: "Evaluation details" })).toContainText("Python Programming Fundamentals ⇄ SQL Fundamentals");
+    await page.keyboard.press("Escape");
+    await expect(detail).toBeFocused();
     await expect(table.locator("tbody tr").first()).toContainText("Synthetic feedback 24");
     await page.getByRole("button",{name:"Next",exact:true}).click();
     await expect(table.locator("tbody tr")).toHaveCount(5);
@@ -103,10 +154,10 @@ test("peer evaluation loading, failures, retry and empty results stay distinct",
 
 test("compact academic controls retain values, evidence and validation when closed",async({page})=>{
   const state=await fixture(page);await page.goto("/admin/assessments?section=academic");
-  const add=page.getByRole("button",{name:"Add Academic Option",exact:true});
+  const add=page.getByRole("button",{name:"Add Academic Option",exact:true,includeHidden:true});
   await expect(add).toHaveAttribute("aria-expanded","false");await add.focus();await page.keyboard.press("Enter");
   const option=page.getByRole("region",{name:"Academic Option",exact:true});
-  await expect(add).toHaveAttribute("aria-controls",await option.getAttribute("id")||"");
+  await expect(page.getByRole("dialog",{name:"Academic Option",exact:true})).toBeVisible(); await expect(add).toHaveAttribute("aria-controls",await option.getAttribute("id")||"");
   await option.getByLabel("Official code",{exact:true}).fill("SYNTHETIC");
   await option.getByRole("button",{name:"Add Official Option",exact:true}).click();
   expect(state.mutations).toHaveLength(0); // Required name validation still blocks submission.
@@ -115,7 +166,9 @@ test("compact academic controls retain values, evidence and validation when clos
   await expect(option).toBeHidden();await add.click();await expect(option.getByLabel("Official code",{exact:true})).toHaveValue("SYNTHETIC");
   await expect(option.getByLabel("Official name",{exact:true})).toHaveValue("Synthetic option");
   await option.getByRole("button",{name:"Add Official Option",exact:true}).click();
-  await expect.poll(()=>state.mutations.length).toBe(1);expect(state.mutations[0]).toMatchObject({path:"/api/admin/academic-options",body:{code:"SYNTHETIC",name:"Synthetic option"}});
+  await expect.poll(()=>state.mutations.length).toBe(1);expect(state.mutations[0]).toMatchObject({path:"/api/admin/academic-options",body:{code:"SYNTHETIC",name:"Synthetic option"}}); await expect(option.getByRole("status")).toContainText("Academic option added.");
+  await page.getByRole("button",{name:"Close Academic Option",exact:true}).click();await expect(add).toBeFocused();
+  await page.getByText("Academic setup and proposed mappings",{exact:true}).click();
   const review=page.getByRole("button",{name:"Review Mappings",exact:true});await review.click();
   await expect(page.getByRole("region",{name:"Proposed Mappings",exact:true})).toContainText("College of Computer Studies");
   await page.getByRole("button",{name:"Close Proposed Mappings",exact:true}).click();await expect(review).toBeFocused();
@@ -127,7 +180,7 @@ test("compact academic controls retain values, evidence and validation when clos
   await mapping.getByRole("button",{name:"Save Confirmed Mapping",exact:true}).click();expect(state.mutations).toHaveLength(1);
   await page.getByRole("button",{name:"Close Change Department",exact:true}).click();await change.click();
   await expect(mapping.getByRole("textbox",{name:"Official mapping evidence",exact:true})).toHaveValue("Synthetic evidence draft");
-  await expect(mapping.getByRole("checkbox")).not.toBeChecked();
+  await expect(mapping.getByRole("checkbox")).not.toBeChecked(); await page.keyboard.press("Escape"); await expect(change).toBeFocused();
   await page.getByRole("button",{name:"Manage Year Levels",exact:true}).click();
   const years=page.getByRole("region",{name:"Manage Year Levels",exact:true});
   await years.getByLabel("Configure year levels for a program",{exact:false}).selectOption("BSCS");
@@ -136,7 +189,7 @@ test("compact academic controls retain values, evidence and validation when clos
   await expect(years.getByRole("checkbox",{name:"4th Year",exact:true})).not.toBeChecked();
   await years.getByRole("button",{name:"Save Program Year Levels",exact:true}).click();
   await expect.poll(()=>state.mutations.length).toBe(2);expect(state.mutations[1]).toMatchObject({path:"/api/admin/academic-programs/BSCS/year-levels",method:"PATCH"});
-  expect(state.mutations.map((m:any)=>m.path)).not.toContain("/api/admin/academic-options/initialize");
+  expect(state.mutations.map((m:any)=>m.path)).not.toContain("/api/admin/academic-options/initialize"); await page.getByRole("button",{name:"Close Manage Year Levels",exact:true}).click();await expect(years).toBeHidden();
   for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});for(const dark of [false,true]){await page.evaluate(d=>document.documentElement.classList.toggle("dark",d),dark);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);const a=await change.boundingBox(),b=await page.getByRole("button",{name:"Manage Year Levels",exact:true}).boundingBox();expect(a!.x+a!.width).toBeLessThanOrEqual(width);expect(b!.x+b!.width).toBeLessThanOrEqual(width);}}
 });
 
@@ -192,10 +245,10 @@ test("monthly evidence distinguishes real zero from no outcomes and excluded evi
   await fixture(page);await page.goto("/admin-dashboard?section=analytics");const table=page.getByRole("table",{name:"Monthly completion evidence in UTC",exact:true});await expect(table.getByRole("row").filter({hasText:"2026-08"})).toContainText("0.0%");await expect(table.getByRole("row").filter({hasText:"2026-06"})).toContainText("No concluded exchanges");await expect(table.getByRole("row").filter({hasText:"2026-07"})).toContainText("No eligible outcomes");await expect(table.getByRole("row").filter({hasText:"2026-11"})).toContainText("80.0%");await page.getByRole("combobox",{name:"Reporting period",exact:true}).selectOption("3");await expect(table.locator("tbody tr")).toHaveCount(3);
 });
 test("assessment directory filters and pagination keep private details collapsed and versions deep-linkable",async({page},info)=>{
-  await fixture(page);await page.goto("/admin/assessments");const table=page.getByRole("table");await expect(table.locator("tbody tr")).toHaveCount(10);await expect(page.getByText("PRIVATE KEY FIXTURE",{exact:false})).toHaveCount(0);await page.getByRole("button",{name:"Next",exact:true}).click();await expect(page.getByText("Page 2 of 4",{exact:false})).toBeVisible();await page.getByLabel("Search assessment banks",{exact:true}).fill("Python");await expect(table.locator("tbody tr")).toHaveCount(3);await page.getByRole("combobox",{name:"Publication status",exact:true}).selectOption("PUBLISHED");await expect(table.locator("tbody tr")).toHaveCount(1);await page.getByRole("button",{name:"Details for Python Programming Fundamentals BASIC version 2",exact:true}).click();await expect(page).toHaveURL(/version=v-0-2/);const details=page.getByRole("region",{name:"Assessment version details",exact:true});await expect(details).toBeFocused();await expect(details).toBeInViewport();await expect(details).toContainText("Pass 80%");await details.getByText("Review & Publication Evidence",{exact:true}).click();await expect(details).toContainText("b".repeat(64));await expect(details).toContainText("not faculty or university approval");await details.getByText("Inspect private questions and grading",{exact:true}).click();await expect(details).toContainText("PRIVATE KEY FIXTURE");await page.reload();await expect(page.getByRole("region",{name:"Assessment version details",exact:true})).toBeVisible();await page.getByRole("button",{name:"Close details",exact:true}).click();await page.goBack();await expect(page.getByRole("region",{name:"Assessment version details",exact:true})).toBeVisible();await page.screenshot({path:info.outputPath("assessments.png"),fullPage:true});
+  await fixture(page);await page.goto("/admin/assessments");const table=page.getByRole("table");await expect(table.locator("tbody tr")).toHaveCount(10);await expect(page.getByText("PRIVATE KEY FIXTURE",{exact:false})).toHaveCount(0);await page.getByRole("button",{name:"Next",exact:true}).click();await expect(page.getByText("Page 2 of 4",{exact:false})).toBeVisible();await page.getByLabel("Search assessment banks",{exact:true}).fill("Python");await expect(table.locator("tbody tr")).toHaveCount(3);await page.getByRole("combobox",{name:"Publication status",exact:true}).selectOption("PUBLISHED");await expect(table.locator("tbody tr")).toHaveCount(1);await page.getByRole("button",{name:"Details for Python Programming Fundamentals BASIC version 2",exact:true}).click();await expect(page).toHaveURL(/version=v-0-2/);const details=page.getByRole("region",{name:"Assessment version details",exact:true});await expect(details).toBeFocused();await expect(details).toBeInViewport();await expect(details).toContainText("Pass 80%");await details.getByRole("tab",{name:"Review & publication",exact:true}).click();await expect(details).toContainText("b".repeat(64));await expect(details).toContainText("not faculty or university approval");await details.getByRole("tab",{name:"Questions",exact:true}).click();await expect(details.getByText("PRIVATE KEY FIXTURE",{exact:true})).toBeVisible();await expect(details.getByText("Correct answer",{exact:true})).toBeVisible();await expect(details.getByRole("radio")).toHaveCount(0);await expect(details.getByText("Multiple choice",{exact:true})).toBeVisible();await expect(details.getByRole("button",{name:"Previous question"})).toBeDisabled();await details.getByRole("button",{name:"Next question"}).press("Enter");await expect(details.getByRole("heading",{name:"Question 2 of 2"})).toBeVisible();await expect(details.getByRole("button",{name:"Next question"})).toBeDisabled();await details.getByRole("button",{name:"Previous question"}).click();await expect(details.getByRole("heading",{name:"Question 1 of 2"})).toBeVisible();await page.screenshot({path:info.outputPath("assessment-questions.png"),fullPage:true});await page.reload();await expect(page.getByRole("region",{name:"Assessment version details",exact:true})).toBeVisible();await page.getByRole("button",{name:"Close details",exact:true}).click();await page.goBack();await expect(page.getByRole("region",{name:"Assessment version details",exact:true})).toBeVisible();await page.screenshot({path:info.outputPath("assessments.png"),fullPage:true});
 });
 test("assessment retirement identifies the exact version, requires confirmation and reports failures",async({page})=>{
-  const state=await fixture(page);state.failRetire=true;await page.goto("/admin/assessments?version=v-0-2");await page.getByRole("button",{name:"Retire Version",exact:true}).click();await expect(page.getByRole("alertdialog")).toContainText("Python Programming Fundamentals · BASIC · version 2");await page.getByRole("button",{name:"Cancel",exact:true}).click();expect(state.mutations).toHaveLength(0);await page.getByRole("button",{name:"Retire Version",exact:true}).click();await page.getByRole("button",{name:"Confirm",exact:true}).click();await expect(page.getByRole("alert")).toContainText("Retirement unavailable");expect(state.mutations).toHaveLength(1);expect(state.banks[0].versions.find((v:any)=>v.id==="v-0-2").status).toBe("PUBLISHED");
+  const state=await fixture(page);state.failRetire=true;await page.goto("/admin/assessments?version=v-0-2");await page.getByRole("tab",{name:"Review & publication",exact:true}).click();await page.getByRole("button",{name:"Retire Version",exact:true}).click();await expect(page.getByRole("alertdialog")).toContainText("Python Programming Fundamentals · BASIC · version 2");await page.getByRole("button",{name:"Cancel",exact:true}).click();expect(state.mutations).toHaveLength(0);await page.getByRole("button",{name:"Retire Version",exact:true}).click();await page.getByRole("button",{name:"Confirm",exact:true}).click();await expect(page.getByRole("alert")).toContainText("Retirement unavailable");expect(state.mutations).toHaveLength(1);expect(state.banks[0].versions.find((v:any)=>v.id==="v-0-2").status).toBe("PUBLISHED");
 });
 test("import validates JSON and confirms DRAFT-only behavior without automatic setup",async({page})=>{
   const state=await fixture(page);await page.goto("/admin/assessments?section=import");await page.getByText("Advanced Import Options",{exact:true}).click();await page.getByLabel("Assessment Question Data",{exact:true}).fill("{broken");await page.getByRole("button",{name:"Import Draft",exact:true}).click();await expect(page.getByRole("alert")).toContainText("Invalid question-bank JSON");expect(state.mutations).toHaveLength(0);await page.getByLabel("Assessment Question Data",{exact:true}).fill(JSON.stringify({skillId:"s-0",level:"BASIC",title:"SYNTHETIC FIXTURE ONLY",learningOutcomes:"Unreviewed synthetic test fixture",questionCount:10,passingPercent:80,durationMinutes:20,items:Array.from({length:10},(_,i)=>({kind:"MULTIPLE_CHOICE",prompt:`Synthetic test-only item ${i}`,competency:"Synthetic test fixture",rubric:"Fixture only",points:1,options:[0,1,2,3].map(n=>({text:`Fixture option ${n}`,isCorrect:n===0}))}))}));await page.getByRole("button",{name:"Import Draft",exact:true}).click();await expect(page.getByRole("alertdialog")).toContainText("DRAFT version only");await page.getByRole("button",{name:"Confirm",exact:true}).click();await expect(
@@ -203,7 +256,7 @@ test("import validates JSON and confirms DRAFT-only behavior without automatic s
 ).toContainText("unavailable to students");expect(state.mutations.map((m:any)=>m.path)).toEqual(["/api/admin/assessments/versions"]);
 });
 test("academic workspace preserves thirteen mappings and first-year-only program options without writes",async({page})=>{
-  const state=await fixture(page);await page.goto("/admin/assessments?section=academic");await page.getByLabel("Search academic programs",{exact:true}).fill("BSIT");const program=page.getByRole("table",{name:"Academic program directory",exact:true}).locator("tbody tr");await expect(program).toHaveCount(1);await expect(program).toContainText("1st Year");await expect(program).toContainText("Validation recorded");await page.getByLabel("Stored mapping evidence for BSIT",{exact:true}).click();await expect(page.getByText("Synthetic mapping evidence; not an institutional approval.",{exact:true})).toBeVisible();await page.getByRole("button",{name:"Manage Year Levels",exact:true}).click();await page.getByLabel("Configure year levels for a program",{exact:false}).selectOption("BSIT");await expect(page.getByRole("checkbox",{name:"1st Year",exact:true})).toBeChecked();for(const name of ["2nd Year","3rd Year","4th Year"])await expect(page.getByRole("checkbox",{name,exact:true})).not.toBeChecked();expect(state.programs).toHaveLength(13);expect(state.mutations).toHaveLength(0);
+  const state=await fixture(page);await page.goto("/admin/assessments?section=academic");await page.getByLabel("Search academic programs",{exact:true}).fill("BSIT");const program=page.getByRole("table",{name:"Academic program directory",exact:true}).locator("tbody tr");await expect(program).toHaveCount(1);await expect(program).toContainText("1st Year");await expect(program).toContainText("Validation recorded");await page.getByLabel("Stored mapping evidence for BSIT",{exact:true}).click();await expect(page.getByText("Synthetic mapping evidence; not an institutional approval.",{exact:true})).toBeVisible();await page.keyboard.press("Escape");await page.getByRole("button",{name:"Manage Year Levels",exact:true}).click();await page.getByLabel("Configure year levels for a program",{exact:false}).selectOption("BSIT");await expect(page.getByRole("checkbox",{name:"1st Year",exact:true})).toBeChecked();for(const name of ["2nd Year","3rd Year","4th Year"])await expect(page.getByRole("checkbox",{name,exact:true})).not.toBeChecked();expect(state.programs).toHaveLength(13);expect(state.mutations).toHaveLength(0);
 });
 test("academic directory shows canonical program labels without redundant internal codes",async({page})=>{
   const state=await fixture(page);
@@ -223,10 +276,44 @@ test("academic directory shows canonical program labels without redundant intern
 });
 
 test("account management distinguishes admins, limits result pages and confirms consequential actions",async({page})=>{
-  const state=await fixture(page);await page.goto("/admin-dashboard?section=students");await expect(page.getByRole("table").locator("tbody tr")).toHaveCount(20);const admin=page.getByRole("row").filter({hasText:"Synthetic Account 0"});await expect(admin.getByRole("button",{name:"Suspend account",exact:true})).toBeDisabled();await page.getByRole("button",{name:"Next",exact:true}).click();await expect(page.getByRole("table").locator("tbody tr")).toHaveCount(5);await page.getByLabel("Search accounts",{exact:true}).fill("Synthetic Account 1");await expect(page.getByText("Page 1 of 1",{exact:false})).toBeVisible();await page.getByRole("row").filter({hasText:"Synthetic Account 1"}).first().getByRole("button",{name:"Suspend account",exact:true}).click();await expect(page.getByRole("alertdialog")).toContainText("revoke existing sessions");await page.getByRole("button",{name:"Cancel",exact:true}).click();expect(state.mutations).toHaveLength(0);
+  const state=await fixture(page);
+  await page.goto("/admin-dashboard?section=students");
+  const table=page.getByRole("table",{name:"Registered account directory"});
+  await expect(table.locator("tbody tr")).toHaveCount(20);
+  await expect(table).not.toContainText("Synthetic Account 0");
+  await expect(table).toContainText("Activity unavailable");
+  await page.getByRole("combobox",{name:"Program",exact:true}).selectOption(state.programs[0].id);
+  await expect(table.locator("tbody tr")).toHaveCount(1);
+  await expect(table).toContainText(state.programs[0].code);
+  await page.getByRole("button",{name:"Clear filters",exact:true}).click();
+  await page.getByRole("button",{name:"Next",exact:true}).click();
+  await expect(table.locator("tbody tr")).toHaveCount(4);
+  await expect(page.getByRole("navigation",{name:"Result pages"})).toContainText("Showing 21–24");
+  await page.getByLabel("Search accounts",{exact:true}).fill("Synthetic Account 1");
+  await expect(page.getByText("Page 1 of 1",{exact:false})).toBeVisible();
+  const trigger=table.getByRole("button",{name:"View details for Synthetic Account 1",exact:true});
+  await trigger.click();
+  const details=page.getByRole("dialog",{name:"Synthetic Account 1",exact:true});
+  await expect(details).toContainText(state.programs[0].label);
+  await expect(details).toContainText("Stored academic profile");
+  const suspension = details.getByRole("button",{name:"Suspend account",exact:true});
+  await suspension.click();
+  await expect(page.getByRole("alertdialog")).toContainText("revoke existing sessions");
+  await page.getByRole("button",{name:"Cancel",exact:true}).click();
+  await expect(suspension).toBeFocused();
+  await suspension.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(page.getByLabel("Search accounts",{exact:true})).toHaveValue("Synthetic Account 1");
+  await page.getByText("More filters",{exact:true}).click();
+  await page.getByRole("combobox",{name:"Account role",exact:true}).selectOption("ADMIN");
+  await page.getByLabel("Search accounts",{exact:true}).clear();
+  await page.getByRole("button",{name:"View details for Synthetic Account 0",exact:true}).click();
+  await expect(page.getByRole("dialog",{name:"Synthetic Account 0"})).toContainText("Not applicable");
+  await expect(page.getByRole("button",{name:"Suspend account",exact:true})).toHaveCount(0);
+  expect(state.mutations).toHaveLength(0);
 });
 test("forum inspection and reports preserve explicit moderation actions and case notes",async({page})=>{
-  const state=await fixture(page);await page.goto("/admin-dashboard?section=forum");await page.getByRole("button",{name:"Inspect",exact:true}).click();await expect(page.getByRole("region",{name:"Thread inspection",exact:true})).toContainText("Synthetic reply");await page.getByRole("button",{name:"Delete thread",exact:true}).click();await page.getByRole("button",{name:"Cancel",exact:true}).click();expect(state.mutations).toHaveLength(0);await page.goto("/admin/assessments?section=reports");await page.getByLabel("Resolution notes for Synthetic Reported Student",{exact:true}).fill("Synthetic reviewed disposition");await page.getByRole("button",{name:"Dismiss",exact:true}).click();await page.getByRole("button",{name:"Confirm",exact:true}).click();await expect(page.getByText("Resolution: Synthetic reviewed disposition",{exact:true})).toBeVisible();expect(state.mutations.map((m:any)=>m.path)).toEqual(["/api/admin/reports/report"]);
+  const state=await fixture(page);await page.goto("/admin-dashboard?section=forum");await page.getByRole("button",{name:"Inspect",exact:true}).click();await expect(page.getByRole("dialog",{name:"Thread details",exact:true})).toContainText("Synthetic reply");await page.getByRole("button",{name:"Delete thread",exact:true}).click();await page.getByRole("button",{name:"Cancel",exact:true}).click();expect(state.mutations).toHaveLength(0);await page.goto("/admin/assessments?section=reports");await page.getByRole("button",{name:/View report about/}).click();await page.getByLabel("Resolution notes for Synthetic Reported Student",{exact:true}).fill("Synthetic reviewed disposition");await page.getByRole("button",{name:"Dismiss",exact:true}).click();await page.getByRole("button",{name:"Confirm",exact:true}).click();await expect(page.getByText("Resolution: Synthetic reviewed disposition",{exact:true})).toBeVisible();expect(state.mutations.map((m:any)=>m.path)).toEqual(["/api/admin/reports/report"]);
 });
 test("leaderboard audit shows approved metrics and honest empty states without invented points",async({page})=>{
   const state=await fixture(page);await page.goto("/admin-dashboard?section=leaderboard");await expect(page.getByRole("table")).toContainText("4.5/5");await page.getByRole("tab",{name:"Most Active",exact:true}).click();await expect(page.getByRole("table")).toContainText("80.0%");await expect(page.getByRole("columnheader",{name:"Raw completed exchanges",exact:true})).toBeVisible();state.mentors=[];state.activity=[];await page.getByRole("button",{name:"Refresh data",exact:true}).click();await expect(page.getByRole("status")).toContainText("two different students");expect(state.mutations).toHaveLength(0);
@@ -296,7 +383,7 @@ for (const theme of ["light", "dark"]) {
     await page.screenshot({ path: info.outputPath(`academic-${theme}.png`), fullPage: true });
     await page.goto("/admin/assessments?version=v-0-2");
     await expect(page.getByRole("region", { name: "Assessment version details", exact: true })).toBeFocused();
-    await page.getByText("Review & Publication Evidence", { exact: true }).click();
+    await page.getByRole("tab", { name: "Review & publication", exact: true }).click();
     await expect(page.getByText("b".repeat(64), { exact: false })).toBeVisible();
     await page.screenshot({ path: info.outputPath(`assessment-${theme}.png`), fullPage: true });
     await page.getByRole("button", { name: "Retire Version", exact: true }).click();
@@ -324,6 +411,8 @@ test("narrow-screen admin UI review",async({page},info)=>{
   for(const path of ["/admin-dashboard","/admin-dashboard?section=analytics","/admin-dashboard?section=evaluations","/admin-dashboard?section=students","/admin-dashboard?section=forum","/admin-dashboard?section=leaderboard","/admin/assessments","/admin/assessments?section=academic","/admin/assessments?section=reports","/admin/integrity"]){
     await page.goto(path);await page.getByRole("heading",{level:1}).waitFor();await page.waitForTimeout(100);
     if(path==="/admin/assessments?section=academic") {
+      await page.getByRole("button",{name:"Close Academic Option",exact:true}).click();await expect(add).toBeFocused();
+  await page.getByText("Academic setup and proposed mappings",{exact:true}).click();
       const initialize=page.getByRole("button",{name:"Initialize Team-Approved Programs",exact:true});
       // Exercise wider platform/font metrics without shrinking or hiding text.
       await initialize.evaluate(el=>{el.style.transition="none";el.style.fontSize="16px";});
@@ -356,16 +445,16 @@ test("admin header actions align on narrow screens and preserve theme and sign-o
 });
 
 
-test("academic years display descending without mutating full, partial or first-year-only sets",async({page})=>{
+test("academic years display ascending without mutating full, partial or first-year-only sets",async({page})=>{
   const state=await fixture(page);const before=JSON.stringify(state.programs);
   state.programs[0].yearLevels=[state.programs[0].yearLevels[3],state.programs[0].yearLevels[2],state.programs[0].yearLevels[0],state.programs[0].yearLevels[1]];
   state.programs[1].yearLevels=state.programs[1].yearLevels.filter((y:any)=>["1st Year","3rd Year"].includes(y.name));
   const reviewed=JSON.stringify(state.programs);
   await page.goto("/admin/assessments?section=academic");const table=page.getByRole("table",{name:"Academic program directory",exact:true});
-  const full=table.locator("tbody tr").filter({hasText:state.programs[0].label});await expect(full).toContainText("4th Year, 3rd Year, 2nd Year, 1st Year");
-  const partial=table.locator("tbody tr").filter({hasText:state.programs[1].label});await expect(partial).toContainText("3rd Year, 1st Year");
+  const full=table.locator("tbody tr").filter({hasText:state.programs[0].label});await expect(full).toContainText("1st Year, 2nd Year, 3rd Year, 4th Year");
+  const partial=table.locator("tbody tr").filter({hasText:state.programs[1].label});await expect(partial).toContainText("1st Year, 3rd Year");
   await full.getByRole("button",{name:`Stored mapping evidence for ${state.programs[0].label}`,exact:true}).click();
-  const detail=page.getByRole("region",{name:"Program mapping details",exact:true});await expect(detail).toContainText("4th Year, 3rd Year, 2nd Year, 1st Year");
+  const detail=page.getByRole("region",{name:"Program mapping details",exact:true});await expect(detail).toContainText("1st Year, 2nd Year, 3rd Year, 4th Year");
   await expect(detail).toContainText("Synthetic mapping evidence; not an institutional approval.");await detail.getByText("Technical review details",{exact:true}).click();await expect(detail).toContainText("synthetic-admin");
   await detail.getByRole("button",{name:"Close program details",exact:true}).click();await expect(detail).toHaveCount(0);
   for(const code of ["BSIT","BSIHM-CA","BSIHM-HACLO"])await expect(table.locator("tbody tr").filter({has:page.getByText(code,{exact:true})})).toContainText("1st Year");
@@ -384,13 +473,13 @@ test("assessment skill selector preserves JSON content and keeps raw IDs and adv
 
 test("admin can inspect and remove one reply with confirmation and recoverable errors",async({page})=>{
   const state=await fixture(page);state.replies.push({id:"keep",content:"Keep this unrelated reply",author:{id:"other",name:"Another Student"},createdAt:"2026-11-01T00:00Z"});state.posts[0]._count.comments=2;
-  await page.goto("/admin-dashboard?section=forum");await page.getByRole("button",{name:"Inspect",exact:true}).click();const inspector=page.getByRole("region",{name:"Thread inspection",exact:true});
+  await page.goto("/admin-dashboard?section=forum");await page.getByRole("button",{name:"Inspect",exact:true}).click();const inspector=page.getByRole("dialog",{name:"Thread details",exact:true});
   await expect(inspector.getByRole("region",{name:"Original thread",exact:true})).toContainText("Synthetic Author");
   const remove=page.getByRole("button",{name:"Delete reply by Synthetic Replier",exact:true});await remove.click();await page.getByRole("button",{name:"Keep Reply",exact:true}).click();expect(state.mutations).toHaveLength(0);
   state.failure="/api/forum/posts/post/comments/reply";await remove.click();await page.getByLabel("Moderation reason",{exact:true}).selectOption("SPAM");await page.getByRole("alertdialog").getByRole("button",{name:"Delete Reply",exact:true}).click();await expect(page.getByRole("alertdialog").getByRole("alert")).toContainText("Synthetic endpoint unavailable");
   state.failure="";await page.getByRole("alertdialog").getByRole("button",{name:"Delete Reply",exact:true}).click();await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await expect(inspector.getByText("Synthetic reply",{exact:true})).toHaveCount(0);await expect(inspector.getByText("Keep this unrelated reply",{exact:true})).toBeVisible();await expect(inspector.getByText("Full synthetic discussion",{exact:true})).toBeVisible();
-  await expect(page.getByRole("table").locator("tbody tr")).toContainText("1");expect(state.posts).toHaveLength(1);expect(state.replies).toHaveLength(1);expect(state.mutations.map((m:any)=>m.path)).toEqual(["/api/forum/posts/post/comments/reply"]);
+  await page.keyboard.press("Escape");await expect(page.getByRole("button",{name:"Inspect",exact:true})).toBeFocused();await expect(page.getByRole("table").locator("tbody tr")).toContainText("1");expect(state.posts).toHaveLength(1);expect(state.replies).toHaveLength(1);expect(state.mutations.map((m:any)=>m.path)).toEqual(["/api/forum/posts/post/comments/reply"]);
 });
 
 
@@ -408,7 +497,7 @@ for (const theme of ["light", "dark"]) {
     const header=page.locator(".admin-header"),actions=header.locator(".admin-header-actions");
     await expect(actions.getByRole("button")).toHaveCount(2);
     await expect(header.getByText("Administrator",{exact:true})).toHaveCount(0);
-    await expect(header.locator(".admin-account,.lucide-shield-check")).toHaveCount(0);
+    await expect(header.getByRole("link",{name:"Account Security"})).toBeVisible();await expect(header).toContainText("Signed in as Synthetic Admin");
     await expect(page.locator(".admin-metric-value")).toHaveText(["2","0","4","8"]);
     for(const width of [320,768,1280]){
       await page.setViewportSize({width,height:900});
@@ -430,24 +519,37 @@ for (const theme of ["light", "dark"]) {
     for(const item of await legend.locator("span").all()){await expect(item).toHaveCSS("border-top-width","0px");await expect(item).toHaveCSS("background-color","rgba(0, 0, 0, 0)");await expect(item).toHaveCSS("border-radius","0px");}
     await page.goto("/admin-dashboard?section=evaluations");
     const table=page.getByRole("table",{name:"Student evaluations",exact:true}),row=table.locator("tbody tr").filter({hasText:"Synthetic Reviewer 0"}).first();
-    const id=row.getByRole("button",{name:"View full exchange ID 12345678",exact:true});await expect(id).toHaveText("Exchange 12345678");await expect(row).not.toContainText(uuid);
+    await expect(row).not.toContainText(uuid);
     await expect(row.getByLabel("5 out of 5 stars",{exact:true}).locator("svg")).toHaveCount(1);
     const validated=row.locator(".admin-status-plain");await expect(validated).toHaveText("Validated");await expect(validated.locator("svg")).toHaveCount(1);
-    await expect(validated).toHaveCSS("border-top-width","0px");await expect(validated).toHaveCSS("background-color","rgba(0, 0, 0, 0)");await expect(row.getByText("completed",{exact:true})).toHaveClass(/text-xs/);
+    await expect(validated).toHaveCSS("border-top-width","0px");await expect(validated).toHaveCSS("background-color","rgba(0, 0, 0, 0)");
     await readableContrast(page,".admin-status-plain",".admin-panel");
+    const evalTrigger=row.getByRole("button",{name:/View details/});await evalTrigger.click();
+    const evaluation=page.getByRole("dialog",{name:"Evaluation details",exact:true});
+    const id=evaluation.getByRole("button",{name:"View full exchange ID 12345678",exact:true});await expect(id).toHaveText("Exchange 12345678");await expect(evaluation.getByText("completed",{exact:true})).toHaveClass(/text-xs/);
     await id.scrollIntoViewIfNeeded();await id.focus();await page.keyboard.press("Enter");const popup=page.getByRole("dialog",{name:"Full exchange ID",exact:true});await expect(popup).toContainText(uuid);await expect(popup).toHaveCSS("background-color",theme==="light"?"rgb(255, 255, 255)":"rgb(17, 30, 50)");
     const bounds=await popup.boundingBox();expect(bounds!.x).toBeGreaterThanOrEqual(0);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(originalViewport.width);
     await page.screenshot({path:info.outputPath(`full-exchange-id-${theme}.png`)});
-    await page.keyboard.press("Escape");await expect(popup).toHaveCount(0);await expect(id).toBeFocused();expect(state.evaluations[0].swap.id).toBe(uuid);
+    await page.keyboard.press("Escape");await expect(popup).toHaveCount(0);await expect(id).toBeFocused();expect(state.evaluations[0].swap.id).toBe(uuid);await page.keyboard.press("Escape");await expect(evalTrigger).toBeFocused();
     await page.getByLabel("Validation status",{exact:true}).selectOption("UNVALIDATED");await expect(table.locator("tbody tr")).toHaveCount(1);await expect(table.locator(".admin-status-plain")).toHaveText("Not validated");await expect(table.locator(".admin-status-plain svg")).toHaveCount(0);
     await page.goto("/admin-dashboard?section=students");const accounts=page.getByRole("table",{name:"Registered account directory",exact:true});
-    for(const [index,status,disabled]of [[1,"Active",false],[2,"Legacy suspension",true],[3,"Temporary suspension",true]] as const){const account=accounts.locator("tbody tr").filter({hasText:`synthetic-account-${index}-long-address@fixture.test`});const label=account.locator(".admin-status-plain");await expect(label).toHaveText(status);await expect(label.locator("span[aria-hidden=true]")).toHaveCount(1);await expect(label).toHaveCSS("border-top-width","0px");await expect(label).toHaveCSS("background-color","rgba(0, 0, 0, 0)");const suspend=account.getByRole("button",{name:"Suspend account",exact:true});if(disabled)await expect(suspend).toBeDisabled();else await expect(suspend).toBeEnabled();await expect(account.getByRole("button",{name:/Suspension history/})).toBeEnabled();}
-    await readableContrast(page,".admin-status-plain",".admin-panel");
+    for(const [index,status,disabled]of [[1,"Not suspended",false],[2,"Suspended",true],[3,"Suspended",true]] as const){
+      const account=accounts.locator("tbody tr").filter({hasText:`synthetic-account-${index}-long-address@fixture.test`});
+      await expect(account.locator(".admin-status")).toHaveText(status);
+      await expect(account).toContainText("Activity unavailable");
+      const detail=account.getByRole("button",{name:/View details/});
+      await detail.click();
+      const suspend=page.getByRole("button",{name:"Suspend account",exact:true});
+      if(disabled)await expect(suspend).toBeDisabled();else await expect(suspend).toBeEnabled();
+      await expect(page.getByRole("tab",{name:"Suspension history"})).toBeEnabled();
+      await page.keyboard.press("Escape");
+      await expect(detail).toBeFocused();
+    }
     await page.goto("/admin/assessments?section=academic");const programs=page.getByRole("table",{name:"Academic program directory",exact:true});
     await expect(programs.locator("tbody tr")).toHaveCount(13);
     for(const [index,status]of [[0,"Validation recorded"],[1,"Provisional"],[2,"Not recorded"]]as const){const program=programs.locator("tbody tr").nth(index);const label=program.locator(".admin-status-plain");await expect(label).toHaveText(status);await expect(label).toHaveCSS("border-top-width","0px");await expect(label).toHaveCSS("background-color","rgba(0, 0, 0, 0)");await expect(label.locator("svg")).toHaveCount(index===0?1:0);await expect(program.getByRole("button",{name:/Stored mapping evidence/})).toHaveCSS("border-top-width","1px");}
     await programs.locator("tbody tr").first().getByRole("button",{name:/Stored mapping evidence/}).click();await expect(page.getByRole("region",{name:"Program mapping details",exact:true})).toContainText("Synthetic mapping evidence; not an institutional approval.");
-    await page.goto("/admin-dashboard?section=forum");const inspect=page.getByRole("button",{name:"Inspect",exact:true});await expect(inspect).toHaveCSS("border-top-width","0px");await expect(inspect).toHaveCSS("box-shadow","none");await inspect.focus();await page.keyboard.press("Enter");await expect(page.getByRole("region",{name:"Thread inspection",exact:true})).toContainText("Synthetic reply");
+    await page.goto("/admin-dashboard?section=forum");const inspect=page.getByRole("button",{name:"Inspect",exact:true});await expect(inspect).toHaveCSS("border-top-width","0px");await expect(inspect).toHaveCSS("box-shadow","none");await inspect.focus();await page.keyboard.press("Enter");await expect(page.getByRole("dialog",{name:"Thread details",exact:true})).toContainText("Synthetic reply");
     expect(state.mutations).toHaveLength(0);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   });
 }

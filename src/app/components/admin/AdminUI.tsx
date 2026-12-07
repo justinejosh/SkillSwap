@@ -2,13 +2,60 @@ import { ReactNode, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@/app/components/ui/alert-dialog";
+import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/app/components/ui/sheet";
+
+const adminDate = new Intl.DateTimeFormat("en-PH", {
+  timeZone: "Asia/Manila", day: "numeric", month: "short", year: "numeric",
+  hour: "numeric", minute: "2-digit", hour12: true,
+});
+export function AdminDate({ value }: { value?: string | null }) {
+  return value && Number.isFinite(Date.parse(value))
+    ? <time dateTime={value} title={value}>{adminDate.format(new Date(value))} PHT</time>
+    : <span>Not recorded</span>;
+}
+
+export function useAdminDetail<T>() {
+  const [selected, setSelected] = useState<T | null>(null);
+  const source = useRef<HTMLElement | null>(null);
+  return {
+    selected,
+    inspect(value: T, trigger: HTMLElement) { source.current = trigger; setSelected(value); },
+    close() { setSelected(null); },
+    restoreFocus(event: Event) {
+      if (source.current?.isConnected) {
+        event.preventDefault();
+        source.current.focus({ preventScroll: true });
+      }
+    },
+  };
+}
+
+export function AdminDetailPanel({ open, close, restoreFocus, title, description, children }: {
+  open: boolean; close: () => void; restoreFocus: (event: Event) => void;
+  title: string; description: string; children: ReactNode;
+}) {
+  return <Sheet open={open} onOpenChange={next => { if (!next) close(); }}>
+    <SheetContent className="admin-console admin-detail-panel w-full overflow-y-auto overscroll-contain border-0 sm:max-w-none md:w-[min(38rem,100%)] md:border-l"
+      onCloseAutoFocus={restoreFocus}>
+      <header className="border-b border-[var(--admin-line)] py-4 pl-4 pr-12 sm:pl-6">
+        <SheetTitle className="text-lg">{title}</SheetTitle>
+        <SheetDescription>{description}</SheetDescription>
+      </header>
+      <div className="min-w-0 space-y-4 px-4 pb-6 sm:px-6">{children}</div>
+    </SheetContent>
+  </Sheet>;
+}
+
 export const countLabel=(value:unknown)=>typeof value==="number"&&Number.isFinite(value)?value.toLocaleString():"Unavailable";
 export function AdminConfirm({label,title,description,onConfirm,disabled=false,icon,beforeOpen}:{label:string;title:string;description:string;onConfirm:()=>Promise<unknown>;disabled?:boolean;icon?:ReactNode;beforeOpen?:()=>boolean}) {
-  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false);const lock=useRef(false);
-  return <><Button type="button" variant="outline" size="sm" disabled={disabled||busy} onClick={()=>{if(!beforeOpen||beforeOpen())setOpen(true);}}>{icon}{label}</Button><AlertDialog open={open} onOpenChange={v=>{if(!lock.current)setOpen(v);}}><AlertDialogContent className="admin-dialog"><AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle><AlertDialogDescription>{description}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel><Button disabled={busy} onClick={async()=>{if(lock.current)return;lock.current=true;setBusy(true);try{await onConfirm();setOpen(false);}finally{lock.current=false;setBusy(false);}}}>{busy?"Working...":"Confirm"}</Button></AlertDialogFooter></AlertDialogContent></AlertDialog></>;
+  const [open,setOpen]=useState(false),[busy,setBusy]=useState(false);const lock=useRef(false);const trigger=useRef<HTMLButtonElement>(null);
+  return <><Button ref={trigger} type="button" variant="outline" size="sm" disabled={disabled||busy} onClick={()=>{if(!beforeOpen||beforeOpen())setOpen(true);}}>{icon}{label}</Button><AlertDialog open={open} onOpenChange={v=>{if(!lock.current)setOpen(v);}}><AlertDialogContent className="admin-dialog" onCloseAutoFocus={event=>{if(trigger.current?.isConnected){event.preventDefault();trigger.current.focus({preventScroll:true});}}}><AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle><AlertDialogDescription>{description}</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel><Button disabled={busy} onClick={async()=>{if(lock.current)return;lock.current=true;setBusy(true);try{await onConfirm();setOpen(false);}finally{lock.current=false;setBusy(false);}}}>{busy?"Working...":"Confirm"}</Button></AlertDialogFooter></AlertDialogContent></AlertDialog></>;
 }
 export function AdminPager({page,total,pageSize,onPage}:{page:number;total:number;pageSize:number;onPage:(page:number)=>void}) {
-  const pages=Math.max(1,Math.ceil(total/pageSize));return <div className="admin-pagination flex flex-wrap items-center justify-between gap-3 text-sm"><p>{countLabel(total)} records · Page {page} of {pages}</p><div className="flex gap-2"><Button variant="outline" size="sm" disabled={page<=1} onClick={()=>onPage(page-1)}>Previous</Button><Button variant="outline" size="sm" disabled={page>=pages} onClick={()=>onPage(page+1)}>Next</Button></div></div>;
+  const pages=Math.max(1,Math.ceil(total/pageSize));
+  const end=Math.min(page*pageSize,total);
+  const start=Math.min((page-1)*pageSize+1,end);
+  return <nav aria-label="Result pages" className="admin-pagination flex flex-wrap items-center justify-between gap-3 text-sm"><p>{countLabel(total)} records{total > 0 && ` · Showing ${start}–${end}`} · Page {page} of {pages}</p><div className="flex gap-2"><Button variant="outline" size="sm" disabled={page<=1} onClick={()=>onPage(page-1)}>Previous</Button><Button variant="outline" size="sm" disabled={page>=pages} onClick={()=>onPage(page+1)}>Next</Button></div></nav>;
 }
 
 export function AdminStatus({ status, plain = false, indicator = "dot" }: { status: string; plain?: boolean; indicator?: "dot" | "check" }) {

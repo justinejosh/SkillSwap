@@ -5,7 +5,7 @@ import { LoadingContent } from "@/app/components/PageSkeleton";
 import { AdminShell } from "@/app/components/admin/AdminShell";
 import { AssessmentDirectory } from "@/app/components/admin/AssessmentDirectory";
 import { AdminReports } from "@/app/components/admin/AdminReports";
-import { AdminConfirm, AdminStatus } from "@/app/components/admin/AdminUI";
+import { AdminConfirm, AdminDate, AdminDetailPanel, AdminStatus, useAdminDetail } from "@/app/components/admin/AdminUI";
 import { AdvancedAssessmentScope } from "@/app/components/AdvancedAssessmentScope";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -32,7 +32,9 @@ export default function AssessmentAdminPage() {
   const [params]=useSearchParams();
   const section=["academic","reports","import"].includes(params.get("section")||"")?params.get("section")!:"directory";
   const [loading,setLoading]=useState(true),[ready,setReady]=useState(false),[importCandidate,setImportCandidate]=useState<any>(null),[programSearch,setProgramSearch]=useState("");
-  const [selectedProgramId,setSelectedProgramId]=useState<string|null>(null);
+  const programDetail=useAdminDetail<string>();
+  const selectedProgramId=programDetail.selected;
+  const [updated,setUpdated]=useState<string>();
   const loadSequence=useRef(0),actionLock=useRef(false);
 
   const [academicData, setAcademicData] = useState<{
@@ -75,11 +77,11 @@ export default function AssessmentAdminPage() {
     try {
       const result=await api(section==="directory"?"/admin/assessments":section==="import"?"/admin/assessment-catalog":section==="academic"?"/admin/academic-programs":"/admin/reports");
       if(seq!==loadSequence.current)return;
-      setReady(true);setError("");
+      setReady(true);setError("");setUpdated(new Date().toISOString());
       if(section==="directory")setBanks(result);else if(section==="import")setSkills(result);else if(section==="academic")setAcademicData(result);else setReports(result);
     } finally {if(seq===loadSequence.current)setLoading(false);}
   }
-  useEffect(()=>{setReady(false);setError("");setNotice("");void load().catch(e=>setError(e.message));return()=>{loadSequence.current++;};},[section]);
+  useEffect(()=>{setReady(false);setUpdated(undefined);setError("");setNotice("");void load().catch(e=>setError(e.message));return()=>{loadSequence.current++;};},[section]);
   async function action(work: () => Promise<unknown>, message: string) {
     if(actionLock.current)return;actionLock.current=true;
     setBusy(true);
@@ -88,8 +90,8 @@ export default function AssessmentAdminPage() {
     try {
       await work();
       setNotice(message);
-      // Keep report filters, pagination and the selected case available after an action.
-      await load(section !== "reports");
+      // Refresh records without remounting open details or losing workspace state.
+      await load(false);
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -104,6 +106,7 @@ export default function AssessmentAdminPage() {
     "w-full rounded-lg border border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-900";
   return <AdminShell title={section==="academic"?"Academic Configuration":section==="reports"?"Reports":"Assessment Management"}>
     {["directory","import"].includes(section)&&<nav aria-label="Assessment workspace" className="admin-workspace-tabs flex flex-wrap gap-3 text-sm"><Link className="rounded-lg border border-blue-300 px-3 py-2 text-blue-700 dark:text-blue-300" aria-current={section==="directory"?"page":undefined} to="/admin/assessments">Assessment Questions</Link><Link className="rounded-lg border border-blue-300 px-3 py-2 text-blue-700 dark:text-blue-300" aria-current={section==="import"?"page":undefined} to="/admin/assessments?section=import">Add Assessment Questions</Link></nav>}
+    <div className="admin-section-heading"><p className="admin-record-caption">{updated ? <>Last updated <AdminDate value={updated}/></> : "Administrative records"}</p><Button variant="outline" size="sm" disabled={loading||busy} onClick={()=>void load(false).catch(e=>setError("Showing previously loaded records. "+e.message))}>Refresh records</Button></div>
     {error&&<p role="alert" className="admin-error">{error}</p>}{notice&&<p role="status" className="admin-panel">{notice}</p>}
     {loading?<LoadingContent layout={section==="import"?"form":"table"} label="Loading administration records..." />:!ready?<Button variant="outline" onClick={()=>void load().catch(e=>setError(e.message))}>Retry loading records</Button>:<>
       {section==="directory"&&<AssessmentDirectory banks={banks} busy={busy} action={action}/>}
@@ -158,7 +161,7 @@ export default function AssessmentAdminPage() {
             stable codes. Empty lists remain unavailable rather than receiving
             guessed values.
           </p>
-          <div className="space-y-2">{panelButton("option","Add Academic Option",true)}<div id="admin-option-panel" role="region" aria-label="Academic Option" hidden={!panels.option} className="space-y-3 pt-4">
+          <div className="space-y-2">{panelButton("option","Add Academic Option",true)}<AdminDetailPanel open={panels.option} close={()=>close("option")} restoreFocus={event=>{event.preventDefault();panelRefs.current.option?.focus({preventScroll:true});}} title="Academic Option" description="Add an official department or year level."><div id="admin-option-panel" role="region" aria-label="Academic Option" className="space-y-3 pt-4">{error && <p role="alert" className="admin-error">{error}</p>}{notice && <p role="status">{notice}</p>}
           <form
             className="grid gap-3 sm:grid-cols-2"
             onSubmit={(e) => {
@@ -229,7 +232,7 @@ export default function AssessmentAdminPage() {
             )}
             <Button disabled={busy}>Add Official Option</Button>
           </form>
-          {closeButton("option","Academic Option")}</div></div>
+          {closeButton("option","Academic Option")}</div></AdminDetailPanel></div>
         </section>
         <section className="admin-panel space-y-4">
           <h2 className="text-xl font-semibold">
@@ -240,7 +243,7 @@ export default function AssessmentAdminPage() {
             program. Recorded validation and provisional status are shown
             separately; the original team draft is available below.
           </p>
-          {academicData.provisionalDraft && (
+          <details><summary>Academic setup and proposed mappings</summary><div className="space-y-3">          {academicData.provisionalDraft && (
             <div className="space-y-2">{panelButton("mappings","Review Mappings")}<div id="admin-mappings-panel" role="region" aria-label="Proposed Mappings" hidden={!panels.mappings} className="space-y-3 pt-4">
               <p className="my-2 text-sm">
                 {academicData.provisionalDraft.source}
@@ -295,7 +298,8 @@ export default function AssessmentAdminPage() {
           >
             Initialize Team-Approved Programs
           </Button>
-          <label className="block text-sm">Search academic programs<input type="search" value={programSearch} onChange={e=>setProgramSearch(e.target.value)}/></label>
+</div></details>
+          <h3>Programs</h3><label className="block text-sm">Search academic programs<input type="search" value={programSearch} onChange={e=>setProgramSearch(e.target.value)}/></label>
           <div className="admin-scroll" tabIndex={0} aria-label="Scrollable academic program directory">
             <table className="admin-table admin-academic-table">
               <caption className="sr-only">Academic program directory</caption>
@@ -303,16 +307,16 @@ export default function AssessmentAdminPage() {
               <tbody>{academicData.programs.filter(p=>`${p.code} ${p.label} ${p.department?.name||""}`.toLowerCase().includes(programSearch.toLowerCase())).map(p=><tr key={p.id}>
                 <td><strong>{p.label}</strong></td>
                 <td>{p.department?.name||"Not assigned"}</td>
-                <td>{descendingAcademicYears(p.yearLevels).map((y:any)=>y.name).join(", ")||"Not configured"}</td>
+                <td>{descendingAcademicYears(p.yearLevels).reverse().map((y:any)=>y.name).join(", ")||"Not configured"}</td>
                 <td><AdminStatus plain indicator={p.mappingValidatedAt?"check":"dot"} status={p.mappingValidatedAt?"Validation recorded":p.department?"Provisional":"Not recorded"}/>{!p.mappingValidatedAt&&<p className="admin-record-caption">Excluded from WRMR</p>}</td>
-                <td><Button type="button" variant="outline" size="sm" aria-label={`Stored mapping evidence for ${p.label}`} aria-expanded={selectedProgramId===p.id} onClick={()=>setSelectedProgramId(selectedProgramId===p.id?null:p.id)}>View details</Button></td>
+                <td><Button type="button" variant="outline" size="sm" aria-label={`Stored mapping evidence for ${p.label}`} aria-expanded={selectedProgramId===p.id} onClick={event=>programDetail.inspect(p.id,event.currentTarget)}>View details</Button></td>
               </tr>)}</tbody>
             </table>
           </div>
-          {selectedProgram&&<section aria-label="Program mapping details" className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{selectedProgram.label}</h3><Button type="button" variant="ghost" size="sm" onClick={()=>setSelectedProgramId(null)}>Close program details</Button></div><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt>College / department</dt><dd>{selectedProgram.department?.name||"Not assigned"}</dd></div><div><dt>Eligible year levels</dt><dd>{descendingAcademicYears(selectedProgram.yearLevels).map((y:any)=>y.name).join(", ")||"Not configured"}</dd></div><div><dt>Stored mapping status</dt><dd>{selectedProgram.mappingValidatedAt?"Validation recorded":selectedProgram.department?"Provisional":"Not recorded"}</dd></div><div><dt>Validation date</dt><dd>{selectedProgram.mappingValidatedAt?new Date(selectedProgram.mappingValidatedAt).toLocaleString():"Not recorded"}</dd></div></dl><p className="text-sm">Recorded evidence is shown as stored; this view does not establish university approval.</p><pre className="whitespace-pre-wrap break-words text-sm">{selectedProgram.mappingNotes||"No mapping evidence supplied."}</pre><details><summary className="cursor-pointer text-sm">Technical review details</summary><p className="mt-2 break-all text-sm">Program ID: {selectedProgram.id} · Mapping version {selectedProgram.mappingVersion} · Reviewer ID: {selectedProgram.mappingValidatedById||"not recorded"}</p></details></section>}
-          <h3 className="text-lg font-semibold">Program Management</h3>
+          <AdminDetailPanel open={!!selectedProgram} close={programDetail.close} restoreFocus={programDetail.restoreFocus} title="Program mapping details" description={selectedProgram?.label ?? "Academic mapping"}>{selectedProgram&&<section aria-label="Program mapping details" className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{selectedProgram.label}</h3><Button type="button" variant="ghost" size="sm" onClick={programDetail.close}>Close program details</Button></div><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt>College / department</dt><dd>{selectedProgram.department?.name||"Not assigned"}</dd></div><div><dt>Eligible year levels</dt><dd>{descendingAcademicYears(selectedProgram.yearLevels).reverse().map((y:any)=>y.name).join(", ")||"Not configured"}</dd></div><div><dt>Stored mapping status</dt><dd>{selectedProgram.mappingValidatedAt?"Validation recorded":selectedProgram.department?"Provisional":"Not recorded"}</dd></div><div><dt>Validation date</dt><dd>{selectedProgram.mappingValidatedAt?<AdminDate value={selectedProgram.mappingValidatedAt}/>:"Not recorded"}</dd></div></dl><p className="text-sm">Recorded evidence is shown as stored; this view does not establish university approval.</p><pre className="whitespace-pre-wrap break-words text-sm">{selectedProgram.mappingNotes||"No mapping evidence supplied."}</pre><details><summary className="cursor-pointer text-sm">Technical review details</summary><p className="mt-2 break-all text-sm">Program ID: {selectedProgram.id} · Mapping version {selectedProgram.mappingVersion} · Reviewer ID: {selectedProgram.mappingValidatedById||"not recorded"}</p></details></section>}</AdminDetailPanel>
+          <h3 className="text-lg font-semibold">Departments and year levels</h3>
           <div className="flex flex-wrap gap-3">{panelButton("department","Change Department")}{panelButton("years","Manage Year Levels")}</div>
-          <div id="admin-department-panel" role="region" aria-label="Change Department" hidden={!panels.department} className="space-y-3 pt-4"><h4 className="font-semibold">Change Department</h4>
+          <AdminDetailPanel open={panels.department} close={()=>close("department")} restoreFocus={event=>{event.preventDefault();panelRefs.current.department?.focus({preventScroll:true});}} title="Change Department" description="Review and record the program’s department mapping."><div id="admin-department-panel" role="region" aria-label="Change Department" className="space-y-3 pt-4">{error && <p role="alert" className="admin-error">{error}</p>}{notice && <p role="status">{notice}</p>}<h4 className="font-semibold">Change Department</h4>
           <form
             className="space-y-3"
             onSubmit={(e) => {
@@ -429,9 +433,9 @@ export default function AssessmentAdminPage() {
               Save as Provisional
             </Button>
           </form>
-          {closeButton("department","Change Department")}</div>
+          {closeButton("department","Change Department")}</div></AdminDetailPanel>
           <p className="text-sm text-slate-600 dark:text-slate-300">BSIT, BSIHM-CA and BSIHM-HACLO intentionally remain first-year-only. Viewing this workspace does not change mappings or year levels; changes require the existing approval process.</p>
-          <div id="admin-years-panel" role="region" aria-label="Manage Year Levels" hidden={!panels.years} className="space-y-3 pt-4"><h4 className="font-semibold">Manage Year Levels</h4>
+          <AdminDetailPanel open={panels.years} close={()=>close("years")} restoreFocus={event=>{event.preventDefault();panelRefs.current.years?.focus({preventScroll:true});}} title="Manage Year Levels" description="Choose the year levels the program may offer."><div id="admin-years-panel" role="region" aria-label="Manage Year Levels" className="space-y-3 pt-4">{error && <p role="alert" className="admin-error">{error}</p>}{notice && <p role="status">{notice}</p>}<h4 className="font-semibold">Manage Year Levels</h4>
           <form
             className="space-y-3"
             onSubmit={(e) => {
@@ -476,7 +480,7 @@ export default function AssessmentAdminPage() {
               </select>
             </label>
             <div className="flex flex-wrap gap-4">
-              {descendingAcademicYears(academicData.yearLevels).map((y) => (
+              {descendingAcademicYears(academicData.yearLevels).reverse().map((y) => (
                 <label key={y.id} className="flex items-center gap-2">
                   <input
                     type="checkbox"
@@ -496,10 +500,10 @@ export default function AssessmentAdminPage() {
             </div>
             <Button disabled={busy}>Save Program Year Levels</Button>
           </form>
-          {closeButton("years","Manage Year Levels")}</div>
+          {closeButton("years","Manage Year Levels")}</div></AdminDetailPanel>
         </section>
 </div>}
-      {section==="reports"&&<AdminReports reports={reports} busy={busy} action={action}/>}
+      {section==="reports"&&<AdminReports reports={reports} busy={busy} error={error} notice={notice} action={action}/>}
     </>}
   </AdminShell>;
 }

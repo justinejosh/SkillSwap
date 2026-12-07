@@ -1,5 +1,5 @@
 import { LoadingContent } from "@/app/components/PageSkeleton";
-import { AdminStatus } from "@/app/components/admin/AdminUI";
+import { AdminDate, AdminDetailPanel, AdminStatus, useAdminDetail } from "@/app/components/admin/AdminUI";
 import { AdminShell } from "@/app/components/admin/AdminShell";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
@@ -7,6 +7,7 @@ import { api } from "@/app/lib/api";
 import { Button } from "@/app/components/ui/button";
 
 export default function IntegrityAdminPage() {
+  const evidence = useAdminDetail<string>();
   const [data, setData] = useState<any>({ signals: [], users: [] });
   const [reviews, setReviews] = useState<any[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -42,6 +43,15 @@ export default function IntegrityAdminPage() {
     ids
       .map((id) => data.users.find((u: any) => u.id === id)?.name ?? id)
       .join(" and ");
+  const signal = data.signals.find((row: any) => JSON.stringify(row.userIds) === evidence.selected);
+  function duration(milliseconds: unknown) {
+    if (typeof milliseconds !== "number" || !Number.isFinite(milliseconds) || milliseconds < 0) return "Not available";
+    const minutes = Math.floor(milliseconds / 60000);
+    const days = Math.floor(minutes / (24 * 60));
+    const hours = Math.floor(minutes / 60) % 24;
+    const remainder = minutes % 60;
+    return minutes === 0 ? "Less than a minute" : [days && `${days}d`, hours && `${hours}h`, remainder && `${remainder}m`].filter(Boolean).join(" ");
+  }
   return (
     <AdminShell title="Integrity Review">
       <div className="space-y-5">
@@ -83,13 +93,21 @@ export default function IntegrityAdminPage() {
                   {signal.reciprocalFiveStarExchanges} with reciprocal five-star
                   reviews.
                 </p>
+                <Button variant="outline" size="sm" onClick={event=>evidence.inspect(key,event.currentTarget)}>View evidence</Button>
+              </article>
+            );
+          })}
+        </section>
+        <AdminDetailPanel open={!!signal} close={evidence.close} restoreFocus={evidence.restoreFocus} title="Observed evidence" description={signal ? names(signal.userIds) : "Exchange timing and review context"}>
+          {error && <p className="admin-error" role="alert">{error}</p>}
+          {notice && <p role="status">{notice}</p>}
+          {signal && <div className="space-y-3">
                 <p className="text-sm">
                   Shortest interval between completions:{" "}
-                  {(typeof signal.fastestGapMs === "number" ? (signal.fastestGapMs / 60000).toFixed(2) : "Not available")} minutes. Median
-                  interval: {(typeof signal.medianGapMs === "number" ? (signal.medianGapMs / 60000).toFixed(2) : "Not available")} minutes.
+                  {duration(signal.fastestGapMs)}. Median interval: {duration(signal.medianGapMs)}.
                 </p>
                 <p className="text-xs">
-                  {signal.firstCompletedAt} to {signal.lastCompletedAt}
+                  <AdminDate value={signal.firstCompletedAt}/> to <AdminDate value={signal.lastCompletedAt}/>
                 </p>
                 <form
                   className="space-y-2"
@@ -100,7 +118,7 @@ export default function IntegrityAdminPage() {
                         method: "POST",
                         body: JSON.stringify({
                           userIds: signal.userIds,
-                          notes: notes[key] ?? "",
+                          notes: notes[evidence.selected!] ?? "",
                         }),
                       }),
                     );
@@ -111,19 +129,18 @@ export default function IntegrityAdminPage() {
                     <textarea
                       required
                       maxLength={3000}
-                      value={notes[key] ?? ""}
+                      value={notes[evidence.selected!] ?? ""}
                       onChange={(e) =>
-                        setNotes((n) => ({ ...n, [key]: e.target.value }))
+                        setNotes((n) => ({ ...n, [evidence.selected!]: e.target.value }))
                       }
                       className="mt-1 w-full rounded border p-2 dark:bg-slate-800"
                     />
                   </label>
                   <Button disabled={busy}>Open Private Review</Button>
                 </form>
-              </article>
-            );
-          })}
-        </section>
+                <details><summary>Exact recorded intervals</summary><p>Shortest: {signal.fastestGapMs ?? "Not available"} ms · Median: {signal.medianGapMs ?? "Not available"} ms</p></details>
+              </div>}
+        </AdminDetailPanel>
         <section className="space-y-4" aria-label="Private review history">
           <h2 className="text-xl font-semibold">Private review history</h2>
           {!loading&&!error&&!reviews.length&&<p>No private review cases.</p>}
@@ -140,7 +157,7 @@ export default function IntegrityAdminPage() {
               </h3>
               {review.details?.events.map((event: any, index: number) => (
                 <p key={index} className="break-words text-sm">
-                  {event.at} · {event.action} · Administrator {event.administratorId}: {event.notes}
+                  <AdminDate value={event.at}/> · {event.action} · Administrator {event.administratorId}: {event.notes}
                 </p>
               ))}
               {review.details?.evidence&&<details><summary className="cursor-pointer text-sm font-semibold">Recorded case evidence</summary><pre className="mt-3 rounded-xl bg-slate-100 p-3 text-xs dark:bg-slate-800">{JSON.stringify(review.details.evidence,null,2)}</pre></details>}

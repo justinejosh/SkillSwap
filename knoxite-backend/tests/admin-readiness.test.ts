@@ -23,7 +23,7 @@ async function fixture() {
       state.userSelect=args.select;state.userWhere=args.where;state.directoryQuery=args;
       return args.select.createdAt&&Object.keys(args.select).length===2
         ? [{id:"a",createdAt:now},{id:"b",createdAt:now}]
-        : ["a", "b"].map(id => ({id,name:"Synthetic",email:`synthetic${id}lag@fixture.test`,role:"USER",isSuspended:false,createdAt:now}));
+        : ["a", "b"].map(id => ({id,name:"Synthetic",email:`synthetic${id}lag@fixture.test`,role:"USER",isSuspended:false,program:null,yearLevel:null,emailVerifiedAt:now,createdAt:now}));
     }},
     swap:{findMany:async()=>state.outcomes},skill:{findMany:async()=>{state.skillCalls++;return state.skills;}},review:{count:async()=>2},
     assessmentBank:{findMany:async()=>[{id:"bank",skill:{name:"Synthetic skill"},versions:[{id:"v",items:[{options:[{text:"Private answer",isCorrect:true}]}]}]}]},
@@ -36,7 +36,7 @@ async function fixture() {
 }
 
 test("administrator analytics and directory reject students before fetching private data",async()=>{
-  const f=await fixture();try{for(const path of ["/analytics","/admin/users","/admin/assessments","/admin/academic-programs","/admin/reports","/admin/integrity/signals"])await f.call(path,403);assert.equal(f.state.skillCalls,0);assert.equal(f.state.userSelect,null);f.state.role="ADMIN";const banks=await f.call("/admin/assessments",200);assert.equal(banks[0].versions[0].items[0].options[0].isCorrect,true);}finally{await f.close();}
+  const f=await fixture();try{for(const path of ["/analytics","/admin/users","/admin/user-directory-options","/admin/assessments","/admin/academic-programs","/admin/reports","/admin/integrity/signals"])await f.call(path,403);assert.equal(f.state.skillCalls,0);assert.equal(f.state.userSelect,null);f.state.role="ADMIN";const banks=await f.call("/admin/assessments",200);assert.equal(banks[0].versions[0].items[0].options[0].isCorrect,true);}finally{await f.close();}
 });
 test("full preset analytics preserve zero, missing identity and existing association-count semantics",async()=>{
   const f=await fixture();try{f.state.role="ADMIN";let r=await f.call("/analytics",200);assert.equal(r.skillTrends.catalog.length,80);assert.equal(r.skillTrends.catalog[0].supply,0);assert.equal(r.skillTrends.catalog[0].demand,3);assert.equal(r.skillTrends.catalog[0].key,presetSkills[0].key);assert.match(r.reporting.supplyDemandUnit,/all account roles/);f.state.skills.shift();r=await f.call("/analytics",200);assert.equal(r.skillTrends.catalog[0].supply,null);assert.equal(r.skillTrends.catalog[0].availability,"NOT_INITIALIZED");assert.equal(r.skillTrends.topWanted.length,5);}finally{await f.close();}
@@ -48,18 +48,19 @@ test("bounded directory query excludes credentials and preserves role/status/sea
   const f=await fixture();
   try {
     f.state.role="ADMIN";
-    const r=await f.call("/admin/users?page=2&pageSize=20&role=USER&status=ACTIVE&search=Synthetic",200);
+    const r=await f.call("/admin/users?page=2&pageSize=20&role=USER&status=ACTIVE&search=Synthetic&programId=program&yearLevelId=year",200);
     assert.equal(r.page,2);
     assert.equal(r.pageSize,20);
     assert.deepEqual(f.state.userWhere,{
-      role:"USER",isSuspended:false,
+      role:"USER",isSuspended:false,programId:"program",yearLevelId:"year",
       OR:[{name:{contains:"Synthetic"}},{email:{contains:"Synthetic"}}],
     });
     assert.equal(f.state.directoryQuery.skip,20);
     assert.equal(f.state.directoryQuery.take,20);
     assert.deepEqual(f.state.userSelect,{
       id:true,name:true,email:true,role:true,isSuspended:true,createdAt:true,
-      activeSuspensionId:true,activeSuspension:{select:{expiresAt:true}},
+      activeSuspensionId:true,activeSuspension:{select:{expiresAt:true}},emailVerifiedAt:true,
+      program:{select:{id:true,code:true,label:true,department:{select:{name:true}}}},yearLevel:{select:{id:true,name:true}},
     });
     assert.deepEqual(f.state.avatarQuery,{
       where:{id:{in:["a","b"]},role:"USER",avatarUrl:{not:null}},select:{id:true},
@@ -73,11 +74,13 @@ test("bounded directory query excludes credentials and preserves role/status/sea
       {id:"a",hasAvatar:true},{id:"b",hasAvatar:false},
     ]);
     assert.deepEqual(Object.keys(r.users[0]).sort(),[
-      "createdAt","email","hasAvatar","id","isSuspended","name","role",
+      "accountStatus","activity","createdAt","email","hasAvatar","id","isSuspended","name","program","role","yearLevel",
     ]);
     assert.ok(!JSON.stringify(r).includes("passwordHash"));
     assert.ok(!JSON.stringify(r).includes("tokenVersion"));
     assert.ok(!JSON.stringify(r).includes("avatarUrl"));
+    assert.ok(!JSON.stringify(r).includes("emailVerifiedAt"));
+    assert.ok(r.users.every((user:any)=>user.activity==="UNAVAILABLE"));
     for(const path of ["/admin/users?pageSize=51","/admin/users?page=0","/admin/users?role=SUPERUSER","/admin/users?status=DELETED","/admin/users?search=x&search=y"])await f.call(path,422);
   } finally {await f.close();}
 });

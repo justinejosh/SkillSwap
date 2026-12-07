@@ -839,6 +839,7 @@ test("administrators import the provisional mapping without assigning official v
     });
   });
   await page.goto("/admin/assessments?section=academic");
+  await page.getByText("Academic setup and proposed mappings", { exact: true }).click();
   await page
     .getByRole("button", { name: "Review Mappings", exact: true })
     .click();
@@ -950,6 +951,7 @@ test("private administrator review records a neutral disposition without account
   await expect(
     page.getByText("not findings of misconduct", { exact: false }),
   ).toBeVisible();
+  await page.getByRole("button", { name: "View evidence", exact: true }).click();
   await page
     .getByLabel("Review context and evidence needed")
     .fill("Independent evidence needed");
@@ -957,6 +959,7 @@ test("private administrator review records a neutral disposition without account
     .getByRole("button", { name: "Open Private Review", exact: true })
     .click();
   await expect(page.getByRole("status")).toContainText("No account");
+  await page.keyboard.press("Escape");
   await page
     .getByLabel("Disposition", { exact: true })
     .selectOption("NO_ACTION");

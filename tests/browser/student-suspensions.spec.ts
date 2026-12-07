@@ -26,7 +26,8 @@ async function fixture(page: Page, role = "ADMIN", theme = "light") {
       if (p.endsWith("/login") && !p.includes("google") && body.password !== "synthetic-suspension-password") return ok({ error: "Invalid email or password." }, 401);
       return ok({ error: "Your account access is suspended.", details: { code: "ACCOUNT_SUSPENDED", suspension: state.legacy ? { legacy: true, reason: null, reasonExplanation: null, explanation: "A legacy restriction requires administrator review.", startsAt: null, expiresAt: null } : state.studentNotice } }, 403);
     }
-    if (p === "/api/admin/users") return ok({ users: [{ id: "student", name: "Synthetic Student", email, role: "USER", isSuspended: state.suspended, activeSuspensionId: state.suspended && !state.legacy ? "restriction" : null, createdAt: "2026-01-01T00:00Z" }, { id: "admin", name: "Synthetic Admin", email: "admin@fixture.example", role: "ADMIN", isSuspended: false }], total: 2, page: 1, pageSize: 20, suspensionCreationEnabled: state.creationEnabled });
+    if (p === "/api/admin/user-directory-options") return ok({programs:[],yearLevels:[]});
+    if (p === "/api/admin/users") { const users= [{ id: "student", name: "Synthetic Student", email, role: "USER", isSuspended: state.suspended, activeSuspensionId: state.suspended && !state.legacy ? "restriction" : null, createdAt: "2026-01-01T00:00Z" }, { id: "admin", name: "Synthetic Admin", email: "admin@fixture.example", role: "ADMIN", isSuspended: false }].filter(account=>!u.searchParams.get("role")||account.role===u.searchParams.get("role")); return ok({ users, total:users.length, page:1, pageSize:20, suspensionCreationEnabled:state.creationEnabled }); }
     if (p === "/api/admin/users/student/suspensions/preview") { state.previews.push(body); if(!state.creationEnabled)return ok({error:"New suspensions are disabled. Existing restrictions, expiry and history remain active."},503); if (state.failPreview) return ok({ error: "Synthetic preview unavailable" }, 503); return ok({ student: { name: "Synthetic Student", email }, reviewedAt: notice.startsAt, confirmationToken: "synthetic-confirmation-proof" }); }
     if (p === "/api/admin/users/student/suspensions" && method === "POST") {
       if(!state.creationEnabled)return ok({error:"New suspensions are disabled."},503); state.confirmations.push(body); if (state.hold) await state.hold;
@@ -41,6 +42,20 @@ async function fixture(page: Page, role = "ADMIN", theme = "light") {
   });
   return state;
 }
+const studentDetails = (page: Page, name = "Synthetic Student") => page.getByRole("dialog", { name, exact: true });
+async function openStudent(page: Page, name = "Synthetic Student") {
+  const details = studentDetails(page, name);
+  if (!(await details.isVisible())) await page.getByRole("button", { name: "View details for " + name, exact: true }).click();
+  return details;
+}
+async function openHistory(page: Page, name = "Synthetic Student") {
+  const details = await openStudent(page, name);
+  await details.getByRole("tab", { name: "Suspension history", exact: true }).click();
+}
+async function openReport(page: Page) {
+  await page.getByRole("button", { name: "View report about Synthetic Student", exact: true }).click();
+}
+
 async function completeForm(page: Page) {
   const d = page.getByRole("alertdialog");
   await d.getByRole("combobox", { name: /^Suspension reason/ }).selectOption("OTHER");
@@ -55,7 +70,7 @@ for (const [label, durationMinutes] of [["1 hour", 60], ["3 hours", 180]] as con
   test(`${label} appears in review, confirmation and history`, async ({ page }) => {
     const state = await fixture(page);
     await page.goto("/admin-dashboard?section=students");
-    const row = page.getByRole("row").filter({ hasText: email });
+    const row = await openStudent(page);
     await row.getByRole("button", { name: "Suspend account", exact: true }).click();
     const dialog = await completeForm(page);
     const select = dialog.getByRole("combobox", { name: /^Suspension duration/ });
@@ -68,7 +83,7 @@ for (const [label, durationMinutes] of [["1 hour", 60], ["3 hours", 180]] as con
     expect(state.previews[0].durationMinutes).toBe(durationMinutes);
     expect(state.confirmations[0].durationMinutes).toBe(durationMinutes);
     expect(state.confirmations[0]).not.toHaveProperty("durationDays");
-    await row.getByRole("button", { name: "Suspension history for Synthetic Student", exact: true }).click();
+    await openHistory(page);
     await expect(page.getByRole("region", { name: "Student suspension history" }).getByText(label, { exact: true })).toBeVisible();
   });
 }
@@ -76,8 +91,8 @@ for (const [label, durationMinutes] of [["1 hour", 60], ["3 hours", 180]] as con
 for (const theme of ["light", "dark"]) {
   test(`${theme} suspension dialog validates, preserves values, confirms once and shows private ADMIN history`, async ({ page }, info) => {
     const state = await fixture(page, "ADMIN", theme); await page.goto("/admin-dashboard?section=students");
-    const row = page.getByRole("row").filter({ hasText: email });
-    await expect(page.getByRole("row").filter({ hasText: "admin@fixture.example" }).getByRole("button", { name: "Suspend account", exact: true })).toBeDisabled();
+    await expect(page.getByRole("button", { name: "View details for Synthetic Admin", exact: true })).toHaveCount(0);
+    const row = await openStudent(page);
     await row.getByRole("button", { name: "Suspend account", exact: true }).click(); const d = page.getByRole("alertdialog");
     await expect(d.getByRole("button", { name: "Review Suspension", exact: true })).toBeDisabled();
     await completeForm(page); await d.getByLabel("Explain Other", { exact: true }).fill(" "); await expect(d.getByRole("button", { name: "Review Suspension", exact: true })).toBeDisabled();
@@ -94,7 +109,7 @@ for (const theme of ["light", "dark"]) {
     await d.getByRole("button", { name: "Review Suspension", exact: true }).click(); let release:()=>void=()=>{}; state.hold = new Promise<void>(resolve=>{release=resolve;});
     await d.getByRole("button", { name: "Confirm Suspension", exact: true }).click(); await expect(d.getByRole("button", { name: "Suspending...", exact: true })).toBeDisabled(); await d.getByRole("button", { name: "Suspending...", exact: true }).evaluate((b:HTMLButtonElement)=>b.click()); expect(state.confirmations).toHaveLength(1); release();
     await expect(d).toHaveCount(0);await expect(page.getByRole("status").filter({hasText:"Student temporarily suspended."})).toContainText("Started:");await expect(page.getByRole("status").filter({hasText:"Student temporarily suspended."})).toContainText(suspensionDate("2026-11-26T02:01:00Z")); await expect(row.getByRole("button", { name: "Suspend account", exact: true })).toBeDisabled();
-    await row.getByRole("button", { name: "Suspension history for Synthetic Student", exact: true }).click();
+    await openHistory(page);
     const history = page.getByRole("region", { name: "Student suspension history", exact: true }); await expect(history).toContainText("Active temporary suspension"); await expect(history).toContainText("PRIVATE SYNTHETIC NOTES"); await expect(history).toContainText("Suspended by Synthetic Admin");
     expect(state.confirmations[0]).toMatchObject({ durationDays:7, reason:"OTHER", reasonExplanation:"Synthetic reviewed reason", confirmationToken:"synthetic-confirmation-proof" });
     expect(state.requests.some((r:string)=>r.startsWith("DELETE"))).toBe(false);
@@ -157,31 +172,32 @@ test("ADMIN history has distinct loading, error, empty, expired, legacy and pagi
   await page.route("**/api/admin/users?**",route=>route.fulfill({json:{users:[{id:"student",name:"Synthetic Student",email,role:"USER",isSuspended:false},{id:"other-student",name:"Another Student",email:"anotherlag@fixture.example",role:"USER",isSuspended:false}],total:2,page:1,pageSize:20}}));
   await page.goto("/admin-dashboard?section=students");
   let release:()=>void=()=>{};const hold=new Promise<void>(resolve=>{release=resolve;});await page.route("**/api/admin/users/student/suspensions?page=1",async route=>{await hold;await route.fallback();});
-  await page.getByRole("button",{name:"Suspension history for Synthetic Student",exact:true}).click();await expect(page.getByRole("status",{name:"Loading suspension history...",exact:true})).toBeVisible();state.failHistory=true;release();
+  await openHistory(page);await expect(page.getByRole("status",{name:"Loading suspension history...",exact:true})).toBeVisible();state.failHistory=true;release();
   const h=page.getByRole("region",{name:"Student suspension history",exact:true});await expect(h.getByRole("alert")).toContainText("history unavailable");await expect(h.getByText("No temporary suspension records.",{exact:true})).toHaveCount(0);
   state.failHistory=false;await h.getByRole("button",{name:"Retry history",exact:true}).click();await expect(h.getByText("No temporary suspension records.",{exact:true})).toBeVisible();await expect(h).toBeFocused();
   state.suspended=true;state.legacy=true;state.history=Array.from({length:12},(_,i)=>({id:`record-${i}`,reason:"SPAM_MISUSE",studentExplanation:"Historical synthetic explanation",privateNotes:"Private historical note",durationDays:1,startsAt:notice.startsAt,expiresAt:notice.expiresAt,status:"EXPIRED",expiredAt:notice.expiresAt,reactivatedAt:notice.expiresAt,administrator:{name:"Synthetic Admin"},events:[{action:"EXPIRED",createdAt:notice.expiresAt}]}));
-  await h.getByRole("button",{name:"Close history",exact:true}).click();await page.getByRole("button",{name:"Suspension history for Synthetic Student",exact:true}).click();await expect(h).toContainText("Legacy suspension — review required");await expect(h.locator("article")).toHaveCount(10);await expect(h).toContainText("Expired temporary suspension");await h.getByRole("button",{name:"Next",exact:true}).click();await expect(h.locator("article")).toHaveCount(2);
+  await h.getByRole("button",{name:"Close history",exact:true}).click();await openHistory(page);await expect(h).toContainText("Legacy suspension — review required");await expect(h.locator("article")).toHaveCount(10);await expect(h).toContainText("Expired temporary suspension");await h.getByRole("button",{name:"Next",exact:true}).click();await expect(h.locator("article")).toHaveCount(2);
   await expect(h.getByRole("button",{name:/Restore|Extend|Delete|Unsuspend/})).toHaveCount(0);
   let releaseOther:()=>void=()=>{};const otherPending=new Promise<void>(resolve=>{releaseOther=resolve;});
   await page.route("**/api/admin/users/other-student/suspensions?**",async route=>{await otherPending;await route.fulfill({json:{student:{name:"Another Student",isSuspended:false,legacyRestriction:false},page:1,pageSize:10,total:0,suspensions:[]}});});
-  await page.getByRole("button",{name:"Suspension history for Another Student",exact:true}).click();
+  await h.getByRole("button",{name:"Close history",exact:true}).click();
+  await openHistory(page,"Another Student");
   await expect(h.getByRole("status",{name:"Loading suspension history...",exact:true})).toBeVisible();await expect(h).not.toContainText("Private historical note");await expect(h).toContainText("Another Student");
   releaseOther();await expect(h.getByText("No temporary suspension records.",{exact:true})).toBeVisible();
 });
 test("reports use the same mandatory suspension workflow without automatic penalties",async({page})=>{
-  const state=await fixture(page);await page.goto("/admin/assessments?section=reports");await page.getByRole("button",{name:"Suspend Student",exact:true}).click();await expect(page.getByRole("alertdialog").getByRole("button",{name:"Review Suspension",exact:true})).toBeDisabled();await page.getByRole("button",{name:"Cancel",exact:true}).click();expect(state.confirmations).toHaveLength(0);expect(state.previews).toHaveLength(0);
+  const state=await fixture(page);await page.goto("/admin/assessments?section=reports");await openReport(page);await page.getByRole("button",{name:"Suspend Student",exact:true}).click();await expect(page.getByRole("alertdialog").getByRole("button",{name:"Review Suspension",exact:true})).toBeDisabled();await page.getByRole("button",{name:"Cancel",exact:true}).click();expect(state.confirmations).toHaveLength(0);expect(state.previews).toHaveLength(0);
 });
 
 test("recovery disables creation while history and recoverable report errors remain available",async({page})=>{
   const state=await fixture(page);state.creationEnabled=false;
   await page.goto("/admin-dashboard?section=students");
   await expect(page.getByRole("status").filter({hasText:"New suspensions are disabled"})).toBeVisible();
-  await expect(page.getByRole("row").filter({hasText:email}).getByRole("button",{name:"Suspend account",exact:true})).toBeDisabled();
-  await page.getByRole("button",{name:"Suspension history for Synthetic Student",exact:true}).click();
+  await expect((await openStudent(page)).getByRole("button",{name:"Suspend account",exact:true})).toBeDisabled();
+  await openHistory(page);
   await expect(page.getByRole("region",{name:"Student suspension history",exact:true})).toContainText("No temporary suspension records.");
   await page.goto("/admin/assessments?section=reports");
-  await page.getByRole("button",{name:"Suspend Student",exact:true}).click();const d=await completeForm(page);
+  await openReport(page);await page.getByRole("button",{name:"Suspend Student",exact:true}).click();const d=await completeForm(page);
   await d.getByRole("button",{name:"Review Suspension",exact:true}).click();
   await expect(d.getByRole("alert")).toContainText("New suspensions are disabled");
   await expect(d.getByRole("textbox",{name:"Student-facing explanation",exact:true})).toHaveValue(notice.explanation);
@@ -190,10 +206,13 @@ test("recovery disables creation while history and recoverable report errors rem
 test("long student names fit narrow suspension dialogs and history; closing restores keyboard focus",async({page})=>{
   await fixture(page);const name="S".repeat(100);await page.setViewportSize({width:320,height:844});
   await page.route("**/api/admin/users?**",route=>route.fulfill({json:{users:[{id:"student",name,email,role:"USER",isSuspended:false}],page:1,pageSize:20,total:1}}));
-  await page.goto("/admin-dashboard?section=students");await page.getByRole("button",{name:"Suspend account",exact:true}).click();
+  await page.goto("/admin-dashboard?section=students");const suspend=(await openStudent(page,name)).getByRole("button",{name:"Suspend account",exact:true});await suspend.click();
   const d=page.getByRole("alertdialog");await expect(d.getByRole("heading",{name:`Suspend ${name}?`,exact:true})).toBeVisible();
   const box=await d.boundingBox();expect(box!.x).toBeGreaterThanOrEqual(0);expect(box!.x+box!.width).toBeLessThanOrEqual(320);expect(await d.evaluate(el=>el.scrollWidth<=el.clientWidth)).toBe(true);
-  await d.getByRole("button",{name:"Cancel",exact:true}).click();const trigger=page.getByRole("button",{name:`Suspension history for ${name}`,exact:true});await trigger.click();
-  const h=page.getByRole("region",{name:"Student suspension history",exact:true});await expect(h).toBeFocused();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-  await h.getByRole("button",{name:"Close history",exact:true}).click();await expect(trigger).toBeFocused();await expect(trigger).toHaveAttribute("aria-expanded","false");
+  await d.getByRole("button",{name:"Cancel",exact:true}).click();await expect(suspend).toBeFocused();const trigger=page.getByRole("button",{name:`View details for ${name}`,exact:true});const sheet=studentDetails(page,name);const historyTab=sheet.getByRole("tab",{name:"Suspension history",exact:true});
+  await historyTab.press("Enter");await expect(historyTab).toBeFocused();
+  await expect(historyTab).toHaveAttribute("aria-selected","true");await page.keyboard.press("Tab");
+  await expect(sheet.getByRole("tabpanel",{name:"Suspension history"})).toBeFocused();
+  const h=page.getByRole("region",{name:"Student suspension history",exact:true});await expect(h).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+  await h.getByRole("button",{name:"Close history",exact:true}).press("Enter");await expect(trigger).toBeFocused();await expect(studentDetails(page,name)).toHaveCount(0);
 });

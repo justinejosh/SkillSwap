@@ -242,6 +242,7 @@ test("administrator reviews private evidence and records one explicit participan
     return ok([]);
   });
   await page.goto("/admin/assessments?section=reports");
+  await page.getByRole("button",{name:/^View report about/}).click();
   await page.getByRole("button", { name: "Inspect exchange evidence" }).click();
   await expect(page.getByText("Private synthetic message", { exact: true })).toBeVisible();
   await expect(page.getByText("Original request · Synthetic preserved request")).toBeVisible();

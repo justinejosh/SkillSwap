@@ -20,6 +20,16 @@ import {
 } from "../services/departmentDraft";
 import { integrityRouter } from "./integrity";
 import { INTEGRITY_REVIEW_REASON } from "../services/exchangeIntegrity";
+import { excludeDeletedAccounts, isDeletedAccountEmail } from "../services/deletedAccounts";
+import { isInternalAdministrator } from "../lib/adminLogin";
+
+const directorySelect = {
+  id: true, name: true, email: true, role: true, isSuspended: true, createdAt: true, activeSuspensionId: true,
+  emailVerifiedAt: true,
+  activeSuspension: { select: { expiresAt: true } },
+  program: { select: { id: true, code: true, label: true, department: { select: { name: true } } } },
+  yearLevel: { select: { id: true, name: true } },
+} satisfies Prisma.UserSelect;
 
 const avatarFingerprint = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -64,15 +74,31 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
     const pageSize = integer(Number(req.query.pageSize ?? 20), "Page size", 1, 50);
     const search = text(req.query.search ?? "", "Search", 100, true);
     const role = req.query.role, status = req.query.status;
+    const programId = text(req.query.programId ?? "", "Program", 191, true);
+    const yearLevelId = text(req.query.yearLevelId ?? "", "Year level", 191, true);
     if (role && role !== "USER" && role !== "ADMIN") throw new HttpError(422, "Unsupported account role.");
     if (status && status !== "ACTIVE" && status !== "SUSPENDED") throw new HttpError(422, "Unsupported account status.");
-    const where = { ...(search ? { OR: [{ name: { contains: search } }, { email: { contains: search } }] } : {}),
-      ...(role ? { role: role as "USER" | "ADMIN" } : {}), ...(status ? { isSuspended: status === "SUSPENDED" } : {}) };
+    const where: Prisma.UserWhereInput = { ...(search ? { OR: [{ name: { contains: search } }, { email: { contains: search } }] } : {}),
+      ...(role ? { role: role as "USER" | "ADMIN" } : {}), ...(status ? { isSuspended: status === "SUSPENDED" } : {}),
+      ...(programId ? { programId } : {}), ...(yearLevelId ? { yearLevelId } : {}) };
     const [total, users] = await Promise.all([db.user.count({ where }), db.user.findMany({ where, skip: (page - 1) * pageSize, take: pageSize,
-      orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: { id: true, name: true, email: true, role: true, isSuspended: true, createdAt: true, activeSuspensionId: true, activeSuspension: { select: { expiresAt: true } } } })]);
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: directorySelect })]);
     const pictured = await picturedStudents(db, users.map(({ id }) => id));
-    res.json({ users: users.map(user => ({ ...user, hasAvatar: pictured.has(user.id) })), total, page, pageSize,
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ users: users.map(({ emailVerifiedAt, ...user }) => ({
+      ...user, hasAvatar: pictured.has(user.id),
+      accountStatus: isDeletedAccountEmail(user.email) ? "Deleted" : user.isSuspended || user.activeSuspensionId ? "Suspended"
+        : config?.verificationRequired && !emailVerifiedAt && !isInternalAdministrator(user) ? "Verification pending" : "Not suspended",
+      activity: "UNAVAILABLE",
+    })), total, page, pageSize,
       suspensionCreationEnabled: config?.suspensionCreationEnabled === true });
+  });
+  router.get("/user-directory-options", async (_req, res) => {
+    const [programs, yearLevels] = await Promise.all([
+      db.program.findMany({ select: { id: true, code: true, label: true }, orderBy: [{ label: "asc" }, { id: "asc" }] }),
+      db.yearLevel.findMany({ select: { id: true, name: true }, orderBy: [{ order: "asc" }, { id: "asc" }] }),
+    ]);
+    res.json({ programs, yearLevels });
   });
   router.get("/users/:id/avatar", async (req, res) => {
     const student = await db.user.findFirst({
@@ -289,15 +315,17 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
       }),
       db.userReport.count({ where: { status: "PENDING" } }),
       db.user.findMany({
-        take: 20,
-        orderBy: { createdAt: "desc" },
+        take: 6,
+        where: { role: "USER", ...excludeDeletedAccounts },
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
         select: {
           id: true,
           name: true,
           email: true,
           role: true,
-          avatarUrl: true,
           isSuspended: true,
+          program: directorySelect.program,
+          yearLevel: directorySelect.yearLevel,
         },
       }),
     ]);

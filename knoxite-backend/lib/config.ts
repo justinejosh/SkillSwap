@@ -1,5 +1,6 @@
 import { ReportEvidenceConfig, reportEvidenceConfig } from "../services/reportEvidenceConfig";
 import { accountDeletionSettings, isDeletedAccountEmail, type AccountDeletionSettings } from "../services/deletedAccounts";
+import { isAdminAlias } from "./adminLogin";
 
 export interface AppConfig {
   accountDeletion?: AccountDeletionSettings;
@@ -215,6 +216,7 @@ export function pilotSessionAccountAllowed(
 }
 
 export function studentEmailAllowed(email: string, config: Pick<AppConfig, "institutionDomains" | "campusEmailSuffix">) {
+  if (isAdminAlias(email)) return false;
   if (isDeletedAccountEmail(email)) return false;
   const parts = email.trim().toLowerCase().split("@");
   const campusAllowed = (

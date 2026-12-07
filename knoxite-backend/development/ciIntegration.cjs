@@ -4,7 +4,7 @@ const fixture=require("./fourBlockersEnvironment.cjs");
 const root=path.resolve(__dirname,"..");
 async function run(file,m,manifest){
   fixture.verify(m);
-  const ddl=["migration.test.js","google-migration.test.js"].includes(file);
+  const ddl=["migration.test.js","google-migration.test.js","admin-identities.test.js"].includes(file);
   const env={...process.env,DATABASE_URL:ddl?m.url:m.appUrl,KNOXITE_LOCAL_DATABASE_ACK:"local-synthetic-or-sanitized",KNOXITE_CI_FIXTURE_MANIFEST:manifest,KNOXITE_FOUR_BLOCKERS_MANIFEST:manifest,DOTENV_CONFIG_PATH:path.join(m.directory,"no-dotenv")};
   const child=spawn(process.execPath,["--test","--test-concurrency=1",path.join(root,"dist/tests/integration",file)],{cwd:root,env,windowsHide:true,stdio:["ignore","pipe","pipe"]});
   // Buffer complete lines so even split output chunks cannot disclose credentials.

@@ -3,17 +3,38 @@ import { StudentAvatarReview } from "./StudentAvatarReview";
 import { SuspendStudentDialog } from "./SuspendStudentDialog";
 import { EvidenceRetention } from "./EvidenceRetention";
 import { useState } from "react";
+import { Button } from "../ui/button";
 import { Link } from "react-router";
 import { api } from "@/app/lib/api";
-import { AdminConfirm, AdminPager, AdminStatus } from "./AdminUI";
-export function AdminReports({reports,busy,action}:{reports:any[];busy:boolean;action:(work:()=>Promise<unknown>,message:string)=>Promise<void>}) {
+import { AdminConfirm, AdminDate, AdminDetailPanel, AdminPager, AdminStatus, useAdminDetail } from "./AdminUI";
+export function AdminReports({reports,busy,error,notice,action}:{reports:any[];busy:boolean;error:string;notice:string;action:(work:()=>Promise<unknown>,message:string)=>Promise<void>}) {
   const [search,setSearch]=useState(""),[status,setStatus]=useState(""),[page,setPage]=useState(1),[notes,setNotes]=useState<Record<string,string>>({});
+  const panel = useAdminDetail<string>();
+  const r = reports.find(report => report.id === panel.selected);
   const [retain,setRetain]=useState<Record<string,boolean>>({});
   const filtered=reports.filter(r=>(!status||r.status===status)&&`${r.reason} ${r.reporter.name} ${r.target.name}`.toLowerCase().includes(search.toLowerCase()));
   return <section className="admin-panel space-y-4"><h2 className="text-lg font-bold">Student reports</h2><p className="text-sm text-slate-600 dark:text-slate-300">Private concerns and stored dispositions. Report review does not automatically suspend accounts or change exchange history.</p><div className="admin-filters"><label>Search reports<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/></label><label>Report status<select value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="">All statuses</option><option>PENDING</option><option>RESOLVED</option><option>DISMISSED</option></select></label></div>
-    {!filtered.length&&<p>No reports match this view.</p>}{filtered.slice((page-1)*10,page*10).map(r=><article key={r.id} className="space-y-3 rounded-xl border border-slate-300 p-4 dark:border-slate-700"><h3 className="flex flex-wrap items-center gap-2 font-semibold"><StudentAvatarReview student={r.target} onRemoved={() => { void action(async () => undefined, "Profile picture removed."); }} />{r.reporter.name} reported <Link className="text-blue-700 underline dark:text-blue-300" to={`/students/${r.target.id}`}>{r.target.name}</Link></h3><p className="text-sm">{r.reason.replaceAll("_"," ")} · <AdminStatus status={r.status}/> · Submitted {r.createdAt?new Date(r.createdAt).toLocaleString():"date not supplied"}</p><p className="whitespace-pre-wrap break-words text-sm">{r.description}</p>{r.hasEvidence&&<EvidenceRetention report={r} busy={busy} action={action}/>} {r.resolution&&<p className="whitespace-pre-wrap text-sm">Resolution: {r.resolution}</p>}{r.resolvedAt&&<p className="text-xs">Reviewed {new Date(r.resolvedAt).toLocaleString()} · Administrator ID: {r.resolvedById||"not supplied"}</p>}
+    {!filtered.length && <p>No reports match this view.</p>}
+    {!!filtered.length && <div className="admin-scroll" tabIndex={0} aria-label="Scrollable reports"><table className="admin-table admin-responsive-table">
+      <caption className="sr-only">Report queue</caption>
+      <thead><tr><th scope="col">Category</th><th scope="col">Involved students</th><th scope="col">Status</th><th scope="col">Submitted</th><th scope="col">Action</th></tr></thead>
+      <tbody>{filtered.slice((page-1)*10,page*10).map(report => <tr key={report.id} data-selected={report.id===r?.id}>
+        <td className="capitalize">{report.reason.replaceAll("_"," ").toLowerCase()}</td>
+        <td data-label="Involved students"><p>Reporter: <strong>{report.reporter.name}</strong></p><p>Reported: <strong>{report.target.name}</strong></p></td>
+        <td data-label="Status"><AdminStatus status={report.status}/></td>
+        <td data-label="Submitted"><AdminDate value={report.createdAt}/></td>
+        <td><Button size="sm" variant="outline" onClick={event=>panel.inspect(report.id,event.currentTarget)}>View report<span className="sr-only"> about {report.target.name}</span></Button></td>
+      </tr>)}</tbody>
+    </table></div>}
+    <AdminPager page={page} total={filtered.length} pageSize={10} onPage={setPage}/>
+    <AdminDetailPanel open={!!panel.selected} close={panel.close} restoreFocus={panel.restoreFocus}
+      title="Report details" description="Review the submitted concern, evidence and recorded decision.">
+    {error && <p className="admin-error" role="alert">{error}</p>}
+    {notice && <p role="status">{notice}</p>}
+    {r ? <article className="space-y-3 rounded-xl border border-slate-300 p-4 dark:border-slate-700"><h3 className="flex flex-wrap items-center gap-2 font-semibold"><StudentAvatarReview student={r.target} onRemoved={() => { void action(async () => undefined, "Profile picture removed."); }} />{r.reporter.name} reported <Link className="text-blue-700 underline dark:text-blue-300" to={`/students/${r.target.id}`}>{r.target.name}</Link></h3><p className="text-sm">{r.reason.replaceAll("_"," ")} · <AdminStatus status={r.status}/> · Submitted <AdminDate value={r.createdAt}/></p><p className="whitespace-pre-wrap break-words text-sm">{r.description}</p>{r.hasEvidence?<EvidenceRetention report={r} busy={busy} action={action}/>:<p className="admin-record-caption">No attachment supplied.</p>} {r.resolution&&<p className="whitespace-pre-wrap text-sm">Resolution: {r.resolution}</p>}{r.resolvedAt&&<p className="text-xs">Reviewed <AdminDate value={r.resolvedAt}/> · Administrator ID: {r.resolvedById||"not supplied"}</p>}
       {r.safetyCancellation && <SafetyReportReview report={r} busy={busy} action={action} />}
       {r.status==="PENDING"&&!r.safetyCancellation&&<><label className="block text-sm">Resolution notes for {r.target.name}<textarea maxLength={2000} className="mt-2 w-full" value={notes[r.id]||""} onChange={e=>setNotes(n=>({...n,[r.id]:e.target.value}))}/></label>{r.identityRestrictionUntil && <label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={!!retain[r.id]} onChange={e=>setRetain(previous=>({...previous,[r.id]:e.target.checked}))}/> Retain the existing registration restriction through its approved expiry if misconduct is confirmed.</label>}<div className="flex flex-wrap gap-3">{["RESOLVED","DISMISSED"].map(value=><AdminConfirm key={value} label={value==="RESOLVED"?"Resolve":"Dismiss"} disabled={busy||!notes[r.id]?.trim()} title={`${value==="RESOLVED"?"Resolve":"Dismiss"} the report about ${r.target.name}?`} description="Records your notes and closes this case. It does not alter the student's account or exchange records." onConfirm={()=>action(()=>api(`/admin/reports/${r.id}`,{method:"PATCH",body:JSON.stringify({status:value,resolution:notes[r.id],...(value==="RESOLVED"&&retain[r.id]?{retainIdentityRestriction:true}:{})})}),"Report disposition saved.")}/>)}<SuspendStudentDialog student={r.target} label="Suspend Student" disabled={busy} onSuspended={message=>{void action(async()=>undefined,message);}}/></div></>}
-    </article>)}<AdminPager page={page} total={filtered.length} pageSize={10} onPage={setPage}/>
+    </article> : <p>The selected report is unavailable.</p>}
+    </AdminDetailPanel>
   </section>;
 }

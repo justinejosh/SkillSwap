@@ -75,6 +75,7 @@ test("report review inspects the current profile picture separately and requires
   const state = await fixture(page, "ADMIN");
   state.avatar = true;
   await page.goto("/admin/assessments?section=reports");
+  await page.getByRole("button",{name:/^View report about/}).click();
   await expect(page.getByRole("button", { name: "View Evidence", exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Inspect profile picture for Synthetic Target" }).click();
   const dialog = page.getByRole("dialog", { name: "Profile picture for Synthetic Target" });
@@ -160,10 +161,11 @@ test("administrator reason is required, audited, and viewable after the reply is
   await expect(page.getByText("Original thread retained", { exact: true })).toBeVisible(); await page.getByRole("button", { name: "View moderation history", exact: true }).click(); const audit = page.getByRole("region", { name: "Moderation audit history", exact: true }); await expect(audit).toContainText("Synthetic review reason only"); await expect(audit).not.toContainText("Synthetic reply for human moderation"); await audit.getByText("Affected records", { exact: true }).click(); await expect(audit).toContainText("viewer"); await expect(audit).toContainText("reply");
 });
 test("administrator private preview uses a revocable blob and shows safe storage errors", async ({ page }, info) => {
-  const state = await fixture(page, "ADMIN"); await page.goto("/admin/assessments?section=reports"); await page.getByRole("button", { name: "View Evidence", exact: true }).click(); const dialog = page.getByRole("dialog"); const image = dialog.getByAltText("Supporting image attached to this report"); await expect(image).toBeVisible(); const url = await image.getAttribute("src"); expect(url).toMatch(/^blob:/);
+  const state = await fixture(page, "ADMIN"); await page.goto("/admin/assessments?section=reports");
+  await page.getByRole("button",{name:/^View report about/}).click(); await page.getByRole("button", { name: "View Evidence", exact: true }).click(); const dialog = page.getByRole("dialog", { name: "Supporting evidence", exact: true }); const image = dialog.getByAltText("Supporting image attached to this report"); await expect(image).toBeVisible(); const url = await image.getAttribute("src"); expect(url).toMatch(/^blob:/);
   for (const dark of [false,true]) { await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark); await expect(dialog).toHaveCSS("background-color",(await themeColors(page,dark)).background); }
    await dialog.screenshot({path:info.outputPath("evidence-preview-dark.png")}); await expect(dialog).toContainText("Synthetic concern with a private supporting image"); await page.keyboard.press("Escape"); await expect(dialog).toHaveCount(0); expect(await page.evaluate(value => (window as any).revokedImages.includes(value), url)).toBe(true);
-  state.failPreview = true; await page.getByRole("button", { name: "View Evidence", exact: true }).click(); await expect(page.getByRole("dialog").getByRole("alert")).toContainText("Synthetic private storage unavailable"); await expect(page.getByAltText("Supporting image attached to this report")).toHaveCount(0);
+  state.failPreview = true; await page.getByRole("button", { name: "View Evidence", exact: true }).click(); await expect(page.getByRole("dialog", { name: "Supporting evidence", exact: true }).getByRole("alert")).toContainText("Synthetic private storage unavailable"); await expect(page.getByAltText("Supporting image attached to this report")).toHaveCount(0);
 });
 test("administrator report list explains expired and disabled evidence without requesting bytes", async ({ page }) => {
   const state = await fixture(page, "ADMIN");
@@ -173,6 +175,7 @@ test("administrator report list explains expired and disabled evidence without r
   ]) {
     state.evidenceAvailability = availability;
     await page.goto("/admin/assessments?section=reports");
+  await page.getByRole("button",{name:/^View report about/}).click();
     await expect(page.getByText(message, { exact: true })).toBeVisible();
     await expect(page.getByRole("button", { name: "View Evidence", exact: true })).toHaveCount(0);
   }
@@ -187,12 +190,15 @@ test("administrator evidence retention shows overdue review and records apply, r
   state.resolvedAt = "2026-11-23T00:00:00Z";
   state.evidenceExpiresAt = "2026-11-30T00:00:00Z";
   await page.goto("/admin/assessments?section=reports");
+  await page.getByRole("button",{name:/^View report about/}).click();
   const reportSearch = page.getByRole("searchbox", { name: "Search reports" });
+  await page.keyboard.press("Escape");
   await reportSearch.fill("Synthetic Target");
+  await page.getByRole("button",{name:/^View report about/}).click();
   const panel = page.getByRole("region", { name: "Evidence retention" });
   const trigger = panel.getByRole("button", { name: "Apply retention hold" });
   await trigger.press("Enter");
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: /retention hold|record hold review/i }) });
   await expect(dialog.getByRole("button", { name: "Apply retention hold" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
@@ -205,10 +211,12 @@ test("administrator evidence retention shows overdue review and records apply, r
   };
   await save("Apply retention hold", "Synthetic investigation review");
   await expect(panel.getByText("Synthetic investigation review")).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(reportSearch).toHaveValue("Synthetic Target");
   state.evidenceHold = { ...state.evidenceHold, reviewAt: "2026-11-24T00:00:00Z", reviewOverdue: true };
   await page.reload();
   await reportSearch.fill("Synthetic Target");
+  await page.getByRole("button",{name:/^View report about/}).click();
   await expect(panel.getByText("Review overdue")).toBeVisible();
   await expect(panel.getByText("Photo available for administrator review.")).toBeVisible();
   await expect(panel.getByRole("button", { name: "View Evidence" })).toBeVisible();
@@ -224,8 +232,9 @@ test("administrator evidence retention shows overdue review and records apply, r
   await expect(panel.getByText("Updated synthetic retention purpose")).toBeVisible();
   await save("Release retention hold", "Synthetic investigation ended", false);
   await expect(panel.getByText("No active hold")).toBeVisible();
-  await expect(reportSearch).toHaveValue("Synthetic Target");
   await expect(panel.getByRole("button", { name: "View Evidence" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(reportSearch).toHaveValue("Synthetic Target");
   expect(state.holdMutations.map((change: { action: string; revision: string }) => [change.action, change.revision])).toEqual([
     ["apply", undefined], ["review", "revision-1"], ["modify", "revision-2"], ["release", "revision-3"],
   ]);

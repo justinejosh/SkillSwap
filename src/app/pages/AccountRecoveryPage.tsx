@@ -35,7 +35,7 @@ export default function AccountRecoveryPage() {
   }
   return (
     <RecoveryCard title="Recover your account">
-        <p className={recoveryHint}>Use your institutional email to reset or set up a Knoxite password. You can also sign in with Google if it is connected to your account.</p>
+        <p className={recoveryHint}>Use your institutional email to reset or set up a Knoxite password. For a named administrator account, enter your Admin login ID so the reset reaches its verified recovery contact. Google remains available for connected student accounts.</p>
         {available === false && <div role="status" className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
           <p>Email delivery is unavailable. A reset link cannot be sent right now. Ask your Knoxite administrator to restore email delivery and assist with account recovery.</p>
           <button type="button" className="rounded underline underline-offset-2 focus-visible:outline-2" onClick={() => void checkDelivery()}>Check email availability again</button>

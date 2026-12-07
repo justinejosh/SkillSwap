@@ -2,6 +2,7 @@ import { PrismaClient, Role } from "@prisma/client";
 import { Request, RequestHandler } from "express";
 import jwt, { JwtPayload } from "jsonwebtoken";
 import { AppConfig, studentEmailAllowed, pilotSessionAccountAllowed } from "../lib/config";
+import { isInternalAdministrator } from "../lib/adminLogin";
 import { HttpError } from "../lib/http";
 import { lastInteraction, sessionDeadlines, timeoutsEnabled, SESSION_POLICY } from "../services/sessionPolicy";
 import { reconcileSuspensionById } from "../services/studentSuspensions";
@@ -101,7 +102,7 @@ export function authentication(
       );
     if (session.user.isSuspended)
       throw new HttpError(403, "This account is suspended.");
-    if (config.verificationRequired && !session.user.emailVerifiedAt)
+    if (config.verificationRequired && !session.user.emailVerifiedAt && !isInternalAdministrator(session.user))
       throw new HttpError(
         403,
         "Verify your institutional email before continuing.",

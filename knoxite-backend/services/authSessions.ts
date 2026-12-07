@@ -2,6 +2,7 @@ import { Prisma, User } from "@prisma/client";
 import jwt from "jsonwebtoken";
 import { AppConfig, studentEmailAllowed, pilotSessionAccountAllowed } from "../lib/config";
 import { HttpError } from "../lib/http";
+import { isInternalAdministrator } from "../lib/adminLogin";
 import { SESSION_POLICY, sessionLimits, timeoutsEnabled } from "./sessionPolicy";
 import { reconcileStudentSuspension, studentSuspensionNotice } from "./studentSuspensions";
 
@@ -20,7 +21,7 @@ export function assertIdentityAllowed(
 export function assertAccountAllowed(user: Pick<User, "role" | "email" | "isSuspended" | "emailVerifiedAt"> & { id?: string; activeSuspensionId?: string | null }, config: AppConfig) {
   assertIdentityAllowed(user, config);
   if (user.isSuspended || user.activeSuspensionId) throw new HttpError(403, "This account is suspended.");
-  if (config.verificationRequired && !user.emailVerifiedAt)
+  if (config.verificationRequired && !user.emailVerifiedAt && !isInternalAdministrator(user))
     throw new HttpError(
       403,
       "Verify your institutional email before signing in.",

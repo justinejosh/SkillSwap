@@ -13,6 +13,8 @@ import { useVerifiedUser } from "@/app/components/AuthGuard";
 import { api, clearConfirmedSession } from "@/app/lib/api";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/app/components/ui/dialog";
 import { passwordGuidance, passwordPolicyError } from "@/app/lib/passwordPolicy";
+import { AdminShell } from "@/app/components/admin/AdminShell";
+import { AdminRecoverySettings } from "@/app/components/admin/AdminRecoverySettings";
 
 const panelClass = "space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900";
 const fieldClass = "h-12 rounded-xl border-slate-200 bg-white px-3.5 text-sm dark:border-slate-700 dark:bg-slate-950";
@@ -199,7 +201,8 @@ export default function SecurityPage() {
     await runMethodAction(async () => {
       await api("/auth/password", {
         method: "POST",
-        body: JSON.stringify({ currentPassword: passwords.currentPassword, newPassword: passwords.newPassword }),
+        body: JSON.stringify({ currentPassword: passwords.currentPassword, newPassword: passwords.newPassword,
+          ...(user?.role === "ADMIN" ? { confirmPassword: passwords.confirm } : {}) }),
       });
       if (clearConfirmedSession(token)) navigate("/login", { replace: true });
     });
@@ -208,9 +211,9 @@ export default function SecurityPage() {
   const googleStatus = !methods?.googleEnabled ? "Unavailable" : methods.googleLinked ? "Connected" : "Not connected";
   const dialogBusy = busy || googleBusy;
 
-  return (
-    <main className="knoxite-surface min-h-screen pt-4 pb-12 font-sans text-slate-900 dark:text-slate-100">
-      <div className="mx-auto max-w-2xl px-4 sm:px-6">
+  const administrator = user?.role === "ADMIN";
+  const content = <>
+      {!administrator && <div className="mx-auto max-w-2xl px-4 sm:px-6">
         <header className="knoxite-student-header">
           <div className="flex min-w-0 items-center gap-2.5">
             <Button asChild variant="ghost" size="icon"
@@ -224,9 +227,13 @@ export default function SecurityPage() {
             <h1 className="text-lg font-black tracking-tight sm:text-xl">Account Security</h1>
           </div>
         </header>
-      </div>
+      </div>}
 
       <div className="mx-auto w-full max-w-2xl space-y-4 px-4 pt-5 sm:px-6">
+        {administrator && <section className="admin-panel space-y-1">
+          <h2>{user.name}</h2>
+          <p className="[overflow-wrap:anywhere]"><strong>Admin login ID</strong> {user.email}</p>
+        </section>}
         <section className={panelClass} aria-labelledby="sign-in-methods">
           <div>
             <h2 id="sign-in-methods" ref={methodsHeading} tabIndex={-1} className="text-base font-bold sm:text-lg">Sign-in Methods</h2>
@@ -239,7 +246,7 @@ export default function SecurityPage() {
           </div> : !methods ? <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Checking your sign-in methods…</p> : (
             <>
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                <MethodRow icon={KeyRound} label="Email and password" status={methods.hasPassword ? "Enabled" : "Not set up"} active={methods.hasPassword}>
+                <MethodRow icon={KeyRound} label={administrator ? "Password" : "Email and password"} status={methods.hasPassword ? "Enabled" : "Not set up"} active={methods.hasPassword}>
                   {(methods.hasPassword || user?.role === "USER") && (
                     <Button variant="outline" className="min-h-10" onClick={event => openPanel(methods.hasPassword ? "password" : "setup", event.currentTarget)}>
                       {methods.hasPassword ? "Change password" : "Set up password"}
@@ -331,6 +338,7 @@ export default function SecurityPage() {
             ) : <p className="text-sm">Set up a Knoxite password before disconnecting Google.</p>)}
           </DialogContent>}
         </Dialog>
+        {administrator && user.email.endsWith("@knoxite.admin") && <AdminRecoverySettings />}
 
         {user?.role === "USER" && (
           <section id="notification-settings" className={`scroll-mt-24 ${panelClass}`} aria-labelledby="security-notifications">
@@ -372,6 +380,7 @@ export default function SecurityPage() {
 
         {user?.role === "USER" && <AccountDeletion key={user.id} />}
       </div>
-    </main>
-  );
+    </>;
+  return administrator ? <AdminShell title="Account Security">{content}</AdminShell> :
+    <main className="knoxite-surface min-h-screen pt-4 pb-12 font-sans text-slate-900 dark:text-slate-100">{content}</main>;
 }
