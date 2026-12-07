@@ -9,6 +9,7 @@ import { createApp } from "../../app";
 import { loadConfig } from "../../lib/config";
 import { requireOwnedFixtureDatabase } from "./fixtureDatabase";
 import { seedAcademicCatalog } from "../../services/academics";
+import { deletedAccountEmail } from "../../services/deletedAccounts";
 
 test("isolated MySQL API, assessment and exchange regression suite", async (t) => {
   const databaseUrl = requireOwnedFixtureDatabase();
@@ -80,6 +81,12 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
           "tokenVersion",
           "validationNotes",
           "attempts",
+          "sessions",
+          "emailVerifiedAt",
+          "externalIdentities",
+          "reports",
+          "moderationNotes",
+          "accountDeletion",
         ].includes(key),
         `Private field exposed: ${key}`,
       );
@@ -1037,6 +1044,41 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
         assert.equal(peer.matchScore, 85);
       },
     );
+    await t.test("KnoxHub and direct profiles enforce campus and account eligibility without returning private fields", async () => {
+      const endpoint = "/matches/hub?format=discovery-v1";
+      const deletedId = randomUUID();
+      const createIneligible = (label: string, flags: { id?: string; email?: string; isSuspended?: boolean; emailVerifiedAt?: Date | null }) =>
+        db.user.create({ data: {
+          name: `Synthetic ${label}`, email: `${prefix}-${label}lag@fixture.example`, emailVerifiedAt: new Date(),
+          passwordHash: hash, offeringLinks: { create: { skillId: skillA.id } }, ...flags,
+        } });
+      const [suspended, unverified, outsideCampus, deleted] = await Promise.all([
+        createIneligible("suspended", { isSuspended: true }),
+        createIneligible("unverified", { emailVerifiedAt: null }),
+        createIneligible("outside", { email: `${prefix}@outside.example` }),
+        createIneligible("deleted", { id: deletedId, email: deletedAccountEmail(deletedId) }),
+      ]);
+      assert.equal((await call("GET", endpoint)).status, 401);
+      assert.equal((await call("GET", `/users/${b.id}/profile`)).status, 401);
+      assert.equal((await call("GET", endpoint, tad)).status, 403);
+      const directory = await call("GET", endpoint, ta);
+      assert.equal(directory.status, 200);
+      assertPublic(directory.data);
+      const ids = directory.data.listings.map((listing: { id: string }) => listing.id);
+      assert.ok(ids.includes(b.id));
+      assert.ok(!ids.includes(a.id));
+      for (const user of [suspended, unverified, outsideCampus, deleted]) {
+        assert.ok(!ids.includes(user.id));
+        assert.equal((await call("GET", `/users/${user.id}/profile`, ta)).status, 404);
+        const token = await tokenFor(user.id);
+        assert.equal((await call("GET", endpoint, token)).status, 403);
+        assert.equal((await call("GET", `/users/${b.id}/profile`, token)).status, 403);
+      }
+      const profile = await call("GET", `/users/${b.id}/profile`, ta);
+      assert.equal(profile.status, 200);
+      assertPublic(profile.data);
+    });
+
     await t.test("repeat exchanges, versioned discovery and authoritative session declarations preserve integrity", async () => {
       await call("POST", "/profile/skills/want", ta, { skillId: extra.id });
       const historyIds: string[] = [];
