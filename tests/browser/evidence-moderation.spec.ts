@@ -190,12 +190,12 @@ test("administrator evidence retention shows overdue review and records apply, r
   state.resolvedAt = "2026-11-23T00:00:00Z";
   state.evidenceExpiresAt = "2026-11-30T00:00:00Z";
   await page.goto("/admin/assessments?section=reports");
-  await page.getByRole("button",{name:/^View report about/}).click();
   const reportSearch = page.getByRole("searchbox", { name: "Search reports" });
-  await page.keyboard.press("Escape");
+  const reportTrigger = page.getByRole("button", { name: "View report about Synthetic Target", exact: true });
+  const reportDetails = page.getByRole("dialog", { name: "Report details", exact: true });
   await reportSearch.fill("Synthetic Target");
-  await page.getByRole("button",{name:/^View report about/}).click();
-  const panel = page.getByRole("region", { name: "Evidence retention" });
+  await reportTrigger.click();
+  const panel = reportDetails.getByRole("region", { name: "Evidence retention" });
   const trigger = panel.getByRole("button", { name: "Apply retention hold" });
   await trigger.press("Enter");
   const dialog = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: /retention hold|record hold review/i }) });
@@ -204,8 +204,27 @@ test("administrator evidence retention shows overdue review and records apply, r
   await expect(holdReason).toBeFocused();
   await holdReason.press("Escape");
   await expect(dialog).toHaveCount(0);
-  await expect(page.getByRole("dialog", { name: "Report details", exact: true })).toBeVisible();
+  await expect(reportDetails).toBeVisible();
   await expect(trigger).toBeFocused();
+  expect(state.holdMutations).toHaveLength(0);
+
+  await trigger.press("Enter");
+  await holdReason.fill("Synthetic discarded retention reason");
+  await dialog.getByLabel("Next review date (UTC)").fill(date);
+  await expect(dialog.getByRole("button", { name: "Apply retention hold" })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(reportDetails).toBeVisible();
+  await expect(trigger).toBeFocused();
+  expect(state.holdMutations).toHaveLength(0);
+  expect(state.requests.filter((request: string) => /^(POST|PUT|PATCH|DELETE) \/api\/admin\//.test(request))).toEqual([]);
+
+  await reportDetails.getByRole("button", { name: "Close", exact: true }).press("Enter");
+  await expect(reportDetails).toHaveCount(0);
+  await expect(reportTrigger).toBeFocused();
+  await expect(reportSearch).toHaveValue("Synthetic Target");
+  await reportTrigger.click();
+
   const save = async (label: string, reason: string, needsDate = true) => {
     await panel.getByRole("button", { name: label }).click();
     await dialog.getByLabel(/Reason for retention|Decision reason/).fill(reason);

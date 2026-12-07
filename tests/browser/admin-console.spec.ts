@@ -411,6 +411,17 @@ test("narrow-screen admin UI review",async({page},info)=>{
   for(const path of ["/admin-dashboard","/admin-dashboard?section=analytics","/admin-dashboard?section=evaluations","/admin-dashboard?section=students","/admin-dashboard?section=forum","/admin-dashboard?section=leaderboard","/admin/assessments","/admin/assessments?section=academic","/admin/assessments?section=reports","/admin/integrity"]){
     await page.goto(path);await page.getByRole("heading",{level:1}).waitFor();await page.waitForTimeout(100);
     if(path==="/admin/assessments?section=academic") {
+      const addOption = page.getByRole("button", { name: "Add Academic Option", exact: true });
+      const optionDialog = page.getByRole("dialog", { name: "Academic Option", exact: true });
+      await expect(addOption).toHaveAttribute("aria-expanded", "false");
+      await addOption.press("Enter");
+      await expect(optionDialog).toBeInViewport({ ratio: 1 });
+      expect(await optionDialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+      await optionDialog.getByRole("button", { name: "Close Academic Option", exact: true }).press("Enter");
+      await expect(optionDialog).toHaveCount(0);
+      await expect(addOption).toBeFocused();
+      await expect(addOption).toHaveAttribute("aria-expanded", "false");
+
       await page.getByText("Academic setup and proposed mappings",{exact:true}).click();
       const initialize=page.getByRole("button",{name:"Initialize Team-Approved Programs",exact:true});
       // Exercise wider platform/font metrics without shrinking or hiding text.
