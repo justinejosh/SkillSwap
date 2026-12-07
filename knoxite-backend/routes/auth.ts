@@ -5,12 +5,12 @@ import {
 import { PrismaClient } from "@prisma/client";
 import express from "express";
 import { registrationPolicy, requireRegistrationConsent, recordRegistrationConsent } from "../services/registrationConsent";
-import { assertIdentityNotRestricted, isDeletedAccountEmail } from "../services/deletedAccounts";
+import { assertIdentityNotRestricted, isDeletedAccountEmail, lockLiveStudent } from "../services/deletedAccounts";
 import bcrypt from "bcrypt";
 import { createHash, createHmac, randomBytes } from "node:crypto";
 import { AppConfig, studentEmailAllowed, pilotAccountAllowed } from "../lib/config";
 import { HttpError, onlyKeys, text } from "../lib/http";
-import { actor, authentication } from "../middleware/authMiddleware";
+import { actor, authentication, requireStudent } from "../middleware/authMiddleware";
 import { VerificationMailer } from "../services/email";
 import { verifiedIdentityLogin, assertAccountAllowed } from "../services/authSessions";
 import { reconcileStudentSuspension, reconcileSuspensionById } from "../services/studentSuspensions";
@@ -114,6 +114,15 @@ export function authRouter(
     }
     return true;
   }
+  async function deliverPasswordLink(email: string, token: string, tokenId: string) {
+    try {
+      await mailer(email, `${config.publicAppUrl}/reset-password#token=${token}`, "password-reset");
+      return true;
+    } catch {
+      await db.emailVerificationToken.updateMany({ where: { id: tokenId }, data: { usedAt: new Date() } });
+      return false;
+    }
+  }
   router.post("/register", authAttemptLimit({ network: 160, aggregate: 480, window: 15 * minute, identity: { limit: 3, window: 60 * minute, key: emailKey } }), work(async (req, res) => {
     onlyKeys(req.body, [
       "name",
@@ -209,19 +218,8 @@ export function authRouter(
     if (user && recoverable(user)) {
       const token = randomBytes(32).toString("base64url");
       const saved = await saveMailToken(user, resetTokenHash(token), new Date(Date.now() + 15 * 60_000));
-      if (saved) try {
-        await mailer(
-          user.email,
-          `${config.publicAppUrl}/reset-password#token=${token}`,
-          "password-reset",
-        );
-      } catch {
-        await db.emailVerificationToken.updateMany({
-          where: { id: saved.id },
-          data: { usedAt: new Date() },
-        });
-        // Do not disclose whether the address exists or delivery to it failed.
-      }
+      // Keep the public response identical even when delivery fails.
+      if (saved) await deliverPasswordLink(user.email, token, saved.id);
     }
     res
       .status(202)
@@ -230,6 +228,38 @@ export function authRouter(
           "If an eligible account exists, a password reset link will be sent. The link expires after 15 minutes. If no message arrives, contact the Knoxite administrator.",
       });
   }));
+  router.post("/request-password-setup", auth, requireStudent,
+    authAttemptLimit({ network: 180, aggregate: 540, window: 15 * minute,
+      identity: { limit: 3, window: 30 * minute, key: actor } }), work(async (req, res) => {
+      onlyKeys(req.body, []);
+      requireDelivery();
+      const id = actor(req);
+      const sessionId = req.sessionId;
+      if (!sessionId) throw new HttpError(401, "Sign in again before requesting a setup link.");
+      const token = randomBytes(32).toString("base64url");
+      const setup = await db.$transaction(async tx => {
+        await lockLiveStudent(tx, id);
+        const user = await tx.user.findUniqueOrThrow({ where: { id }, select: {
+          email: true, role: true, emailVerifiedAt: true, passwordHash: true,
+          isSuspended: true, activeSuspensionId: true, tokenVersion: true,
+        } });
+        if (user.role !== "USER" || !user.emailVerifiedAt || !recoverable(user) || user.activeSuspensionId)
+          throw new HttpError(403, "This account is not eligible for password setup.");
+        const session = await tx.authSession.findFirst({ where: {
+          id: sessionId, userId: id, revokedAt: null, expiresAt: { gt: new Date() },
+        }, select: { id: true } });
+        if (!session || user.tokenVersion !== req.sessionTokenVersion)
+          throw new HttpError(401, "Sign in again before requesting a setup link.");
+        if (user.passwordHash) throw new HttpError(409, "A Knoxite password is already set up. Refresh your sign-in methods.");
+        const saved = await tx.emailVerificationToken.create({ data: {
+          userId: id, tokenHash: resetTokenHash(token), expiresAt: new Date(Date.now() + 15 * minute),
+        }, select: { id: true } });
+        return { email: user.email, tokenId: saved.id };
+      });
+      if (!await deliverPasswordLink(setup.email, token, setup.tokenId))
+        throw new HttpError(503, "The email provider could not send the password setup link. Try again later.");
+      res.status(202).json({ message: "Your password setup link was sent for delivery to your institutional email. It expires in 15 minutes." });
+    }));
   router.post("/reset-password", redemption(150, 450), work(async (req, res) => {
     onlyKeys(req.body, ["token", "newPassword"]);
     const tokenHash = resetTokenHash(opaqueToken(req.body.token));

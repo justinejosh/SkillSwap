@@ -3,12 +3,13 @@ import { ApiError } from "@/app/lib/api";
 import { googleCooldown, recordGoogleCooldown } from "@/app/lib/googleCooldown";
 import LegalNoticeDialog, { type LegalDocument } from "@/app/components/LegalNoticeDialog";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { api } from "@/app/lib/api";
 import { saveSession } from "@/app/lib/session";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
+import { PasswordInput } from "@/app/components/PasswordInput";
 
 type IdentitySdk = {
   initialize: (options: {
@@ -83,12 +84,14 @@ export default function GoogleSignIn({
   onLinked,
   onSuspended,
   onOnboardingChange,
+  onBusyChange,
   signup = false,
 }: {
   linking?: boolean;
   onLinked?: () => void;
   onSuspended?: (notice: SuspensionNotice) => void;
   onOnboardingChange?: (active: boolean) => void;
+  onBusyChange?: (busy: boolean) => void;
   signup?: boolean;
 }) {
   const navigate = useNavigate();
@@ -101,7 +104,9 @@ export default function GoogleSignIn({
   const [providerState, setProviderState] = useState<"loading" | "ready" | "disabled" | "error">("loading");
   const providerRequest = useRef<AbortController | null>(null);
   const [error, setError] = useState("");
+  const [linkRequired, setLinkRequired] = useState(false);
   const [busy, setBusy] = useState(false);
+  useEffect(() => { onBusyChange?.(busy); }, [busy, onBusyChange]);
   const [ready, updateReady] = useState(false);
   const preparing = useRef(false);
   const readyRef = useRef(false);
@@ -193,6 +198,7 @@ export default function GoogleSignIn({
     preparing.current = true;
     const generation = ++current.current;
     setError("");
+    setLinkRequired(false);
     setReady(false);
     setBusy(true);
     try {
@@ -263,6 +269,7 @@ export default function GoogleSignIn({
               cooldown(e, generation === current.current);
               if (generation === current.current) {
                 const notice = e instanceof ApiError && e.status === 403 ? suspensionNotice(e.details) : null;
+                setLinkRequired(!linking && e instanceof ApiError && e.details?.code === "GOOGLE_ACCOUNT_LINK_REQUIRED");
                 if (notice && onSuspended) onSuspended(notice); else setError(e.message);
                 setReady(false);
               }
@@ -321,7 +328,17 @@ export default function GoogleSignIn({
       setBusy(false);
     }
   }
-  if (!clientId) return linking ? null : (
+  if (!clientId && linking) return (
+    <div className="space-y-2 text-sm">
+      {providerState === "loading" ? <p role="status">Checking Google availability…</p> : (
+        <>
+          <p role="alert">Google Sign-In is unavailable right now.</p>
+          <Button type="button" variant="outline" onClick={() => void loadProvider()}>Retry Google availability</Button>
+        </>
+      )}
+    </div>
+  );
+  if (!clientId) return (
     <section aria-label="Google Sign-In" className="space-y-2 mb-5">
       <Button type="button" variant="outline" disabled className="w-full h-12 rounded-xl">
         {providerState === "loading" ? "Checking Google availability..." : signup ? "Continue with Google" : "Sign in with Google"}
@@ -359,6 +376,11 @@ export default function GoogleSignIn({
             <span className="mt-1 block">Contact OLFU IT about access to Knoxite through Google.</span>}
         </p>
       )}
+      {linkRequired && error && (
+        <Button asChild variant="outline" className="w-full whitespace-normal">
+          <Link to="/login" state={{ connectGoogle: true }}>Sign in to connect Google</Link>
+        </Button>
+      )}
       {linking && !ready && (
         <form
           className="space-y-2"
@@ -367,20 +389,19 @@ export default function GoogleSignIn({
             void prepare(currentPassword);
           }}
         >
-          <label className="block text-sm">
-            Current Knoxite password
-            <input
-              aria-label="Current Knoxite password"
-              className="mt-1 w-full rounded border p-2"
-              type="password"
+          <div className="space-y-1.5">
+            <Label htmlFor={`${formId}-link-password`}>Current Knoxite password</Label>
+            <PasswordInput
+              id={`${formId}-link-password`}
+              fieldName="current Knoxite password"
+              className={fieldControl}
               autoComplete="current-password"
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               required
             />
-          </label>
-          <p className="text-xs text-slate-600 dark:text-slate-300">{options.registrationPolicy?.available ? `Notice: ${options.registrationPolicy.noticeVersion}${options.registrationPolicy.approved ? "" : " — development draft; not approved for real student registration"}` : "New registration is unavailable until consent storage and a reviewed notice are configured."}</p>
-          <Button type="submit" disabled={busy || retrySeconds > 0}>
+          </div>
+          <Button type="submit" className="bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500" disabled={busy || retrySeconds > 0}>
             Confirm password to link Google
           </Button>
         </form>

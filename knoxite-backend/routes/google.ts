@@ -22,10 +22,11 @@ import { authAttemptLimit, authWorkQueue, fieldKey, minute } from "../lib/authLi
 const digest = (value: string) =>
   createHash("sha256").update(value).digest("hex");
 const random = () => randomBytes(32).toString("base64url");
-const collision = () =>
+const collision = (linkRequired = false) =>
   new HttpError(
     409,
     "This identity or email already belongs to a Knoxite account. Sign in using your existing method, then link Google in Account security. Use account recovery if needed.",
+    linkRequired ? { code: "GOOGLE_ACCOUNT_LINK_REQUIRED" } : undefined,
   );
 const invalid = () =>
   new HttpError(
@@ -275,7 +276,7 @@ export function googleRouter(
           select: { id: true },
         })
       )
-        throw collision();
+        throw collision(true);
       const pending = await tx.googleAuthChallenge.create({
         data: {
           purpose: "ONBOARD",

@@ -7,7 +7,7 @@ import { saveSession } from "@/app/lib/session";
 import { accountDeletedNoticeKey, api } from "@/app/lib/api";
 import GoogleSignIn from "@/app/components/GoogleSignIn";
 import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
@@ -22,12 +22,16 @@ import { API_BASE_URL } from "@/config";
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const connectGoogle = location.state?.connectGoogle === true;
+  const signInForm = useRef<HTMLFormElement>(null);
   const [accountDeleted] = useState(() => sessionStorage.getItem(accountDeletedNoticeKey) === "1");
   useEffect(() => { if (accountDeleted) sessionStorage.removeItem(accountDeletedNoticeKey); }, [accountDeleted]);
   const [suspension, setSuspension] = useState<SuspensionNotice | null>(null);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [credentialRejected, setCredentialRejected] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [googleOnboarding, setGoogleOnboarding] = useState(false);
   const [verification, setVerification] = useState<{ email: string } | null>(null);
@@ -39,6 +43,11 @@ export default function LoginPage() {
   const [clock, setClock] = useState(Date.now);
   const retrySeconds = Math.max(0, Math.ceil((retryUntil - clock) / 1000));
   const retryLabel = `${Math.floor(retrySeconds / 60)}:${String(retrySeconds % 60).padStart(2, "0")}`;
+  useEffect(() => {
+    if (!connectGoogle) return;
+    const emailControl = signInForm.current?.elements.namedItem("email");
+    if (emailControl instanceof HTMLInputElement) emailControl.focus();
+  }, [connectGoogle, location.key]);
 
   useEffect(() => {
     if (!retryUntil) return;
@@ -71,6 +80,7 @@ export default function LoginPage() {
     if (submitting.current || retryUntil > Date.now()) return;
     submitting.current = true;
     setError("");
+    setCredentialRejected(false);
     setIsLoading(true);
 
     try {
@@ -108,10 +118,14 @@ export default function LoginPage() {
             return;
           }
         }
+        setCredentialRejected(response.status === 401);
         throw new Error(data.error || "Failed to login. Please try again.");
       }
 
-      navigate(saveSession(data));
+      const home = saveSession(data);
+      if (connectGoogle && data.user.role === "USER")
+        navigate("/security?section=google", { state: { fromDashboard: true } });
+      else navigate(home);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -160,6 +174,7 @@ export default function LoginPage() {
             {accountDeleted && <p role="status" className="text-center text-sm">Your account has been deleted.</p>}
             {!googleOnboarding && (
               <form
+                ref={signInForm}
                 onSubmit={handleSubmit}
                 className="min-w-0 w-full space-y-4 rounded-2xl dark:bg-slate-950 dark:p-4"
               >
@@ -178,6 +193,12 @@ export default function LoginPage() {
                     )}
                   </div>
                 )}
+                {connectGoogle && <p role="status" className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-200">
+                  Sign in with your Knoxite password. Account Security will open so you can connect your institutional Google account.
+                </p>}
+                {credentialRejected && deliveryAvailable !== false && <p className="text-xs text-slate-600 dark:text-slate-300">
+                  If you joined with Google, try Google Sign-In or use Forgot password? to recover access or set up a Knoxite password.
+                </p>}
                 {deliveryAvailable === false && (
                   <p className="p-3 text-xs text-amber-900 bg-amber-50 border border-amber-200/80 rounded-xl leading-relaxed dark:border-amber-900/60 dark:bg-amber-950/60 dark:text-amber-200">
                     Email delivery is unavailable. Verification links and
@@ -212,7 +233,7 @@ export default function LoginPage() {
                       type="button"
                       className="text-xs text-blue-600 hover:text-blue-700 font-semibold hover:underline transition-colors"
                       onClick={() =>
-                        navigate("/recover-account", { state: { email } })
+                        navigate("/recover-account", { state: { email, connectGoogle } })
                       }
                     >
                       Forgot password?

@@ -4,7 +4,7 @@ export class ApiError extends Error {
   constructor(
     message: string,
     public status: number,
-    public details?: { nextEligibleAt?: string },
+    public details?: { nextEligibleAt?: string; code?: string },
     public retryAfter?: string | null,
   ) {
     super(message);

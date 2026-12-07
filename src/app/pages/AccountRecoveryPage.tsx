@@ -35,7 +35,7 @@ export default function AccountRecoveryPage() {
   }
   return (
     <RecoveryCard title="Recover your account">
-        <p className={recoveryHint}>Enter your institutional email to request a password reset link.</p>
+        <p className={recoveryHint}>Use your institutional email to reset or set up a Knoxite password. You can also sign in with Google if it is connected to your account.</p>
         {available === false && <div role="status" className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
           <p>Email delivery is unavailable. A reset link cannot be sent right now. Ask your Knoxite administrator to restore email delivery and assist with account recovery.</p>
           <button type="button" className="rounded underline underline-offset-2 focus-visible:outline-2" onClick={() => void checkDelivery()}>Check email availability again</button>
@@ -59,7 +59,7 @@ export default function AccountRecoveryPage() {
           <Button className={recoveryAction} disabled={busy || available === false} type="submit">{busy ? "Requesting reset..." : "Send password reset link"}</Button>
         </form>
         <p className={recoveryHint}>Resetting a password does not verify your institutional email. Unverified accounts must also complete email verification before signing in.</p>
-        <Link className={recoveryLink} to="/login"><ArrowLeft className="size-4" aria-hidden="true" />Back to sign in</Link>
+        <Link className={recoveryLink} to="/login" state={{ connectGoogle: location.state?.connectGoogle === true }}><ArrowLeft className="size-4" aria-hidden="true" />Back to sign in</Link>
     </RecoveryCard>
   );
 }

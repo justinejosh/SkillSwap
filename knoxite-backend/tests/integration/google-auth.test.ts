@@ -10,6 +10,7 @@ import { requireOwnedFixtureDatabase } from "./fixtureDatabase";
 import { seedAcademicCatalog } from "../../services/academics";
 import { googleTestConfig } from "../googleFixture";
 import { HttpError } from "../../lib/http";
+import { deletedAccountEmail } from "../../services/deletedAccounts";
 
 test("isolated Google authentication and account preservation", async (t) => {
   const url = requireOwnedFixtureDatabase();
@@ -27,12 +28,15 @@ test("isolated Google authentication and account preservation", async (t) => {
   async function fixture() {
     const tokens = new Map<string, TokenPayload & { nonce?: string }>();
     const deliveries: string[] = [];
+    const mail = { available: true, reject: false };
+    const mailer = Object.assign(async (_email: string, link: string) => {
+      deliveries.push(link);
+      if (mail.reject) throw new Error("Synthetic mail rejection");
+    }, { isConfigured: () => mail.available });
     const server = createApp(
       db,
       config,
-      async (_email, link) => {
-        deliveries.push(link);
-      },
+      mailer,
       undefined,
       async (credential) => {
         const payload = tokens.get(credential);
@@ -127,6 +131,8 @@ test("isolated Google authentication and account preservation", async (t) => {
       onboarding,
       tokens,
       deliveries,
+      mail,
+      lastToken: () => new URLSearchParams(new URL(deliveries.at(-1)!).hash.slice(1)).get("token"),
       email,
       subject,
       close: async () => {
@@ -243,10 +249,16 @@ test("isolated Google authentication and account preservation", async (t) => {
               .status,
             422,
           );
-          await f.call("/auth/request-password-reset", { email: f.email });
-          const token = new URLSearchParams(
-            new URL(f.deliveries.at(-1)!).hash.slice(1),
-          ).get("token");
+          assert.equal((await f.call("/auth/request-password-setup", {})).status, 401);
+          assert.equal((await f.call("/auth/request-password-setup", { email: f.email }, repeat.data.token)).status, 422);
+          f.mail.reject = true;
+          assert.equal((await f.call("/auth/request-password-setup", {}, repeat.data.token)).status, 503);
+          assert.equal((await f.call("/auth/reset-password", { token: f.lastToken(), newPassword: password })).status, 422);
+          f.mail.reject = false;
+          const setup = await f.call("/auth/request-password-setup", {}, repeat.data.token);
+          assert.equal(setup.status, 202);
+          assert.match(setup.data.message, /sent for delivery/);
+          const token = f.lastToken();
           assert.equal(
             (
               await f.call("/auth/reset-password", {
@@ -264,12 +276,21 @@ test("isolated Google authentication and account preservation", async (t) => {
           const fallback = await f.login();
           assert.equal(fallback.status, 200);
           assert.equal(fallback.data.user.id, user.id);
+          assert.equal((await f.call("/auth/reset-password", { token, newPassword: password })).status, 422);
+          assert.equal((await f.call("/auth/logout", {}, fallback.data.token)).status, 200);
+          const google = await f.complete(await f.start());
+          assert.equal(google.status, 200);
+          assert.equal(google.data.user.id, user.id);
+          assert.equal(await db.user.count({ where: { email: f.email } }), 1);
+          const after = await db.user.findUniqueOrThrow({ where: { id: user.id } });
+          assert.deepEqual({ ...after, passwordHash: null, tokenVersion: user.tokenVersion }, user);
+          assert.equal(await db.externalIdentity.count({ where: { userId: user.id } }), 1);
           assert.equal(
             (
               await f.call(
                 "/auth/google/link",
                 { currentPassword: password },
-                fallback.data.token,
+                google.data.token,
                 "DELETE",
               )
             ).status,
@@ -280,7 +301,7 @@ test("isolated Google authentication and account preservation", async (t) => {
             0,
           );
           assert.equal(
-            (await f.call("/profile", undefined, fallback.data.token, "GET"))
+            (await f.call("/profile", undefined, google.data.token, "GET"))
               .status,
             401,
           );
@@ -289,23 +310,57 @@ test("isolated Google authentication and account preservation", async (t) => {
         }
       },
     );
+    await t.test("password setup blocks suspended, deleted and unavailable-email requests", async () => {
+      const f = await fixture();
+      try {
+        const account = await f.local();
+        const login = await f.login();
+        assert.equal(login.status, 200);
+        const session = login.data.token;
+        await db.user.update({ where: { id: account.id }, data: { passwordHash: null } });
+        f.mail.available = false;
+        assert.equal((await f.call("/auth/request-password-setup", {}, session)).status, 503);
+        f.mail.available = true;
+        await db.user.update({ where: { id: account.id }, data: { isSuspended: true } });
+        assert.equal((await f.call("/auth/request-password-setup", {}, session)).status, 403);
+        await db.user.update({ where: { id: account.id }, data: {
+          isSuspended: false, email: deletedAccountEmail(account.id), tokenVersion: { increment: 1 },
+        } });
+        assert.equal((await f.call("/auth/request-password-setup", {}, session)).status, 401);
+        assert.equal(f.deliveries.length, 0);
+        assert.equal(await db.emailVerificationToken.count({ where: { userId: account.id } }), 0);
+      } finally {
+        await f.close();
+      }
+    });
     await t.test(
       "matching emails never auto-link; explicit linking preserves account and skill data",
       async () => {
         const f = await fixture();
         try {
-          const user = await f.local();
+          const signup = await f.call("/auth/register", {
+            name: "Preserved local display name", email: f.email, password,
+            programId: program.id, yearLevelId: program.yearLevels[0].id,
+            termsAccepted: true, noticeVersion: config.registrationConsent!.version,
+          });
+          assert.equal(signup.status, 201);
+          assert.equal(signup.data.verificationSent, true);
+          assert.equal((await f.call("/auth/verify-email", { token: f.lastToken() })).status, 200);
+          const user = await db.user.findUniqueOrThrow({ where: { email: f.email } });
           const skill = await db.skill.create({
             data: {
               name: `${prefix}-${randomUUID()}`,
               category: "academic",
               offeredBy: { connect: { id: user.id } },
+              wantedBy: { connect: { id: user.id } },
             },
           });
           await db.userOfferedSkill.create({
             data: { userId: user.id, skillId: skill.id },
           });
-          assert.equal((await f.complete(await f.start())).status, 409);
+          const collision = await f.complete(await f.start());
+          assert.equal(collision.status, 409);
+          assert.equal(collision.data.details?.code, "GOOGLE_ACCOUNT_LINK_REQUIRED");
           assert.equal(
             await db.externalIdentity.count({ where: { userId: user.id } }),
             0,
@@ -340,9 +395,17 @@ test("isolated Google authentication and account preservation", async (t) => {
             }),
             1,
           );
+          assert.equal(await db.skill.count({ where: { id: skill.id, wantedBy: { some: { id: user.id } } } }), 1);
+          assert.equal((await f.call("/auth/logout", {}, session)).status, 200);
           const google = await f.complete(await f.start());
+          assert.equal(google.status, 200);
           assert.equal(google.data.user.id, user.id);
-          assert.equal((await f.login()).status, 200);
+          assert.equal((await f.call("/auth/logout", {}, google.data.token)).status, 200);
+          const local = await f.login();
+          assert.equal(local.status, 200);
+          assert.equal(local.data.user.id, user.id);
+          assert.equal(await db.user.count({ where: { email: f.email } }), 1);
+          assert.equal((await f.call("/auth/request-password-setup", {}, local.data.token)).status, 409);
         } finally {
           await f.close();
         }

@@ -1,6 +1,6 @@
-import { FormEvent, useEffect, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { ArrowLeft, Bell, KeyRound, MonitorSmartphone } from "lucide-react";
+import { ArrowLeft, Bell, KeyRound, Link2, MonitorSmartphone, type LucideIcon } from "lucide-react";
 import { AccountDeletion } from "@/app/components/AccountDeletion";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { PasswordInput } from "@/app/components/PasswordInput";
@@ -10,10 +10,11 @@ import { Switch } from "@/app/components/ui/switch";
 import GoogleSignIn from "@/app/components/GoogleSignIn";
 import { useStudentNotices } from "@/app/components/StudentNotifications";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
-import { api } from "@/app/lib/api";
+import { api, clearConfirmedSession } from "@/app/lib/api";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/app/components/ui/dialog";
 import { passwordGuidance, passwordPolicyError } from "@/app/lib/passwordPolicy";
 
-const panelClass = "space-y-4 rounded-3xl border border-slate-200/90 bg-white p-5 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900";
+const panelClass = "space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900";
 const fieldClass = "h-12 rounded-xl border-slate-200 bg-white px-3.5 text-sm dark:border-slate-700 dark:bg-slate-950";
 const primaryClass = "bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500";
 
@@ -58,71 +59,159 @@ const passwordFields = [
   ["confirm", "Confirm new password", "new-password"],
 ] as const;
 
+type SignInMethods = { hasPassword: boolean; googleEnabled: boolean; googleLinked: boolean | null };
+type MethodPanel = "password" | "setup" | "connect" | "manage";
+const emptyPasswords = { currentPassword: "", newPassword: "", confirm: "" };
+const errorClass = "rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300";
+const methodTitles: Record<MethodPanel, string> = {
+  password: "Change password",
+  setup: "Set up a Knoxite password",
+  connect: "Connect Google",
+  manage: "Manage Google Sign-In",
+};
+const methodDescriptions: Record<MethodPanel, string> = {
+  password: "Changing your password revokes all active sessions.",
+  setup: "We’ll email a one-use link to your verified institutional address. Use it to create a separate Knoxite password. Your Google password stays with Google.",
+  connect: "Connect your institutional Google identity to the account you’re signed in to.",
+  manage: "Your institutional Google account is connected. Disconnecting it signs you out of all active sessions.",
+};
+
+function MethodRow({ icon: Icon, label, status, active, children }: {
+  icon: LucideIcon; label: string; status: string; active: boolean; children?: ReactNode;
+}) {
+  return <div className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+    <div className="flex min-w-0 items-center gap-2.5">
+      <span className="rounded-lg bg-blue-50 p-2 text-blue-700 dark:bg-blue-950 dark:text-blue-300"><Icon className="size-4" aria-hidden="true" /></span>
+      <div>
+        <p className="text-sm font-semibold">{label}</p>
+        <p className={active ? "text-xs font-medium text-emerald-700 dark:text-emerald-300" : "text-xs text-slate-600 dark:text-slate-300"}>{status}</p>
+      </div>
+    </div>
+    {children}
+  </div>;
+}
+
 export default function SecurityPage() {
   const navigate = useNavigate();
-  const fromDashboard = useLocation().state?.fromDashboard === true;
+  const location = useLocation();
+  const fromDashboard = location.state?.fromDashboard === true;
+  const connectRequested = new URLSearchParams(location.search).get("section") === "google";
   const { sound, toggleSound } = useStudentNotices();
   const user = useVerifiedUser();
-  const [sessions, setSessions] = useState<Session[] | null>();
+  const [sessions, setSessions] = useState<Session[]>();
+  const [sessionsError, setSessionsError] = useState("");
   const listedSessions = sessions && [...sessions].sort((a, b) => Number(b.current) - Number(a.current));
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [methods, setMethods] = useState({
-    hasPassword: true,
-    email: "",
-    googleEnabled: false,
-    googleLinked: false,
-  });
+  const [methods, setMethods] = useState<SignInMethods | null>(null);
+  const [methodsError, setMethodsError] = useState("");
+  const [panel, setPanel] = useState<MethodPanel | null>(null);
+  const [operationError, setOperationError] = useState("");
   const [notice, setNotice] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const submitting = useRef(false);
+  const source = useRef<HTMLButtonElement | null>(null);
+  const methodsHeading = useRef<HTMLHeadingElement>(null);
+  const openedIntent = useRef(false);
   const [unlinkPassword, setUnlinkPassword] = useState("");
-  const [passwords, setPasswords] = useState({ currentPassword: "", newPassword: "", confirm: "" });
+  const [passwords, setPasswords] = useState(emptyPasswords);
 
-  async function loadMethods() {
-    const value = await api<typeof methods>("/auth/methods");
-    if (typeof value.hasPassword === "boolean") setMethods(value);
-  }
-
-  useEffect(() => {
-    void loadMethods().catch(() => {
-      /* Existing password UI remains usable if the API is unavailable. */
-    });
-    api<Session[]>("/auth/sessions")
-      .then(setSessions)
-      .catch(error => { setSessions(null); setError(error.message); });
+  const loadMethods = useCallback(async (signal?: AbortSignal) => {
+    setMethods(null);
+    setMethodsError("");
+    try {
+      const result = await api<SignInMethods>("/auth/methods", { signal });
+      if (signal?.aborted) return;
+      if (typeof result?.hasPassword !== "boolean" || typeof result.googleEnabled !== "boolean" ||
+        (result.googleEnabled && typeof result.googleLinked !== "boolean"))
+        throw new Error("Invalid sign-in method status");
+      setMethods(result);
+    } catch {
+      if (!signal?.aborted) setMethodsError("We couldn’t check your sign-in methods. Please try again.");
+    }
+  }, []);
+  const loadSessions = useCallback(async (signal?: AbortSignal) => {
+    setSessions(undefined);
+    setSessionsError("");
+    try {
+      const result = await api<Session[]>("/auth/sessions", { signal });
+      if (!signal?.aborted && Array.isArray(result)) setSessions(result);
+      else if (!signal?.aborted) throw new Error("Invalid session list");
+    } catch {
+      if (!signal?.aborted) setSessionsError("We couldn’t load your active sessions.");
+    }
   }, []);
 
-  async function change(event: FormEvent) {
-    event.preventDefault();
-    setError("");
-    if (passwords.newPassword !== passwords.confirm) {
-      setError("New passwords do not match.");
-      return;
-    }
-    const policyError = passwordPolicyError(passwords.newPassword);
-    if (policyError) {
-      setError(policyError);
-      return;
-    }
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadMethods(controller.signal);
+    void loadSessions(controller.signal);
+    return () => controller.abort();
+  }, [loadMethods, loadSessions]);
+
+  useEffect(() => {
+    if (!connectRequested || !methods || openedIntent.current) return;
+    openedIntent.current = true;
+    if (methods.googleEnabled && !methods.googleLinked && methods.hasPassword) setPanel("connect");
+    else methodsHeading.current?.focus();
+  }, [connectRequested, methods]);
+
+  function openPanel(next: MethodPanel, trigger: HTMLButtonElement) {
+    source.current = trigger;
+    setOperationError("");
+    setNotice("");
+    setPanel(next);
+  }
+
+  function closePanel() {
+    setOperationError("");
+    setPasswords(emptyPasswords);
+    setUnlinkPassword("");
+    setPanel(null);
+  }
+
+  async function runMethodAction(action: () => Promise<void>) {
+    if (submitting.current) return;
+    submitting.current = true;
+    setOperationError("");
     setBusy(true);
     try {
-      await api("/auth/password", {
-        method: "POST",
-        body: JSON.stringify({ currentPassword: passwords.currentPassword, newPassword: passwords.newPassword }),
-      });
-      localStorage.removeItem("knoxite_token");
-      localStorage.removeItem("knoxite_user");
-      navigate("/login");
-    } catch (error: any) {
-      setError(error.message);
+      await action();
+    } catch (err) {
+      setOperationError(err instanceof Error ? err.message : "This request could not be completed. Try again.");
     } finally {
+      submitting.current = false;
       setBusy(false);
     }
   }
 
+  async function change(event: FormEvent) {
+    event.preventDefault();
+    if (passwords.newPassword !== passwords.confirm) {
+      setOperationError("New passwords do not match.");
+      return;
+    }
+    const policyError = passwordPolicyError(passwords.newPassword);
+    if (policyError) {
+      setOperationError(policyError);
+      return;
+    }
+    const token = localStorage.getItem("knoxite_token");
+    await runMethodAction(async () => {
+      await api("/auth/password", {
+        method: "POST",
+        body: JSON.stringify({ currentPassword: passwords.currentPassword, newPassword: passwords.newPassword }),
+      });
+      if (clearConfirmedSession(token)) navigate("/login", { replace: true });
+    });
+  }
+
+  const googleStatus = !methods?.googleEnabled ? "Unavailable" : methods.googleLinked ? "Connected" : "Not connected";
+  const dialogBusy = busy || googleBusy;
+
   return (
     <main className="knoxite-surface min-h-screen pt-4 pb-12 font-sans text-slate-900 dark:text-slate-100">
-      <div className="sticky top-4 z-30 px-4 sm:px-6">
-        <header className="knoxite-student-header mx-auto max-w-2xl">
+      <div className="mx-auto max-w-2xl px-4 sm:px-6">
+        <header className="knoxite-student-header">
           <div className="flex min-w-0 items-center gap-2.5">
             <Button asChild variant="ghost" size="icon"
               className="knoxite-student-back text-blue-600 hover:bg-blue-50 dark:text-blue-400 dark:hover:bg-slate-800">
@@ -138,99 +227,110 @@ export default function SecurityPage() {
       </div>
 
       <div className="mx-auto w-full max-w-2xl space-y-4 px-4 pt-5 sm:px-6">
-        {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/60 dark:bg-red-950/40 dark:text-red-300">{error}</p>}
-        {notice && <p role="status" className="rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900 dark:border-blue-900 dark:bg-blue-950/60 dark:text-blue-200">{notice}</p>}
-
-        {methods.hasPassword && (
-          <form onSubmit={change} className={panelClass} aria-labelledby="change-password">
-            <h2 id="change-password" className="flex items-center gap-2.5 text-base font-bold sm:text-lg">
-              <KeyRound className="size-4 text-blue-600 dark:text-blue-400" aria-hidden="true" /> Change password
-            </h2>
-            {passwordFields.map(([field, label, autoComplete]) => (
-              <div className="space-y-1.5" key={field}>
-                <Label htmlFor={`security-${field}`}>{label}</Label>
-                <PasswordInput id={`security-${field}`} fieldName={label.toLowerCase()} autoComplete={autoComplete}
-                  required minLength={field === "currentPassword" ? undefined : 12}
-                  aria-describedby={field === "currentPassword" ? undefined : "security-password-policy"} className={fieldClass}
-                  value={passwords[field]} onChange={event => setPasswords(previous => ({ ...previous, [field]: event.target.value }))} />
-              </div>
-            ))}
-            <p id="security-password-policy" className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-              {passwordGuidance} Changing your password revokes all active sessions.
-            </p>
-            <Button type="submit" disabled={busy} className={`h-10 w-full rounded-xl font-bold ${primaryClass}`}>
-              {busy ? "Updating..." : "Update Password"}
-            </Button>
-          </form>
-        )}
-
-        {methods.googleEnabled && (
-          <section className={panelClass}>
-            <h2 className="text-base font-bold sm:text-lg">Google sign-in</h2>
-            {methods.googleLinked ? (
-              <div className="space-y-3 text-sm">
-                <p>Your institutional Google identity is linked to this account.</p>
-                {methods.hasPassword ? (
-                  <form className="space-y-3" onSubmit={async event => {
-                    event.preventDefault();
-                    setBusy(true);
-                    setError("");
-                    try {
-                      await api("/auth/google/link", {
-                        method: "DELETE", body: JSON.stringify({ currentPassword: unlinkPassword }),
-                      });
-                      localStorage.removeItem("knoxite_token");
-                      localStorage.removeItem("knoxite_user");
-                      navigate("/login");
-                    } catch (error: any) {
-                      setError(error.message);
-                    } finally {
-                      setUnlinkPassword("");
-                      setBusy(false);
-                    }
-                  }}>
-                    <div className="space-y-1.5">
-                      <Label htmlFor="security-unlink-password">Current password to unlink Google</Label>
-                      <PasswordInput id="security-unlink-password" autoComplete="current-password" className={fieldClass}
-                        required value={unlinkPassword} onChange={event => setUnlinkPassword(event.target.value)} />
-                    </div>
-                    <Button type="submit" variant="outline" disabled={busy} className="h-auto min-h-10 whitespace-normal rounded-xl">
-                      Unlink Google and sign out
+        <section className={panelClass} aria-labelledby="sign-in-methods">
+          <div>
+            <h2 id="sign-in-methods" ref={methodsHeading} tabIndex={-1} className="text-base font-bold sm:text-lg">Sign-in Methods</h2>
+            <p className="text-sm text-slate-600 dark:text-slate-300">Manage how you sign in to your Knoxite account.</p>
+          </div>
+          {notice && <p role="status" className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950 dark:text-blue-200">{notice}</p>}
+          {methodsError ? <div className="space-y-2">
+            <p role="alert" className={errorClass}>{methodsError}</p>
+            <Button variant="outline" onClick={() => void loadMethods()}>Retry sign-in methods</Button>
+          </div> : !methods ? <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Checking your sign-in methods…</p> : (
+            <>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                <MethodRow icon={KeyRound} label="Email and password" status={methods.hasPassword ? "Enabled" : "Not set up"} active={methods.hasPassword}>
+                  {(methods.hasPassword || user?.role === "USER") && (
+                    <Button variant="outline" className="min-h-10" onClick={event => openPanel(methods.hasPassword ? "password" : "setup", event.currentTarget)}>
+                      {methods.hasPassword ? "Change password" : "Set up password"}
                     </Button>
-                  </form>
-                ) : <p>Set up your email/password fallback before unlinking Google.</p>}
+                  )}
+                </MethodRow>
+                {user?.role === "USER" && (
+                  <MethodRow icon={Link2} label="Google Sign-In" status={googleStatus} active={googleStatus === "Connected"}>
+                    {methods.googleEnabled && (methods.googleLinked || methods.hasPassword) && (
+                      <Button variant="outline" className="min-h-10" onClick={event => openPanel(methods.googleLinked ? "manage" : "connect", event.currentTarget)}>
+                        {methods.googleLinked ? "Manage Google" : "Connect Google"}
+                      </Button>
+                    )}
+                  </MethodRow>
+                )}
               </div>
-            ) : (
-              <GoogleSignIn linking onLinked={() => {
+              {methods.googleEnabled && methods.hasPassword && methods.googleLinked && (
+                <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-200">You can sign in using either method.</p>
+              )}
+            </>
+          )}
+        </section>
+
+        <Dialog open={panel !== null} onOpenChange={open => { if (!open && !dialogBusy) closePanel(); }}>
+          {panel && <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto"
+            onEscapeKeyDown={event => { if (dialogBusy) event.preventDefault(); }}
+            onInteractOutside={event => { if (dialogBusy) event.preventDefault(); }}
+            onCloseAutoFocus={event => {
+              event.preventDefault();
+              const trigger = source.current;
+              (trigger?.isConnected ? trigger : methodsHeading.current)?.focus({ preventScroll: true });
+              source.current = null;
+            }}>
+            <DialogHeader>
+              <DialogTitle>{methodTitles[panel]}</DialogTitle>
+              <DialogDescription>{methodDescriptions[panel]}</DialogDescription>
+            </DialogHeader>
+            {operationError && <p role="alert" className={errorClass}>{operationError}</p>}
+            {panel === "password" && (
+              <form onSubmit={change} className="space-y-3">
+                {passwordFields.map(([field, label, autoComplete]) => (
+                  <div className="space-y-1.5" key={field}>
+                    <Label htmlFor={`security-${field}`}>{label}</Label>
+                    <PasswordInput id={`security-${field}`} fieldName={label.toLowerCase()} autoComplete={autoComplete}
+                      required minLength={field === "currentPassword" ? undefined : 12}
+                      aria-describedby={field === "currentPassword" ? undefined : "security-password-policy"} className={fieldClass}
+                      value={passwords[field]} onChange={event => setPasswords(previous => ({ ...previous, [field]: event.target.value }))} />
+                  </div>
+                ))}
+                <p id="security-password-policy" className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{passwordGuidance}</p>
+                <Button type="submit" disabled={busy} className={`w-full ${primaryClass}`}>{busy ? "Updating..." : "Update Password"}</Button>
+              </form>
+            )}
+            {panel === "setup" && (
+              <Button className={primaryClass} disabled={busy} onClick={() => void runMethodAction(async () => {
+                const result = await api<{ message: string }>("/auth/request-password-setup", { method: "POST", body: "{}" });
+                setNotice(result.message);
+                closePanel();
+              })}>{busy ? "Requesting link..." : "Send password setup link"}</Button>
+            )}
+            {panel === "connect" && (
+              <GoogleSignIn linking onBusyChange={setGoogleBusy} onLinked={() => {
+                setGoogleBusy(false);
                 setNotice("Google linked. Your existing account and history are preserved.");
+                closePanel();
                 void loadMethods();
               }} />
             )}
-          </section>
-        )}
-        {!methods.hasPassword && (
-          <section className={panelClass}>
-            <h2 className="text-base font-bold sm:text-lg">Set up email/password fallback</h2>
-            <p className="text-sm text-slate-600 dark:text-slate-300">
-              Use an institutional email link to set your Knoxite password.
-            </p>
-            <Button type="button" className={`rounded-xl ${primaryClass}`} disabled={busy} onClick={async () => {
-              setBusy(true);
-              setError("");
-              setNotice("");
-              try {
-                const result = await api<{ message: string }>("/auth/request-password-reset", {
-                  method: "POST", body: JSON.stringify({ email: methods.email }),
+            {panel === "manage" && (methods?.hasPassword ? (
+              <form className="space-y-3" onSubmit={event => {
+                event.preventDefault();
+                const token = localStorage.getItem("knoxite_token");
+                void runMethodAction(async () => {
+                  await api("/auth/google/link", {
+                    method: "DELETE", body: JSON.stringify({ currentPassword: unlinkPassword }),
+                  });
+                  if (clearConfirmedSession(token)) navigate("/login", { replace: true });
                 });
-                setNotice(result.message);
-              } catch (error: any) {
-                setError(error.message);
-              } finally {
-                setBusy(false);
-              }
-            }}>Send password setup link</Button>
-          </section>
-        )}
+              }}>
+                <div className="space-y-1.5">
+                  <Label htmlFor="security-unlink-password">Current password to unlink Google</Label>
+                  <PasswordInput id="security-unlink-password" autoComplete="current-password" className={fieldClass}
+                    required value={unlinkPassword} onChange={event => setUnlinkPassword(event.target.value)} />
+                </div>
+                <Button type="submit" variant="outline" disabled={busy} className="h-auto min-h-10 whitespace-normal">
+                  {busy ? "Disconnecting..." : "Unlink Google and sign out"}
+                </Button>
+              </form>
+            ) : <p className="text-sm">Set up a Knoxite password before disconnecting Google.</p>)}
+          </DialogContent>}
+        </Dialog>
 
         {user?.role === "USER" && (
           <section id="notification-settings" className={`scroll-mt-24 ${panelClass}`} aria-labelledby="security-notifications">
@@ -249,7 +349,8 @@ export default function SecurityPage() {
           <h2 id="active-sessions" className="flex items-center gap-2.5 text-base font-bold sm:text-lg">
             <MonitorSmartphone className="size-4 text-blue-600 dark:text-blue-400" aria-hidden="true" /> Active sessions
           </h2>
-          {sessions === undefined && <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Loading active sessions...</p>}
+          {sessionsError ? <div className="space-y-2"><p role="alert" className={errorClass}>{sessionsError}</p><Button variant="outline" onClick={() => void loadSessions()}>Retry active sessions</Button></div> :
+            !sessions && <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Loading active sessions...</p>}
           {sessions?.length === 0 && <p className="text-sm text-slate-600 dark:text-slate-300">No active sessions to display.</p>}
           {!!listedSessions?.length && (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">

@@ -12,7 +12,9 @@ async function fixture(
     hasPassword?: boolean;
     linked?: boolean;
     error?: string;
+    errorCode?: string;
     errorStatus?: number;
+    setupAvailable?: boolean;
     sdkFails?: boolean;
     consentUnavailable?: boolean;
     longIdentity?: boolean;
@@ -73,7 +75,10 @@ async function fixture(
       return ok({ challengeId: "synthetic-challenge", nonce: "n".repeat(43) });
     if (path === "/api/auth/google/login") {
       if (settings.error)
-        return route.fulfill({ status: settings.errorStatus || 409, json: { error: settings.error } });
+        return route.fulfill({ status: settings.errorStatus || 409, json: {
+          error: settings.error,
+          ...(settings.errorCode ? { details: { code: settings.errorCode } } : {}),
+        } });
       if (settings.onboarding)
         return ok({
           requiresOnboarding: true,
@@ -95,12 +100,18 @@ async function fixture(
       linked = true;
       return ok({ message: "Google linked" });
     }
+    if (path === "/api/auth/login")
+      return ok({ token: "synthetic-session", user: { id: "owner", name: "Existing Student", role: "USER" } });
+    if (path === "/api/auth/request-password-setup")
+      return settings.setupAvailable
+        ? route.fulfill({ status: 202, json: { message: "Your password setup link was sent for delivery." } })
+        : route.fulfill({ status: 503, json: { error: "Email delivery is not configured." } });
     if (path === "/api/auth/methods")
       return ok({
         hasPassword: settings.hasPassword !== false,
         email: "syntheticlag@fixture.example",
-        googleEnabled: true,
-        googleLinked: linked,
+        googleEnabled: settings.enabled !== false,
+        googleLinked: settings.enabled === false ? null : linked,
       });
     if (path === "/api/auth/sessions") return ok([]);
     if (path === "/api/profile")
@@ -231,14 +242,19 @@ test("Google sign-up uses one academic form and cancellation restores password r
 });
 test("linking requires a current password and preserves the active existing account", async ({
   page,
-}) => {
+}, info) => {
   const f = await fixture(page, { security: true });
   await page.goto("/security");
+  const connect = page.getByRole("button", { name: "Connect Google", exact: true });
+  await expect(connect).toBeVisible();
+  await expect(page.getByLabel("Current Knoxite password", { exact: true })).toHaveCount(0);
+  await captureSecurity(page, info, "password-only");
+  await connect.focus();
+  await connect.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Connect Google" });
+  await expect(dialog).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Confirm password to link Google" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Sign in with Google", exact: true }),
+    dialog.getByRole("button", { name: "Sign in with Google", exact: true }),
   ).toHaveCount(0);
   await page
     .getByLabel("Current Knoxite password", { exact: true })
@@ -249,9 +265,12 @@ test("linking requires a current password and preserves the active existing acco
   await page
     .getByRole("button", { name: "Sign in with Google", exact: true })
     .click();
-  await expect(page.getByRole("status")).toContainText(
+  await expect(page.getByRole("status").filter({ hasText: "Google linked" })).toContainText(
     "existing account and history are preserved",
   );
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByText("You can sign in using either method.", { exact: true })).toBeVisible();
+  await captureSecurity(page, info, "dual-method");
   expect(
     f.calls.find((c) => c.path.endsWith("/link/challenge"))?.body
       .currentPassword,
@@ -262,21 +281,105 @@ test("linking requires a current password and preserves the active existing acco
 });
 test("Google-only account cannot unlink before establishing a password fallback", async ({
   page,
-}) => {
+}, info) => {
   await fixture(page, { security: true, hasPassword: false, linked: true });
   await page.goto("/security");
+  const manage = page.getByRole("button", { name: "Manage Google", exact: true });
+  await expect(manage).toBeVisible();
+  await captureSecurity(page, info, "google-only");
+  await manage.click();
+  const dialog = page.getByRole("dialog", { name: "Manage Google Sign-In" });
+  await expect(dialog.getByText("Set up a Knoxite password before disconnecting Google.")).toBeVisible();
   await expect(
-    page.getByText(
-      "Set up your email/password fallback before unlinking Google.",
-    ),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Unlink Google and sign out" }),
+    dialog.getByRole("button", { name: "Unlink Google and sign out" }),
   ).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Close", exact: true }).press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(manage).toBeFocused();
+  await page.getByRole("button", { name: "Set up password", exact: true }).click();
   await page.getByRole("button", { name: "Send password setup link" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Email delivery is not configured",
   );
+});
+
+async function captureSecurity(page: Page, info: import("@playwright/test").TestInfo, variant: string) {
+  for (const theme of ["light", "dark"]) {
+    await page.evaluate(value => {
+      localStorage.setItem("theme_owner", value);
+      window.dispatchEvent(new Event("knoxite-theme-changed"));
+    }, theme);
+    await expect.poll(() => page.evaluate(() => document.documentElement.classList.contains("dark"))).toBe(theme === "dark");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await page.screenshot({ path: info.outputPath(`security-${variant}-${theme}.png`), fullPage: true, animations: "disabled" });
+  }
+}
+
+test("verified Google collision carries linking intent through password sign-in", async ({ page }) => {
+  const f = await fixture(page, {
+    error: "Sign in using your existing method, then link Google in Account security.",
+    errorCode: "GOOGLE_ACCOUNT_LINK_REQUIRED",
+  });
+  await page.goto("/login");
+  await useGoogle(page);
+  await page.getByRole("link", { name: "Sign in to connect Google", exact: true }).click();
+  const email = page.getByLabel("Email Address", { exact: true });
+  await expect(email).toBeFocused();
+  await email.fill("syntheticlag@fixture.example");
+  await page.getByLabel("Password", { exact: true }).fill("synthetic-local-password");
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(page).toHaveURL(/\/security\?section=google$/);
+  await expect(page.getByRole("dialog", { name: "Connect Google" })).toBeVisible();
+  expect(f.calls.filter(c => c.path.endsWith("/link/challenge"))).toHaveLength(0);
+});
+
+test("signed-in password setup sends no address or Google credentials", async ({ page }) => {
+  const f = await fixture(page, { security: true, hasPassword: false, linked: true, setupAvailable: true });
+  await page.goto("/security");
+  const setup = page.getByRole("button", { name: "Set up password", exact: true });
+  await setup.click();
+  const dialog = page.getByRole("dialog", { name: "Set up a Knoxite password" });
+  await expect(dialog.getByText(/separate Knoxite password/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Send password setup link" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(setup).toBeFocused();
+  await expect(page.getByRole("status").filter({ hasText: "sent for delivery" })).toBeVisible();
+  expect(f.calls.filter(c => c.path === "/api/auth/request-password-setup")).toEqual([{ path: "/api/auth/request-password-setup", body: {} }]);
+});
+
+test("Account Security waits for authoritative methods and recovers from a failed request", async ({ page }) => {
+  await fixture(page, { security: true, enabled: false });
+  let attempts = 0;
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => release = resolve);
+  await page.route("**/api/auth/methods", async route => {
+    if (++attempts !== 1) return route.fallback();
+    await gate;
+    await route.fulfill({ status: 503, json: { error: "Unavailable" } });
+  });
+  try {
+    await page.goto("/security");
+    await expect(page.getByRole("status").filter({ hasText: "Checking your sign-in methods" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Change password", exact: true })).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(page.getByRole("alert").filter({ hasText: "check your sign-in methods" })).toBeVisible();
+  await page.getByRole("button", { name: "Retry sign-in methods" }).click();
+  const methods = page.getByRole("region", { name: "Sign-in Methods" });
+  await expect(methods.getByText("Unavailable", { exact: true })).toBeVisible();
+  await expect(methods.getByRole("button", { name: "Connect Google" })).toHaveCount(0);
+  const change = methods.getByRole("button", { name: "Change password", exact: true });
+  await change.click();
+  const dialog = page.getByRole("dialog", { name: "Change password" });
+  const password = dialog.getByLabel("Current password", { exact: true });
+  await password.fill("synthetic-local-password");
+  await dialog.getByRole("button", { name: "Show current password" }).click();
+  await expect(password).toHaveAttribute("type", "text");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(change).toBeFocused();
+  await change.click();
+  await expect(password).toBeEmpty();
 });
 test("blocked Google SDK leaves password authentication available", async ({
   page,
@@ -801,6 +904,7 @@ test("Google challenge linking preserves password proof and blocks repeated subm
   });
   try {
     await page.goto("/security");
+    await page.getByRole("button", { name: "Connect Google", exact: true }).click();
     const password = page.getByLabel("Current Knoxite password", { exact: true });
     const confirm = page.getByRole("button", { name: "Confirm password to link Google", exact: true });
     const cooldown = page.getByRole("status").filter({ hasText: "cooling down" });
@@ -837,7 +941,7 @@ test("Google challenge linking preserves password proof and blocks repeated subm
     expect(submittedPasswords).toEqual([currentPassword]);
     await confirm.click();
     await page.locator('[data-google-ready="true"]').getByRole("button", { name: "Sign in with Google", exact: true }).click();
-    await expect(page.getByRole("status")).toContainText("existing account and history are preserved");
+    await expect(page.getByRole("status").filter({ hasText: "Google linked" })).toContainText("existing account and history are preserved");
     expect(submittedPasswords).toEqual([currentPassword, currentPassword]);
     expect(f.calls.filter(c => c.path === "/api/auth/google/link")).toHaveLength(1);
     expect(await page.evaluate(() => localStorage.getItem("knoxite_token"))).toBe("synthetic-session");

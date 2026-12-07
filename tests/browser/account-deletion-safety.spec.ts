@@ -39,6 +39,9 @@ async function fixture(page: Page, method: "password" | "google" | "off" = "pass
     if (methodName === "POST") requests.push({ path, body: route.request().postDataJSON() });
     if (path === "/profile" || path === "/profile/") return route.fulfill({ json: student });
     if (path === "/academic-options") return route.fulfill({ json: { programs: [], yearLevels: [] } });
+    if (path === "/auth/methods") return route.fulfill({ json: {
+      hasPassword: method !== "google", googleEnabled: method === "google", googleLinked: method === "google" ? true : null,
+    } });
     if (path === "/auth/sessions") return route.fulfill({ json: [
       { id: "edge", userAgent: edgeUserAgent, current: true, createdAt, expiresAt },
       { id: "firefox", userAgent: "Mozilla/5.0 (X11; Linux x86_64) Gecko/20100101 Firefox/133.0", current: false, createdAt, expiresAt },
@@ -168,12 +171,17 @@ test("Profile links to the only deletion workflow and Security describes session
   await expect(sessions.locator("time").first()).toHaveAttribute("datetime", "2026-01-01T10:30:00Z");
   await expect(sessions).not.toContainText("Mozilla/5.0");
   await expect(sessions).not.toContainText("Synthetic custom client");
-  const password = page.getByLabel("Current password", { exact: true });
-  const reveal = page.getByRole("button", { name: "Show current password" });
+  const changePassword = page.getByRole("button", { name: "Change password", exact: true });
+  await changePassword.click();
+  const dialog = page.getByRole("dialog", { name: "Change password" });
+  const password = dialog.getByLabel("Current password", { exact: true });
+  const reveal = dialog.getByRole("button", { name: "Show current password" });
   await expect(password).toHaveAttribute("type", "password");
   await reveal.focus();
   await page.keyboard.press("Space");
   await expect(password).toHaveAttribute("type", "text");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(changePassword).toBeFocused();
   const sound = page.getByRole("switch", { name: "Notification sound" });
   const checked = await sound.getAttribute("aria-checked");
   await sound.focus();
