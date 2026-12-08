@@ -200,9 +200,17 @@ test("chat composer stays inside an offset visible viewport while retaining focu
   });
   await expect(input).toBeFocused();
   await expect(input).toHaveValue("Synthetic keyboard draft");
-  await expect.poll(async () => (await send.boundingBox())!.y).toBeGreaterThan(56);
-  const target = (await send.boundingBox())!;
-  expect(target.y + target.height).toBeLessThanOrEqual(416);
+  await expect(page.locator("html")).toHaveCSS("--visible-height", "360px");
+  await expect(page.locator("html")).toHaveCSS("--visible-top", "56px");
+  await expect.poll(() => send.evaluate(button => {
+    const bounds = button.getBoundingClientRect();
+    const viewport = window.visualViewport!;
+    return {
+      aboveKeyboard: bounds.bottom <= viewport.offsetTop + viewport.height,
+      belowViewportTop: bounds.top >= viewport.offsetTop,
+      reachable: document.elementFromPoint(bounds.x + bounds.width / 2, bounds.bottom - 2)?.closest("button") === button,
+    };
+  })).toEqual({ aboveKeyboard: true, belowViewportTop: true, reachable: true });
   expect(posts).toHaveLength(0);
 });
 

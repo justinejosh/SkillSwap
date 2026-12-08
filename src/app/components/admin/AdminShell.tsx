@@ -1,5 +1,5 @@
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
-import { ReactNode, useEffect, useRef, useState } from "react";
+import { type KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { Menu, Moon, Sun, LogOut, LayoutDashboard, ChartNoAxesCombined, Star, Users, BookOpenCheck, MessagesSquare, Flag, Trophy, ShieldCheck, GraduationCap } from "lucide-react";
 import { useAccountTheme } from "@/app/lib/theme";
@@ -33,6 +33,13 @@ export function AdminShell({title,children}:{title:string;children:ReactNode}) {
     wide.addEventListener("change", closeOnWide);
     return () => wide.removeEventListener("change", closeOnWide);
   }, []);
+  function dismissOnEscape(event: KeyboardEvent<HTMLElement>) {
+    // Focus can move before Radix registers this drawer as the active layer.
+    if (!open || event.key !== "Escape" || event.defaultPrevented || !event.currentTarget.contains(event.target as Node)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    setOpen(false);
+  }
   const navigation = () => <nav aria-label="Admin navigation" className="space-y-1">
     {adminNavigation.map(([label,href],index)=>{const Icon=navigationIcons[index];const target=new URL(href,"http://admin.local"),active=location.pathname===target.pathname&&((section||"")===(target.searchParams.get("section")||"")||(href==="/admin/assessments"&&section==="import"));return <Link key={href} to={href} tabIndex={0} onClick={()=>setOpen(false)} aria-current={active?"page":undefined} className="admin-nav-link flex items-center gap-3 rounded-xl"><Icon className="size-[18px] shrink-0" aria-hidden="true"/><span>{label}</span></Link>;})}
   </nav>;
@@ -62,8 +69,8 @@ export function AdminShell({title,children}:{title:string;children:ReactNode}) {
       <div className="min-w-0">
         <header className="admin-header grid grid-cols-[auto_minmax(0,1fr)] items-center gap-3 border-b px-4 sm:px-6 lg:grid-cols-1">
           <Sheet open={open} onOpenChange={setOpen}>
-            <SheetTrigger asChild><Button ref={menuTrigger} variant="outline" size="icon" className="size-11 lg:hidden" aria-label="Administrator navigation"><Menu className="size-5"/></Button></SheetTrigger>
-            <SheetContent side="left" className="admin-console admin-detail-panel w-[min(20rem,100%)] !overflow-hidden p-4 transition-none motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none" onCloseAutoFocus={event=>{if (confirmSignOut) event.preventDefault(); else if (window.matchMedia("(min-width: 64rem)").matches) { event.preventDefault(); document.getElementById("admin-page-title")?.focus({preventScroll:true}); }}}>
+            <SheetTrigger asChild><Button ref={menuTrigger} variant="outline" size="icon" className="size-11 lg:hidden" aria-label="Administrator navigation" onKeyDown={dismissOnEscape}><Menu className="size-5"/></Button></SheetTrigger>
+            <SheetContent side="left" onKeyDown={dismissOnEscape} className="admin-console admin-detail-panel w-[min(20rem,100%)] !overflow-hidden p-4 transition-none motion-reduce:data-[state=open]:animate-none motion-reduce:data-[state=closed]:animate-none" onCloseAutoFocus={event=>{if (confirmSignOut) event.preventDefault(); else if (window.matchMedia("(min-width: 64rem)").matches) { event.preventDefault(); document.getElementById("admin-page-title")?.focus({preventScroll:true}); }}}>
               <SheetTitle className="sr-only">Knoxite administration</SheetTitle>
               <div className="shrink-0 pr-12">{brand}</div>
               <SheetDescription className="sr-only">Choose an admin page.</SheetDescription>

@@ -1,4 +1,4 @@
-import { test, expect, Page } from "@playwright/test";
+import { test, expect, type Locator, Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
 const catalog=JSON.parse(readFileSync("knoxite-backend/config/skill-catalog.json","utf8")).skills;
 const academic=JSON.parse(readFileSync("knoxite-backend/config/academic-catalog.json","utf8"));
@@ -48,6 +48,12 @@ async function fixture(page:Page,{role="ADMIN",theme="light",empty=false}={}) {
     if(p==="/api/admin/integrity/signals")return route.fulfill({json:{signals:[],users:[]}});if(p==="/api/admin/integrity/reviews")return route.fulfill({json:[]});
     return route.fulfill({json:[]});
   });return state;
+}
+async function expectUnavailableActivity(cell: Locator) {
+  const dash = cell.getByText("\u2014", { exact: true });
+  await expect(dash).toBeVisible();
+  await expect(dash).toHaveAttribute("aria-hidden", "true");
+  await expect(cell).toHaveAccessibleName(/^(?:Activity\s*)?Unavailable$/);
 }
 async function openAdministratorAccount(page: Page) {
   await expect(page.locator("#admin-page-title")).toBeVisible();
@@ -289,7 +295,7 @@ test("account management distinguishes admins, limits result pages and confirms 
   const table=page.getByRole("table",{name:"Registered account directory"});
   await expect(table.locator("tbody tr")).toHaveCount(20);
   await expect(table).not.toContainText("Synthetic Account 0");
-  await expect(table.locator('td[data-label="Activity"]').first()).toHaveText("Unavailable");
+  await expectUnavailableActivity(table.locator('td[data-label="Activity"]').first());
   await expect(page.getByText("Live activity data is unavailable. Account status describes access.")).toBeVisible();
   await page.getByRole("combobox",{name:"Program",exact:true}).selectOption(state.programs[0].id);
   await expect(table.locator("tbody tr")).toHaveCount(1);
@@ -461,6 +467,7 @@ for (const widths of [[320, 360, 390, 430], [768, 820, 1024, 1440]]) test(`admin
       await toggle.press("Enter");
       const drawer = page.getByRole("dialog", { name: "Knoxite administration" });
       await expect(drawer.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
+      await expect.poll(() => drawer.evaluate(element => element.contains(document.activeElement))).toBe(true);
       await page.keyboard.press("Escape");
       await expect(drawer).toBeHidden();
       await expect(toggle).toBeFocused();
@@ -639,10 +646,7 @@ for (const theme of ["light", "dark"]) {
     for(const [index,status,disabled]of [[1,"Active",false],[2,"Suspended",true],[3,"Suspended",true]] as const){
       const account=accounts.locator("tbody tr").filter({hasText:`synthetic-account-${index}-long-address@fixture.test`});
       await expect(account.locator(".admin-status")).toHaveText(status);
-      const activity = account.locator('td[data-label="Activity"]');
-      await expect(activity.getByText("—", { exact: true })).toBeVisible();
-      await expect(activity.getByText("\u2014", { exact: true })).toHaveAttribute("aria-hidden", "true");
-      await expect(activity).toHaveAccessibleName(/^(?:Activity\s*)?Unavailable$/);
+      await expectUnavailableActivity(account.locator('td[data-label="Activity"]'));
       const detail=account.getByRole("button",{name:/View details/});
       await detail.click();
       const suspend=page.getByRole("button",{name:"Suspend account",exact:true});

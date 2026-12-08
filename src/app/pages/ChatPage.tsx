@@ -641,7 +641,7 @@ export default function ChatPage() {
                 {selectedPartner.status === "CONFIRMED" && <div className="min-h-0 max-h-[17%] shrink overflow-y-auto px-3 pt-2 [&>aside]:p-2 [&>aside]:text-xs [&>aside]:leading-4">
                   <ExchangeGuide userId={currentUser.id} candidates={[{ id: "chat:" + threadId, text: "Plan sessions here. After each session, confirm in Swap Tracking. Your partner confirms independently.", href: "/swap-details/" + encodeURIComponent(threadId), action: "View Swap Tracking" }]} />
                 </div>}
-                <CardContent className="flex-1 overflow-hidden p-0 [&:last-child]:pb-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
+                <CardContent className="flex-1 overflow-hidden p-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
                   <div key={threadId} ref={scrollRef} role="region" aria-label="Conversation messages" tabIndex={0} onScroll={rememberScroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [overflow-anchor:none]">
                     <div className="p-4 sm:p-5 space-y-2.5">
                       {selectedPartner.closed && <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950/50 dark:text-blue-100">This exchange has ended. Previous messages are available to read.</p>}
@@ -669,80 +669,80 @@ export default function ChatPage() {
                     </div>
                   </div>
                   {newMessages && <Button type="button" variant="ghost" className="self-center shrink-0" onClick={jumpToLatest}>Jump to latest messages</Button>}
+                </CardContent>
 
-                  <div className="border-t border-slate-200/80 dark:border-slate-800 p-3 md:p-4 bg-white dark:bg-slate-900 flex-none">
-                    {selectedPartner.closed ? <div className="flex flex-wrap items-center justify-between gap-2">
-                      <p className="flex items-center gap-2 text-sm font-medium"><LockKeyhole className="size-4" aria-hidden="true" />Conversation closed</p>
-                      <Button variant="outline" className={secondaryButtonClass}
-                        onClick={() => navigate(`/swap-details/${encodeURIComponent(threadId)}`)}>View Exchange</Button>
-                    </div> : <form onSubmit={handleSendMessage} className="space-y-2">
-                      <details key={threadId} className="relative rounded-lg border border-slate-200 px-2 text-sm dark:border-slate-700">
-                        <summary className="min-h-8 cursor-pointer rounded py-1 font-medium text-blue-700 focus-visible:outline-2 dark:text-blue-300">Quick messages · Tap to send</summary>
-                        <div className="absolute inset-x-0 bottom-full z-10 mb-1 max-h-[min(12rem,calc(var(--visible-height,100dvh)*.30))] space-y-1 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-2 shadow-md dark:border-slate-700 dark:bg-slate-900">
+                <div className="border-t border-slate-200/80 dark:border-slate-800 p-3 md:p-4 bg-white dark:bg-slate-900 flex-none">
+                  {selectedPartner.closed ? <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="flex items-center gap-2 text-sm font-medium"><LockKeyhole className="size-4" aria-hidden="true" />Conversation closed</p>
+                    <Button variant="outline" className={secondaryButtonClass}
+                      onClick={() => navigate(`/swap-details/${encodeURIComponent(threadId)}`)}>View Exchange</Button>
+                  </div> : <form onSubmit={handleSendMessage} className="space-y-2">
+                    <details key={threadId} className="relative rounded-lg border border-slate-200 px-2 text-sm dark:border-slate-700">
+                      <summary className="min-h-8 cursor-pointer rounded py-1 font-medium text-blue-700 focus-visible:outline-2 dark:text-blue-300">Quick messages · Tap to send</summary>
+                      <div className="absolute inset-x-0 bottom-full z-10 mb-1 max-h-[min(12rem,calc(var(--visible-height,100dvh)*.30))] space-y-1 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-2 shadow-md dark:border-slate-700 dark:bg-slate-900">
+                        {(selectedPartner.status === "CONFIRMED"
+                          ? ["What should I prepare for our session?", "Can we review our session plan?"]
+                          : ["Hi! When are you available for our skill swap?", "What days and times work for you?"]
+                        ).map(content => <Button key={content} type="button" variant="outline"
+                          disabled={!online || !messages || sending.includes(threadId)}
+                          className="h-auto min-h-10 w-full justify-start whitespace-normal py-1.5 text-left"
+                          onClick={() => void sendMessage(content, true)}>{content}</Button>)}
+                        <details>
+                          <summary className="min-h-8 cursor-pointer rounded py-1 text-blue-700 focus-visible:outline-2 dark:text-blue-300">More messages</summary>
                           {(selectedPartner.status === "CONFIRMED"
-                            ? ["What should I prepare for our session?", "Can we review our session plan?"]
-                            : ["Hi! When are you available for our skill swap?", "What days and times work for you?"]
+                            ? ["I’m ready to start. Are you available?", "Could we reschedule our session?", "Thanks for taking the time to connect!"]
+                            : ["Can we review our session plan?", "Thanks for taking the time to connect!"]
                           ).map(content => <Button key={content} type="button" variant="outline"
                             disabled={!online || !messages || sending.includes(threadId)}
-                            className="h-auto min-h-10 w-full justify-start whitespace-normal py-1.5 text-left"
+                            className="mt-1 h-auto min-h-10 w-full justify-start whitespace-normal py-1.5 text-left"
                             onClick={() => void sendMessage(content, true)}>{content}</Button>)}
-                          <details>
-                            <summary className="min-h-8 cursor-pointer rounded py-1 text-blue-700 focus-visible:outline-2 dark:text-blue-300">More messages</summary>
-                            {(selectedPartner.status === "CONFIRMED"
-                              ? ["I’m ready to start. Are you available?", "Could we reschedule our session?", "Thanks for taking the time to connect!"]
-                              : ["Can we review our session plan?", "Thanks for taking the time to connect!"]
-                            ).map(content => <Button key={content} type="button" variant="outline"
-                              disabled={!online || !messages || sending.includes(threadId)}
-                              className="mt-1 h-auto min-h-10 w-full justify-start whitespace-normal py-1.5 text-left"
-                              onClick={() => void sendMessage(content, true)}>{content}</Button>)}
-                          </details>
-                        </div>
-                      </details>
-                      {quickNotices[threadId] && <p role="status" className="text-xs">{quickNotices[threadId]}</p>}
-                      {!online && <p role="status" className="text-xs">You’re offline. Reconnect to send messages.</p>}
-                      {sendError && <div id="chat-send-error" role="alert"
-                        className="flex gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-100">
-                        <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                        <div>
-                          <p className="font-semibold">{sendError.startsWith("Delivery unconfirmed") ? "Delivery unconfirmed" : "Message not sent"}</p>
-                          <p>{sendError}</p>
-                        </div>
-                      </div>}
-                      <div className="flex gap-2">
-                        <div className="flex-1 min-w-0">
-                          <textarea
-                            ref={composerRef}
-                            rows={1}
-                            enterKeyHint="enter"
-                            aria-label="Message"
-                            aria-invalid={invalidMessage || undefined}
-                            aria-describedby={[sendError && "chat-send-error", messageInput.length >= MESSAGE_LIMIT - 200 && "chat-length"].filter(Boolean).join(" ") || undefined}
-                            value={messageInput}
-                            onChange={e => setDrafts(prev => ({ ...prev, [threadId]: e.target.value }))}
-                            onKeyDown={event => {
-                              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing
-                                && event.keyCode !== 229 && !window.matchMedia("(pointer: coarse)").matches)
-                                void handleSendMessage(event);
-                            }}
-                            placeholder="Type a message..."
-                            className="block w-full min-h-11 max-h-28 resize-none overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-base sm:text-sm leading-6 text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white aria-invalid:border-rose-500 aria-invalid:focus-visible:outline-rose-600 dark:aria-invalid:border-rose-500"
-                          />
-                          {messageInput.length >= MESSAGE_LIMIT - 200 && <p id="chat-length" className="text-xs text-slate-600 dark:text-slate-300">{messageInput.length} / {MESSAGE_LIMIT} characters</p>}
-                        </div>
-                        <Button
-                          type="submit"
-                          aria-label="Send message"
-                          title={sending.includes(threadId) ? "Sending…" : "Send message"}
-                          disabled={!online || sending.includes(threadId) || !messageInput.trim() || messageInput.length > MESSAGE_LIMIT}
-                          size="icon"
-                          className={`${primaryButtonClass} shrink-0 rounded-xl h-11 w-11 shadow-sm shadow-blue-600/20`}
-                        >
-                          {sending.includes(threadId) ? <LoaderCircle className="size-4 motion-safe:animate-spin" /> : <Send className="size-4" />}
-                        </Button>
+                        </details>
                       </div>
-                    </form>}
-                  </div>
-                </CardContent>
+                    </details>
+                    {quickNotices[threadId] && <p role="status" className="text-xs">{quickNotices[threadId]}</p>}
+                    {!online && <p role="status" className="text-xs">You’re offline. Reconnect to send messages.</p>}
+                    {sendError && <div id="chat-send-error" role="alert"
+                      className="flex gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-100">
+                      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                      <div>
+                        <p className="font-semibold">{sendError.startsWith("Delivery unconfirmed") ? "Delivery unconfirmed" : "Message not sent"}</p>
+                        <p>{sendError}</p>
+                      </div>
+                    </div>}
+                    <div className="flex gap-2">
+                      <div className="flex-1 min-w-0">
+                        <textarea
+                          ref={composerRef}
+                          rows={1}
+                          enterKeyHint="enter"
+                          aria-label="Message"
+                          aria-invalid={invalidMessage || undefined}
+                          aria-describedby={[sendError && "chat-send-error", messageInput.length >= MESSAGE_LIMIT - 200 && "chat-length"].filter(Boolean).join(" ") || undefined}
+                          value={messageInput}
+                          onChange={e => setDrafts(prev => ({ ...prev, [threadId]: e.target.value }))}
+                          onKeyDown={event => {
+                            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing
+                              && event.keyCode !== 229 && !window.matchMedia("(pointer: coarse)").matches)
+                              void handleSendMessage(event);
+                          }}
+                          placeholder="Type a message..."
+                          className="block w-full min-h-11 max-h-28 resize-none overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-base sm:text-sm leading-6 text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white aria-invalid:border-rose-500 aria-invalid:focus-visible:outline-rose-600 dark:aria-invalid:border-rose-500"
+                        />
+                        {messageInput.length >= MESSAGE_LIMIT - 200 && <p id="chat-length" className="text-xs text-slate-600 dark:text-slate-300">{messageInput.length} / {MESSAGE_LIMIT} characters</p>}
+                      </div>
+                      <Button
+                        type="submit"
+                        aria-label="Send message"
+                        title={sending.includes(threadId) ? "Sending…" : "Send message"}
+                        disabled={!online || sending.includes(threadId) || !messageInput.trim() || messageInput.length > MESSAGE_LIMIT}
+                        size="icon"
+                        className={`${primaryButtonClass} shrink-0 rounded-xl h-11 w-11 shadow-sm shadow-blue-600/20`}
+                      >
+                        {sending.includes(threadId) ? <LoaderCircle className="size-4 motion-safe:animate-spin" /> : <Send className="size-4" />}
+                      </Button>
+                    </div>
+                  </form>}
+                </div>
               </>
             ) : (
               <div className="hidden md:flex flex-1 flex-col items-center justify-center text-slate-400 dark:text-slate-500 p-4 text-center text-xs">
