@@ -867,7 +867,7 @@ test("administrators import the provisional mapping without assigning official v
     });
   });
   await page.goto("/admin/assessments?section=academic");
-  await page.getByText("Academic setup and proposed mappings", { exact: true }).click();
+  await page.getByText("Academic maintenance", { exact: true }).click();
   await page
     .getByRole("button", { name: "Review Mappings", exact: true })
     .click();
@@ -934,7 +934,7 @@ test("private administrator review records a neutral disposition without account
       if (method === "POST") opened = true;
       if (method === "PATCH") closed = true;
     }
-    let response: any = { message: "Saved" };
+    let response: any = method === "POST" ? { id: "review", status: "PENDING" } : { message: "Saved" };
     if (method === "GET" && path.endsWith("/signals"))
       response = {
         users: [
@@ -981,21 +981,22 @@ test("private administrator review records a neutral disposition without account
   ).toBeVisible();
   await page.getByRole("button", { name: "View evidence", exact: true }).click();
   await page
-    .getByLabel("Review context and evidence needed")
+    .getByLabel("Review notes")
     .fill("Independent evidence needed");
   await page
-    .getByRole("button", { name: "Open Private Review", exact: true })
+    .getByRole("button", { name: "Start review", exact: true })
     .click();
   await expect(page.getByRole("status")).toContainText("No account");
-  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Observed evidence" })).toBeHidden();
+  await expect(page.locator("#integrity-case-review")).toBeFocused();
   await page
-    .getByLabel("Disposition", { exact: true })
+    .getByLabel("Review outcome", { exact: true })
     .selectOption("NO_ACTION");
   await page
-    .getByLabel("Evidence and disposition notes")
+    .getByLabel("Review notes")
     .fill("Legitimate repeated learning; no action.");
   await page
-    .getByRole("button", { name: "Record Disposition", exact: true })
+    .getByRole("button", { name: "Save review outcome", exact: true })
     .click();
   await expect(
     page.getByRole("heading", {

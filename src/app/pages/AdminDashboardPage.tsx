@@ -1,6 +1,6 @@
 import { PeerEvaluations } from "@/app/components/admin/PeerEvaluations";
 import { LoadingContent } from "@/app/components/PageSkeleton";
-import { Users, ArrowLeftRight, CircleCheck, MessageSquareText, RefreshCw, Info, ArrowUpRight } from "lucide-react";
+import { Users, ArrowLeftRight, CircleCheck, MessageSquareText, RefreshCw, Info, ArrowUpRight, ChartNoAxesCombined, UserCog, Flag } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api } from "@/app/lib/api";
@@ -9,7 +9,7 @@ import { AdminShell } from "@/app/components/admin/AdminShell";
 import { AdminAnalytics } from "@/app/components/admin/AdminAnalytics";
 import { StudentManagement } from "@/app/components/admin/StudentManagement";
 import { ForumModeration, LeaderboardAudit } from "@/app/components/admin/AdminWorkspaces";
-import { AdminDate, countLabel } from "@/app/components/admin/AdminUI";
+import { AdminDate, AdminDetailPanel, countLabel, useAdminDetail } from "@/app/components/admin/AdminUI";
 
 export default function AdminDashboardPage() {
   const [params]=useSearchParams();const requested=params.get("section")||"overview";
@@ -17,6 +17,8 @@ export default function AdminDashboardPage() {
   const titles:Record<string,string>={overview:"Overview",evaluations:"Student Evaluations",analytics:"Analytics & Trends",students:"Student Management",forum:"Forum Moderation",leaderboard:"Leaderboard Audit"};
   const [data,setData]=useState<any>(null),[dashboard,setDashboard]=useState<any>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[refresh,setRefresh]=useState(0);
   const [scopeError,setScopeError]=useState(false),[updated,setUpdated]=useState<string>();
+  const [registrationsError, setRegistrationsError] = useState(false);
+  const definitions = useAdminDetail<string>();
   useEffect(()=>{let live=true;setError("");if(!["overview","analytics"].includes(section)){setLoading(false);return;}
     setLoading(true);
     void Promise.allSettled([api("/analytics"), section==="overview"?api("/admin/dashboard-data"):Promise.resolve(null)]).then(([analytics,scope])=>{
@@ -24,9 +26,16 @@ export default function AdminDashboardPage() {
       if(analytics.status==="fulfilled"){setData(analytics.value);setUpdated(new Date().toISOString());}
       else setError(analytics.reason instanceof Error ? analytics.reason.message : "Couldn’t load analytics.");
       if(section==="overview"){
-        if(scope.status==="fulfilled")setDashboard(scope.value);
-        setScopeError(scope.status==="rejected" || typeof scope.value?.stats?.totalUsers !== "number" ||
-          typeof scope.value?.stats?.reportedIssues !== "number");
+        const result = scope.status === "fulfilled" ? scope.value : null;
+        setScopeError(typeof result?.stats?.totalUsers !== "number" || typeof result?.stats?.reportedIssues !== "number");
+        setRegistrationsError(!Array.isArray(result?.recentUsers));
+        if (result) setDashboard((previous: any) => ({
+          recentUsers: Array.isArray(result.recentUsers) ? result.recentUsers : previous?.recentUsers,
+          stats: {
+            totalUsers: result.stats?.totalUsers ?? previous?.stats?.totalUsers,
+            reportedIssues: result.stats?.reportedIssues ?? previous?.stats?.reportedIssues,
+          },
+        }));
       }
       setLoading(false);
     });
@@ -44,27 +53,46 @@ export default function AdminDashboardPage() {
             <p className="admin-metric-description">{c.summary}</p>
           </section>)}
         </div>
-        <details><summary>How these numbers are counted</summary>
-          <ul className="space-y-1 text-sm">{cards.map(card=><li key={card.title}><strong>{card.title}</strong> · {card.description}</li>)}</ul>
-        </details>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-semibold">Quick actions</h2>
+          <Button type="button" variant="outline" onClick={event => definitions.inspect("metrics", event.currentTarget)}>
+            <Info size={16} aria-hidden="true" />Metric definitions
+          </Button>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          {[
+            { title: "Manage students", to: "/admin-dashboard?section=students", icon: Users },
+            { title: "View analytics", to: "/admin-dashboard?section=analytics", icon: ChartNoAxesCombined },
+            { title: "Manage accounts", to: "/admin-dashboard?section=students&role=ADMIN", icon: UserCog },
+            { title: "Review reports", to: "/admin/assessments?section=reports", icon: Flag },
+          ].map(action => <Link key={action.title} to={action.to} className="admin-panel flex min-h-14 items-center gap-3 font-semibold hover:bg-[var(--admin-soft)] focus-visible:outline-2 focus-visible:outline-blue-600">
+            <action.icon size={19} aria-hidden="true" /><span>{action.title}</span><ArrowUpRight size={16} className="ml-auto" aria-hidden="true" />
+          </Link>)}
+        </div>
+        <AdminDetailPanel open={!!definitions.selected} close={definitions.close} restoreFocus={definitions.restoreFocus} title="Metric definitions" description="How the Overview counts current platform records." compact>
+          <dl className="space-y-3 text-sm">{cards.map(card => <div key={card.title}><dt className="font-semibold">{card.title}</dt><dd>{card.description}</dd></div>)}</dl>
+        </AdminDetailPanel>
         <section className="admin-panel space-y-3">
-          <div className="admin-section-heading"><h2><Users size={18} aria-hidden="true"/>Recent registrations</h2><Link to="/admin-dashboard?section=students" className="text-sm text-blue-700 underline dark:text-blue-300">Manage students</Link></div>
+          <div className="admin-section-heading"><h2><Users size={18} aria-hidden="true"/>Recent registrations</h2></div>
           {dashboard?.recentUsers?.length ? <div className="admin-scroll"><table className="admin-table admin-recent-table">
             <thead><tr><th scope="col">Student</th><th scope="col">Program / Year</th></tr></thead>
             <tbody>{dashboard.recentUsers.map((user:any)=><tr key={user.id}><td className="[overflow-wrap:anywhere]"><strong>{user.name}</strong></td>
               <td data-label="Program / Year">{user.program?.code || user.yearLevel?.name ? `${user.program?.code ?? "Program not provided"} / ${user.yearLevel?.name ?? "Year not provided"}` : "Not provided"}</td></tr>)}</tbody>
           </table></div> : <p>{Array.isArray(dashboard?.recentUsers) ? "No recent student registrations." : "Recent registrations unavailable."}</p>}
+          {registrationsError && <div className="flex flex-wrap items-center gap-2">
+            <p className="admin-record-caption">{dashboard?.recentUsers ? "Showing previously loaded registrations." : "Couldn’t load recent registrations."}</p>
+            <Button variant="outline" size="sm" onClick={() => setRefresh(n => n + 1)}>Retry registrations</Button>
+          </div>}
         </section>
         <section className="admin-panel admin-scope">
           <div className="admin-section-heading"><h2><Info size={19} aria-hidden="true"/>Reporting scope</h2>
-            <div className="admin-scope-links"><Link to="/admin-dashboard?section=analytics">View analytics<ArrowUpRight size={14} aria-hidden="true"/></Link><Link to="/admin-dashboard?section=students">Manage accounts<ArrowUpRight size={14} aria-hidden="true"/></Link><Link to="/admin/assessments?section=reports">Review reports<ArrowUpRight size={14} aria-hidden="true"/></Link></div>
           </div>
           <dl className="admin-scope-grid">
             <div><dt>Pending agreements</dt><dd>{countLabel(data?.swapMetrics?.pendingSwaps)}</dd></div>
-            <div><dt>All registered accounts (includes ADMIN)</dt><dd>{countLabel(dashboard?.stats?.totalUsers)}</dd></div>
+            <div><dt>All registered accounts (including administrators)</dt><dd>{countLabel(dashboard?.stats?.totalUsers)}</dd></div>
             <div><dt>Open report and integrity records</dt><dd>{countLabel(dashboard?.stats?.reportedIssues)}</dd></div>
           </dl>
-          {scopeError && <p className="admin-error mt-3" role="alert">{dashboard ? "Some reporting counts are unavailable or previously loaded." : "Couldn’t load reporting counts."} Refresh data to retry.</p>}<p className="admin-scope-note">Overview counts are all-time. Monthly charts cover the latest six UTC calendar months. Legacy/incomplete outcomes may be excluded from validated totals.</p>
+          {scopeError && <p className="admin-error mt-3" role="alert">{dashboard ? "Some reporting counts are unavailable or previously loaded." : "Couldn’t load reporting counts."}  <Button type="button" size="sm" variant="outline" onClick={() => setRefresh(n => n + 1)}>Retry reporting counts</Button></p>}<p className="admin-scope-note">Overview counts are all-time. Monthly charts cover the latest six UTC calendar months. Legacy/incomplete outcomes may be excluded from validated totals.</p>
         </section>
       </>}
       {section==="analytics"&&data&&<AdminAnalytics data={data}/>}

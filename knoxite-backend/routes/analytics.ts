@@ -95,15 +95,15 @@ export function analyticsRouter(db: PrismaClient) {
       legacyConcludedSwaps || !eligibleConcludedSwaps
         ? null
         : (completedSwaps / eligibleConcludedSwaps) * 100;
-    const monthlyCompletion = Array.from({ length: 6 }, (_, i) => {
-      const now = new Date();
+    const now = new Date();
+    const reportingMonths = Array.from({ length: 6 }, (_, i) => {
       const start = new Date(
         Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + i, 1),
       );
       const end = new Date(
         Date.UTC(start.getUTCFullYear(), start.getUTCMonth() + 1, 1),
       );
-      let concluded = 0, completed = 0, excluded = 0;
+      let concluded = 0, completed = 0, excluded = 0, recordedCompleted = 0, recordedCancelled = 0;
       for (const s of swaps) {
         const date =
           s.status === "COMPLETED"
@@ -112,19 +112,25 @@ export function analyticsRouter(db: PrismaClient) {
               ? s.cancelledAt
               : null;
         if (!date || date < start || date >= end) continue;
+        if (s.status === "COMPLETED") recordedCompleted++;
+        if (s.status === "CANCELLED") recordedCancelled++;
         const participants = [...aggregateMetrics([s.requesterId, s.receiverId], [s]).values()];
         const units = participants.reduce((sum, m) => sum + m.eligibleConcludedSwaps, 0) / 2;
         concluded += units;
         completed += s.status === "COMPLETED" ? units : 0;
         excluded += 1 - units;
       }
+      const period = start.toISOString().slice(0, 7);
       return {
-        period: start.toISOString().slice(0, 7),
+        period,
         rate: concluded ? (completed / concluded) * 100 : null,
         completed,
         eligibleConcluded: concluded,
         eligibleCancelled: concluded - completed,
         excludedConcluded: excluded,
+        recordedCompleted,
+        recordedCancelled,
+        registeredStudents: users.filter(user => !isDeletedAccountEmail(user.email) && user.createdAt >= start && user.createdAt < end).length,
       };
     });
     res.json({
@@ -164,7 +170,15 @@ export function analyticsRouter(db: PrismaClient) {
           .slice(0, 5)
           .map((s) => ({ name: s.name, count: s._count.offeringLinks })),
       },
-      monthlyCompletion,
+      monthlyCompletion: reportingMonths.map(({ recordedCompleted, recordedCancelled, registeredStudents, ...completion }) => completion),
+      trends: {
+        months: reportingMonths.map(({ period, recordedCompleted, recordedCancelled, registeredStudents }) =>
+          ({ period, completed: recordedCompleted, cancelled: recordedCancelled, registeredStudents })),
+        outcomes: [
+          { outcome: "Completed", count: swaps.filter(s => s.status === "COMPLETED").length },
+          { outcome: "Cancelled", count: swaps.filter(s => s.status === "CANCELLED").length },
+        ],
+      },
       reporting: {
         timezone: "UTC", months: 6,
         supplyDemandUnit: "Account-skill associations: active teaching links and wanted links; each account can have one link per skill in each direction. Includes all account roles, matching the existing aggregation.",

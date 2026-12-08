@@ -7,6 +7,24 @@ import { adminCategories } from "./AdminAnalytics";
 import { api } from "@/app/lib/api";
 import { useSearchParams } from "react-router";
 
+function ReviewFindings({ value }: { value?: string | null }) {
+  if (!value) return <p>No review findings recorded.</p>;
+  try {
+    const record = JSON.parse(value);
+    if (record && typeof record === "object" && !Array.isArray(record)) {
+      const fields = [
+        ["Scope", record.scope],
+        ["Findings", record.findings ?? record.reviewFindings ?? record.notes],
+        ["Approval reference", record.approvalReference ?? record.reference],
+      ].filter(([, content]) => typeof content === "string" && content.trim());
+      return fields.length > 0 ? <dl className="admin-definition-list">
+        {fields.map(([label, content]) => <div className="contents" key={label}><dt>{label}</dt><dd className="whitespace-pre-wrap [overflow-wrap:anywhere]">{content}</dd></div>)}
+      </dl> : <p>Additional review evidence is available in the technical record.</p>;
+    }
+  } catch { /* Free-form reviewer notes are presented verbatim. */ }
+  return <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{value}</p>;
+}
+
 export function AssessmentDirectory({banks,busy,action}:{banks:any[];busy:boolean;action:(work:()=>Promise<unknown>,message:string)=>Promise<void>}) {
   const [search,setSearch]=useState(""),[category,setCategory]=useState(""),[level,setLevel]=useState(""),[status,setStatus]=useState(""),[page,setPage]=useState(1),[notes,setNotes]=useState<Record<string,string>>({});
   const [params,setParams]=useSearchParams();const selected=params.get("version");
@@ -55,6 +73,7 @@ export function AssessmentDirectory({banks,busy,action}:{banks:any[];busy:boolea
           <div><dt>Published on</dt><dd>{v.publishedAt ? <AdminDate value={v.publishedAt}/> : "Not recorded"}</dd></div>
         </dl>
         <p className="text-sm">A recorded team review does not establish faculty or university approval.</p>
+        <ReviewFindings value={v.validationNotes} />
         <AuditDetails references={[{label:"Version ID",value:v.id},{label:"Creator ID",value:v.createdById},{label:"Reviewer ID",value:v.validatedById}]}>
           <pre className="whitespace-pre-wrap rounded-lg bg-slate-100 p-3 text-xs [overflow-wrap:anywhere] dark:bg-slate-800">{v.validationNotes || "No review evidence recorded."}</pre>
         </AuditDetails>

@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel } from "@/app/components/ui/alert-dialog";
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/app/components/ui/sheet";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/app/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/app/components/ui/dialog";
 
 const adminDate = new Intl.DateTimeFormat("en-PH", {
   timeZone: "Asia/Manila", day: "numeric", month: "short", year: "numeric",
@@ -57,8 +57,13 @@ export function AuditDetails({ references, children }: { references: Array<{ lab
   const [notice, setNotice] = useState("");
   const visible = references.filter(item => !!item.value);
   if (!visible.length && !children) return null;
-  return <details className="admin-audit-details">
-    <summary>Audit details</summary>
+  return <Dialog onOpenChange={open => { if (!open) setNotice(""); }}>
+    <DialogTrigger asChild><Button type="button" variant="outline" size="sm">Technical record</Button></DialogTrigger>
+    <DialogContent className="admin-dialog">
+      <DialogHeader>
+        <DialogTitle>Technical record</DialogTitle>
+        <DialogDescription>Stored references for audit and troubleshooting.</DialogDescription>
+      </DialogHeader>
     {visible.length > 0 && <dl className="space-y-3">{visible.map(({ label, value }) => <div key={label}>
       <dt className="text-sm font-medium">{label}</dt>
       <dd className="mt-1 flex flex-wrap items-center gap-2">
@@ -71,7 +76,8 @@ export function AuditDetails({ references, children }: { references: Array<{ lab
     </div>)}</dl>}
     {children}
     {notice && <p aria-live="polite" className="mt-2 text-sm">{notice}</p>}
-  </details>;
+    </DialogContent>
+  </Dialog>;
 }
 
 export function adminStatusLabel(status: string) {
@@ -79,9 +85,9 @@ export function adminStatusLabel(status: string) {
 }
 
 export const countLabel=(value:unknown)=>typeof value==="number"&&Number.isFinite(value)?value.toLocaleString():"Unavailable";
-export function AdminConfirm({label,title,description,onConfirm,disabled=false,icon,beforeOpen,preview}:{label:string;title:string;description:string;preview?:ReactNode;onConfirm:()=>Promise<unknown>;disabled?:boolean;icon?:ReactNode;beforeOpen?:()=>boolean}) {
+export function AdminConfirm({label,title,description,onConfirm,disabled=false,icon,beforeOpen,preview,confirmLabel="Confirm"}:{label:string;confirmLabel?:string;title:string;description:string;preview?:ReactNode;onConfirm:()=>Promise<unknown>;disabled?:boolean;icon?:ReactNode;beforeOpen?:()=>boolean}) {
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false);const lock=useRef(false);const trigger=useRef<HTMLButtonElement>(null);
-  return <><Button ref={trigger} type="button" variant="outline" size="sm" disabled={disabled||busy} onClick={()=>{if(!beforeOpen||beforeOpen())setOpen(true);}}>{icon}{label}</Button><AlertDialog open={open} onOpenChange={v=>{if(!lock.current)setOpen(v);}}><AlertDialogContent className="admin-dialog" onCloseAutoFocus={event=>{if(trigger.current?.isConnected){event.preventDefault();trigger.current.focus({preventScroll:true});}}}><AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle><AlertDialogDescription>{description}</AlertDialogDescription></AlertDialogHeader>{preview}<AlertDialogFooter><AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel><Button disabled={busy} onClick={async()=>{if(lock.current)return;lock.current=true;setBusy(true);try{await onConfirm();setOpen(false);}finally{lock.current=false;setBusy(false);}}}>{busy?"Working...":"Confirm"}</Button></AlertDialogFooter></AlertDialogContent></AlertDialog></>;
+  return <><Button ref={trigger} type="button" variant="outline" size="sm" disabled={disabled||busy} onClick={()=>{if(!beforeOpen||beforeOpen())setOpen(true);}}>{icon}{label}</Button><AlertDialog open={open} onOpenChange={v=>{if(!lock.current)setOpen(v);}}><AlertDialogContent className="admin-dialog" onCloseAutoFocus={event=>{if(trigger.current?.isConnected){event.preventDefault();trigger.current.focus({preventScroll:true});}}}><AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle><AlertDialogDescription>{description}</AlertDialogDescription></AlertDialogHeader>{preview}<AlertDialogFooter><AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel><Button disabled={busy} onClick={async()=>{if(lock.current)return;lock.current=true;setBusy(true);try{await onConfirm();setOpen(false);}finally{lock.current=false;setBusy(false);}}}>{busy?"Working...":confirmLabel}</Button></AlertDialogFooter></AlertDialogContent></AlertDialog></>;
 }
 export function AdminPager({page,total,pageSize,onPage}:{page:number;total:number;pageSize:number;onPage:(page:number)=>void}) {
   const pages=Math.max(1,Math.ceil(total/pageSize));

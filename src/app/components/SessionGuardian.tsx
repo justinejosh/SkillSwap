@@ -3,7 +3,7 @@ import { createContext, ReactNode, useEffect, useRef, useState } from "react";
 import { api } from "@/app/lib/api";
 
 interface Timing {
-  enabled: boolean; serverNow: string; idleExpiresAt: string;
+  enabled: boolean; studentPresence?: boolean; serverNow: string; idleExpiresAt: string;
   absoluteExpiresAt: string; warningSeconds: number;
 }
 export const SessionTimeoutContext = createContext(false);
@@ -16,6 +16,25 @@ export function SessionGuardian({ children }: { children: ReactNode }) {
   useEffect(() => {
     let live = true, enabled = false, busy = false, checking = false, checkedExpiry = "", lastSent = -Infinity;
     const token = localStorage.getItem("knoxite_token");
+    let pendingHeartbeat: AbortController | undefined;
+    let presenceEnabled = false, presenceBusy = false, lastHeartbeat = -Infinity;
+    async function heartbeat() {
+      if (!live || !presenceEnabled || presenceBusy || !navigator.onLine || document.visibilityState !== "visible" ||
+          localStorage.getItem("knoxite_token") !== token || performance.now() - lastHeartbeat < 25_000) return;
+      lastHeartbeat = performance.now();
+      presenceBusy = true;
+      const request = new AbortController();
+      pendingHeartbeat = request;
+      const timeout = window.setTimeout(() => request.abort(), 10_000);
+      try {
+        await api("/auth/student-presence", { method: "POST", body: "{}", signal: request.signal });
+      } catch { /* Offline, expired or unavailable sessions do not count as present. */ }
+      finally {
+        clearTimeout(timeout);
+        pendingHeartbeat = undefined;
+        presenceBusy = false;
+      }
+    }
     const channel = typeof BroadcastChannel !== "undefined" ? new BroadcastChannel("knoxite-session-policy") : null;
     function accept(value: Timing) {
       if (!live || localStorage.getItem("knoxite_token") !== token) return;
@@ -29,7 +48,13 @@ export function SessionGuardian({ children }: { children: ReactNode }) {
     async function status() {
       if (checking) return;
       checking = true;
-      try { accept(await api<Timing>("/auth/session-status")); }
+      try {
+        const current = await api<Timing>("/auth/session-status");
+        if (!live || localStorage.getItem("knoxite_token") !== token) return;
+        presenceEnabled = current.studentPresence === true;
+        void heartbeat();
+        accept(current);
+      }
       catch { if (live && enabled) setError("Unable to confirm your session. Check your connection."); }
       finally { checking = false; }
     }
@@ -48,12 +73,15 @@ export function SessionGuardian({ children }: { children: ReactNode }) {
     const onKey = (e: Event) => { if (e.isTrusted) void activity("key"); };
     const onScroll = (e: Event) => { if (e.isTrusted) void activity("scroll"); };
     const onVisible = () => { if (document.visibilityState === "visible") void status(); };
+    const onOnline = () => { if (presenceEnabled) void status(); };
     document.addEventListener("pointerdown", onPointer, { passive: true });
     document.addEventListener("keydown", onKey);
     document.addEventListener("scroll", onScroll, { passive: true, capture: true });
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("online", onOnline);
     if (channel) channel.onmessage = (e) => { if (e.data === "resync") void status(); };
     void status();
+    const presenceTimer = window.setInterval(() => { void heartbeat(); }, 30_000);
     const poll = window.setInterval(() => { if (enabled) void status(); }, 15_000);
     const clock = window.setInterval(() => {
       const current = state.current; if (!current) return;
@@ -65,7 +93,9 @@ export function SessionGuardian({ children }: { children: ReactNode }) {
     }, 1000);
     return () => {
       live = false; state.current = null; channel?.close();
-      clearInterval(poll); clearInterval(clock);
+      clearInterval(poll); clearInterval(clock); clearInterval(presenceTimer);
+      pendingHeartbeat?.abort();
+      window.removeEventListener("online", onOnline);
       document.removeEventListener("pointerdown", onPointer);
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("scroll", onScroll, true);

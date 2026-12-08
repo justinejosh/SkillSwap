@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router";
 import { api } from "@/app/lib/api";
 import { Button } from "../ui/button";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "../ui/tabs";
@@ -8,22 +9,52 @@ import { StudentAvatarReview } from "./StudentAvatarReview";
 import { SuspendStudentDialog } from "./SuspendStudentDialog";
 import { SuspensionHistory } from "./SuspensionHistory";
 
-type Account = {
+type Activity = { activity: "ONLINE" | "OFFLINE" | "UNAVAILABLE"; lastSeenAt?: string | null };
+type Account = Partial<Activity> & {
   id: string; name: string; email: string; role: "USER" | "ADMIN"; createdAt?: string; hasAvatar?: boolean;
   isSuspended: boolean; activeSuspensionId?: string | null; activeSuspension?: { expiresAt: string } | null;
   accountStatus?: string; program?: { code: string; label: string; department?: { name: string } | null } | null;
   yearLevel?: { name: string } | null;
 };
-type Directory = { users: Account[]; total: number; page: number; pageSize: number; suspensionCreationEnabled?: boolean };
+type Directory = { users: Account[]; total: number; page: number; pageSize: number; suspensionCreationEnabled?: boolean; presenceAvailable?: boolean };
 type Options = { programs: { id: string; label: string; code: string }[]; yearLevels: { id: string; name: string }[] };
-const defaults = { search: "", role: "USER", status: "", programId: "", yearLevelId: "" };
+const defaults = { search: "", role: "USER", status: "", programId: "", yearLevelId: "", activity: "" };
 const statusOf = (user: Account) => user.accountStatus === "Not suspended" ? "Active" : user.accountStatus ?? (user.isSuspended ? "Suspended" : "Active");
 
+const relativeTime = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+function lastSeen(value: string) {
+  const elapsed = Date.now() - Date.parse(value);
+  if (!Number.isFinite(elapsed)) return "time unavailable";
+  const minutes = Math.max(0, Math.floor(elapsed / 60_000));
+  if (minutes < 1) return "just now";
+  if (minutes < 60) return relativeTime.format(-minutes, "minute");
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return relativeTime.format(-hours, "hour");
+  return relativeTime.format(-Math.floor(hours / 24), "day");
+}
+
+function ActivityStatus({ value, showLastSeen = false }: { value?: Partial<Activity>; showLastSeen?: boolean }) {
+  const state = value?.activity ?? "UNAVAILABLE";
+  return <div>
+    <span className="inline-flex items-center gap-1.5">
+      <span aria-hidden="true" className={state === "ONLINE" ? "size-2 shrink-0 rounded-full bg-emerald-600 dark:bg-emerald-400" : "size-2 shrink-0 rounded-full bg-slate-400"} />
+      {state === "ONLINE" ? "Online" : state === "OFFLINE" ? "Offline" : "Unavailable"}
+    </span>
+    {showLastSeen && value?.lastSeenAt && <p className="admin-record-caption">
+      Last seen <time dateTime={value.lastSeenAt}>{lastSeen(value.lastSeenAt)}</time>
+    </p>}
+  </div>;
+}
+
 export function StudentManagement({ refreshKey }: { refreshKey: number }) {
-  const [filters, setFilters] = useState(defaults);
+  const [params] = useSearchParams();
+  const initialRole = params.get("role") === "ADMIN" ? "ADMIN" : "USER";
+  const [filters, setFilters] = useState({ ...defaults, role: initialRole });
   const [page, setPage] = useState(1);
   const [epoch, setEpoch] = useState(0);
   const [data, setData] = useState<Directory>();
+  const [activityUpdates, setActivityUpdates] = useState<Record<string, Activity>>({});
+  const [activityError, setActivityError] = useState(false);
   const [options, setOptions] = useState<Options>();
   const [optionsError, setOptionsError] = useState(false);
   const [updated, setUpdated] = useState<string>();
@@ -33,9 +64,15 @@ export function StudentManagement({ refreshKey }: { refreshKey: number }) {
   const [tab, setTab] = useState("profile");
   const detail = useAdminDetail<Account>();
   const user = data?.users.find(row => row.id === detail.selected?.id) ?? detail.selected;
+  const detailOpen = !!user;
+  const directoryLoaded = !!data;
+  const activityIds = [...new Set([...(data?.users ?? []), ...(user ? [user] : [])].filter(row => row.role === "USER").map(row => row.id))].join(",");
+  const activityOf = (row: Account): Partial<Activity> | undefined => activityError ? undefined : activityUpdates[row.id] ?? row;
+
+  useEffect(() => { setFilters({ ...defaults, role: initialRole }); setPage(1); }, [initialRole]);
 
   function filter(key: keyof typeof filters, value: string) {
-    setFilters(previous => ({ ...previous, [key]: value, ...(key === "role" ? { programId: "", yearLevelId: "" } : {}) }));
+    setFilters(previous => ({ ...previous, [key]: value, ...(key === "role" ? { programId: "", yearLevelId: "", activity: "" } : {}) }));
     setPage(1);
   }
 
@@ -67,11 +104,59 @@ export function StudentManagement({ refreshKey }: { refreshKey: number }) {
         if (page > lastPage) { setPage(lastPage); return; }
         setUpdated(new Date().toISOString());
         setData(result);
+        setActivityUpdates({});
+        setActivityError(false);
       }).catch(problem => { if (!request.signal.aborted) setError(problem.message); })
         .finally(() => { if (!request.signal.aborted) setLoading(false); });
     }, 200);
     return () => { request.abort(); clearTimeout(timer); };
   }, [filters, page, epoch, refreshKey]);
+
+  useEffect(() => {
+    if (!directoryLoaded || (!activityIds && !filters.activity) || loading) return;
+    const request = new AbortController();
+    let busy = false;
+    async function refreshPresence() {
+      if (busy || document.visibilityState !== "visible") return;
+      busy = true;
+      try {
+        if (activityIds) {
+          const query = new URLSearchParams({ ids: activityIds });
+          const snapshot = await api<{ presenceAvailable: boolean; activities: Record<string, Activity> }>(
+            "/admin/student-presence?" + query, { signal: request.signal });
+          if (request.signal.aborted) return;
+          if (snapshot.presenceAvailable !== true || !snapshot.activities) {
+            setActivityError(true);
+            return;
+          }
+          setActivityUpdates(snapshot.activities);
+          setActivityError(false);
+          setData(current => current && !current.presenceAvailable ? { ...current, presenceAvailable: true } : current);
+        }
+        // Keep the trigger mounted while a filtered account is being inspected.
+        if (filters.activity && !detailOpen) {
+          const search = new URLSearchParams({ ...filters, page: String(page), pageSize: "20" });
+          const updated = await api<Directory>("/admin/users?" + search, { signal: request.signal });
+          if (request.signal.aborted) return;
+          const lastPage = Math.max(1, Math.ceil(updated.total / updated.pageSize));
+          if (page > lastPage) setPage(lastPage);
+          else setData(updated);
+          setActivityError(updated.presenceAvailable !== true);
+        }
+      } catch {
+        if (!request.signal.aborted) setActivityError(true);
+      } finally {
+        busy = false;
+      }
+    }
+    const timer = window.setInterval(() => { void refreshPresence(); }, 30_000);
+    document.addEventListener("visibilitychange", refreshPresence);
+    return () => {
+      request.abort();
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshPresence);
+    };
+  }, [activityIds, detailOpen, directoryLoaded, filters, loading, page]);
 
   return <section className="admin-panel space-y-4" aria-label="Account directory">
     <div className="admin-section-heading"><h2>Account directory</h2>{updated && <span className="admin-record-caption">Last updated <AdminDate value={updated} /></span>}</div>
@@ -82,6 +167,9 @@ export function StudentManagement({ refreshKey }: { refreshKey: number }) {
       </select></label>
       <label>Account status<select value={filters.status} onChange={e => filter("status", e.target.value)}>
         <option value="">All statuses</option><option value="ACTIVE">Active</option><option value="SUSPENDED">Suspended</option>
+      </select></label>
+      <label>Activity<select disabled={filters.role === "ADMIN" || !data?.presenceAvailable} value={filters.activity} onChange={e => filter("activity", e.target.value)}>
+        <option value="">All activity</option><option value="ONLINE">Online</option><option value="OFFLINE">Offline</option><option value="UNAVAILABLE">Unavailable</option>
       </select></label>
       <Button variant="ghost" onClick={() => { setFilters(defaults); setPage(1); }}>Clear filters</Button>
     </div>
@@ -116,13 +204,13 @@ export function StudentManagement({ refreshKey }: { refreshKey: number }) {
               <td data-label="Account status"><AdminStatus status={statusOf(row)} />
                 {row.activeSuspension?.expiresAt && <p className="admin-record-caption">Until <AdminDate value={row.activeSuspension.expiresAt} /></p>}
               </td>
-              <td data-label="Activity"><span className="admin-record-caption"><span aria-hidden="true">—</span><span className="sr-only">Unavailable</span></span></td>
+              <td data-label="Activity"><ActivityStatus value={activityOf(row)} showLastSeen={activityOf(row)?.activity === "OFFLINE"} /></td>
               <td><Button size="sm" variant="outline" onClick={e => { setTab("profile"); detail.inspect(row, e.currentTarget); }}>View details<span className="sr-only"> for {row.name}</span></Button></td>
             </tr>;
           })}</tbody>
         </table>
       </div>}
-      {data.users.length > 0 && <p className="admin-record-caption">Live activity data is unavailable. Account status describes access.</p>}
+      {(!data.presenceAvailable || activityError) && data.users.length > 0 && <p className="admin-record-caption">Live activity data is unavailable. Account status describes access.</p>}
       {!data.users.length && !error && !loading && <p>No accounts match these filters.</p>}
       <AdminPager page={data.page} total={data.total} pageSize={data.pageSize} onPage={setPage} />
     </div>}
@@ -147,7 +235,7 @@ export function StudentManagement({ refreshKey }: { refreshKey: number }) {
             <dl className="admin-definition-list">
               <dt>Account status</dt><dd><AdminStatus status={statusOf(user)}/></dd>
               {user.activeSuspension?.expiresAt && <><dt>Suspended until</dt><dd><AdminDate value={user.activeSuspension.expiresAt} /></dd></>}
-              <dt>Activity</dt><dd>Activity unavailable</dd>
+              <dt>Activity</dt><dd><ActivityStatus value={activityOf(user)} showLastSeen /></dd>
               <dt>Joined</dt><dd><AdminDate value={user.createdAt} /></dd>
             </dl>
           </section>

@@ -42,6 +42,11 @@ export function integrityRouter(db: PrismaClient) {
       where: { role: "ADMIN", id: { in: ids } }, select: { id: true, name: true },
     }) : [];
     const names = new Map(administrators.map(administrator => [administrator.id, administrator.name]));
+    const studentIds = [...new Set<string>(reviews.flatMap(review => review.details?.userIds ?? []))];
+    const students = studentIds.length ? await db.user.findMany({
+      where: { role: "USER", id: { in: studentIds } }, select: { id: true, name: true },
+    }) : [];
+    const studentNames = new Map(students.map(student => [student.id, student.name]));
     res.json(
       reviews.map(({ row, details }) => ({
         id: row.id,
@@ -51,6 +56,7 @@ export function integrityRouter(db: PrismaClient) {
         resolvedById: row.resolvedById,
         details: details && {
           ...details,
+          participants: details.userIds.map((id: string) => studentNames.get(id) ?? null),
           events: details.events.map((event: { administratorId?: string } | null) =>
             ({ ...event, administratorName: names.get(event?.administratorId ?? "") ?? null })),
         },

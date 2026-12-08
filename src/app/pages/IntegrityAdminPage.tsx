@@ -1,13 +1,58 @@
 import { LoadingContent } from "@/app/components/PageSkeleton";
-import { AdminDate, AdminDetailPanel, AdminStatus, AuditDetails, adminStatusLabel, useAdminDetail } from "@/app/components/admin/AdminUI";
+import { AdminDate, AdminDetailPanel, AdminStatus, AuditDetails, countLabel, useAdminDetail } from "@/app/components/admin/AdminUI";
 import { AdminShell } from "@/app/components/admin/AdminShell";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { api } from "@/app/lib/api";
 import { Button } from "@/app/components/ui/button";
 
+type Evidence = {
+  concludedExchanges?: number; completedExchanges?: number; reciprocalFiveStarExchanges?: number;
+  fastestGapMs?: number; medianGapMs?: number; firstCompletedAt?: string; lastCompletedAt?: string;
+  exchangeIdsDigest?: string; signals?: string[];
+};
+
+function duration(milliseconds: unknown) {
+  if (typeof milliseconds !== "number" || !Number.isFinite(milliseconds) || milliseconds < 0) return "Not available";
+  const minutes = Math.floor(milliseconds / 60_000);
+  if (!minutes) return "Less than a minute";
+  const units = [[Math.floor(minutes / 1440), "day"], [Math.floor(minutes / 60) % 24, "hour"], [minutes % 60, "minute"]] as const;
+  return units.filter(([count]) => count > 0).map(([count, unit]) => count + " " + unit + (count === 1 ? "" : "s")).join(", ");
+}
+
+function EvidenceSummary({ record }: { record: Evidence }) {
+  const counts = [
+    ["Concluded exchanges", record.concludedExchanges],
+    ["Completed exchanges", record.completedExchanges],
+    ["Mutual five-star reviews", record.reciprocalFiveStarExchanges],
+  ] as const;
+  return <div className="space-y-4">
+    <dl className="grid gap-2 sm:grid-cols-3">
+      {counts.map(([label, value]) => <div key={label} className="rounded-lg bg-[var(--admin-soft)] p-3">
+        <dt className="admin-record-caption">{label}</dt><dd className="text-lg font-bold">{countLabel(value)}</dd>
+      </div>)}
+    </dl>
+    <section className="space-y-2">
+      <h4 className="font-semibold">Exchange patterns</h4>
+      {Array.isArray(record.signals) && record.signals.length > 0 && <ul className="list-disc pl-5 text-sm">
+        {record.signals.includes("REPEATED_PARTNER") && <li>Repeated exchanges with the same partner</li>}
+        {record.signals.includes("REPEATED_RECIPROCAL_FIVE_STAR") && <li>Repeated mutual five-star reviews</li>}
+      </ul>}
+      <dl className="admin-definition-list">
+        <dt>Shortest interval</dt><dd>{duration(record.fastestGapMs)}</dd>
+        <dt>Median interval</dt><dd>{duration(record.medianGapMs)}</dd>
+        <dt>First completion</dt><dd><AdminDate value={record.firstCompletedAt} /></dd>
+        <dt>Latest completion</dt><dd><AdminDate value={record.lastCompletedAt} /></dd>
+      </dl>
+    </section>
+  </div>;
+}
+
 export default function IntegrityAdminPage() {
   const evidence = useAdminDetail<string>();
+  const caseLink = useRef<string | null>(null);
+  const mutation = useRef(false);
+  const [revealedCase, setRevealedCase] = useState<string>();
   const [data, setData] = useState<any>({ signals: [], users: [] });
   const [reviews, setReviews] = useState<any[]>([]);
   const [notes, setNotes] = useState<Record<string, string>>({});
@@ -23,34 +68,43 @@ export default function IntegrityAdminPage() {
   useEffect(() => {
     void load().catch((e) => setError(e.message));
   }, []);
-  async function act(work: () => Promise<unknown>) {
+  async function act<T>(work: () => Promise<T>, afterSave?: (value: T) => void) {
+    if (mutation.current) return;
+    mutation.current = true;
     setBusy(true);
     setError("");
     setNotice("");
     try {
-      await work();
+      const saved = await work();
       await load();
+      afterSave?.(saved);
       setNotice(
         "Review saved. No account, exchange history, scoring validation flag, or assessment tier was changed.",
       );
     } catch (e: any) {
       setError(e.message);
     } finally {
+      mutation.current = false;
       setBusy(false);
     }
   }
-  const names = (ids: string[]) =>
+  const names = (ids: string[], recorded?: (string | null)[]) =>
     ids
-      .map((id) => data.users.find((u: any) => u.id === id)?.name ?? id)
+      .map((id, index) => recorded?.[index] ?? data.users.find((u: any) => u.id === id)?.name ?? "Student name unavailable")
       .join(" and ");
   const signal = data.signals.find((row: any) => JSON.stringify(row.userIds) === evidence.selected);
-  function duration(milliseconds: unknown) {
-    if (typeof milliseconds !== "number" || !Number.isFinite(milliseconds) || milliseconds < 0) return "Not available";
-    const minutes = Math.floor(milliseconds / 60000);
-    const days = Math.floor(minutes / (24 * 60));
-    const hours = Math.floor(minutes / 60) % 24;
-    const remainder = minutes % 60;
-    return minutes === 0 ? "Less than a minute" : [days && `${days}d`, hours && `${hours}h`, remainder && `${remainder}m`].filter(Boolean).join(" ");
+  const pending = reviews.find(review => review.status === "PENDING" && JSON.stringify(review.details?.userIds) === evidence.selected);
+  function switchToCase(id: string) {
+    caseLink.current = id;
+    setRevealedCase(id);
+    evidence.close();
+  }
+  function restoreAfterEvidence(event: Event) {
+    const target = caseLink.current && document.getElementById("integrity-case-" + caseLink.current);
+    caseLink.current = null;
+    if (!target) { evidence.restoreFocus(event); return; }
+    event.preventDefault();
+    target.focus();
   }
   return (
     <AdminShell title="Integrity Review">
@@ -73,10 +127,10 @@ export default function IntegrityAdminPage() {
             {notice}
           </p>
         )}
-        <div className="admin-filters"><label>Search student pairs<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Review case status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option><option>PENDING</option><option>RESOLVED</option><option>DISMISSED</option></select></label></div>
+        <div className="admin-filters"><label>Search student pairs<input type="search" value={search} onChange={e=>setSearch(e.target.value)}/></label><label>Review case status<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">All statuses</option><option value="PENDING">Pending review</option><option value="RESOLVED">Resolved</option><option value="DISMISSED">Dismissed</option></select></label></div>
         {loading&&<LoadingContent layout="table" label="Loading integrity evidence..." />}
-        <section className="space-y-4" aria-label="Observed partner patterns">
-          <h2 className="text-xl font-semibold">Observed partner patterns</h2>
+        <section className="space-y-4" aria-label="Exchange patterns">
+          <h2 className="text-xl font-semibold">Exchange patterns</h2>
           {!loading && !error && !data.signals.length && (
             <p>No repeated-partner signals are available.</p>
           )}
@@ -98,34 +152,28 @@ export default function IntegrityAdminPage() {
             );
           })}
         </section>
-        <AdminDetailPanel open={!!signal} close={evidence.close} restoreFocus={evidence.restoreFocus} title="Observed evidence" description={signal ? names(signal.userIds) : "Exchange timing and review context"}>
+        <AdminDetailPanel open={!!signal} close={evidence.close} restoreFocus={restoreAfterEvidence} title="Observed evidence" description={signal ? names(signal.userIds) : "Exchange timing and review context"}>
           {error && <p className="admin-error" role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
           {signal && <div className="space-y-3">
-                <p className="text-sm">
-                  Shortest interval between completions:{" "}
-                  {duration(signal.fastestGapMs)}. Median interval: {duration(signal.medianGapMs)}.
-                </p>
-                <p className="text-xs">
-                  <AdminDate value={signal.firstCompletedAt}/> to <AdminDate value={signal.lastCompletedAt}/>
-                </p>
+                <h3 className="font-semibold">Current observations</h3>
+                <EvidenceSummary record={signal} />
+                {pending ? <Button onClick={() => switchToCase(pending.id)}>View open review</Button> :
                 <form
                   className="space-y-2"
                   onSubmit={(e) => {
                     e.preventDefault();
-                    void act(() =>
-                      api("/admin/integrity/reviews", {
+                    void act(() => api<{ id: string }>("/admin/integrity/reviews", {
                         method: "POST",
                         body: JSON.stringify({
                           userIds: signal.userIds,
                           notes: notes[evidence.selected!] ?? "",
                         }),
-                      }),
-                    );
+                      }), review => switchToCase(review.id));
                   }}
                 >
                   <label className="block text-sm">
-                    Review context and evidence needed
+                    Review notes
                     <textarea
                       required
                       maxLength={3000}
@@ -136,34 +184,39 @@ export default function IntegrityAdminPage() {
                       className="mt-1 w-full rounded border p-2 dark:bg-slate-800"
                     />
                   </label>
-                  <Button disabled={busy}>Open Private Review</Button>
-                </form>
-                <details><summary>Exact recorded intervals</summary><p>Shortest: {signal.fastestGapMs ?? "Not available"} ms · Median: {signal.medianGapMs ?? "Not available"} ms</p></details>
+                  <Button disabled={busy}>Start review</Button>
+                </form>}
               </div>}
         </AdminDetailPanel>
-        <section className="space-y-4" aria-label="Private review history">
-          <h2 className="text-xl font-semibold">Private review history</h2>
+        <section className="space-y-4" aria-label="Review history">
+          <h2 className="text-xl font-semibold">Review history</h2>
           {!loading&&!error&&!reviews.length&&<p>No private review cases.</p>}
-          {reviews.filter(review=>(!status||review.status===status)&&(!review.details||names(review.details.userIds).toLowerCase().includes(search.toLowerCase()))).map((review) => (
+          {reviews.filter(review=>review.id === revealedCase || ((!status||review.status===status)&&(!review.details||names(review.details.userIds, review.details.participants).toLowerCase().includes(search.toLowerCase())))).map((review) => (
             <article
               key={review.id}
+              id={"integrity-case-" + review.id}
+              tabIndex={-1}
               className="admin-panel space-y-3"
             >
               <h3 className="font-semibold">
                 {review.details
-                  ? names(review.details.userIds)
+                  ? names(review.details.userIds, review.details.participants)
                   : "Review record"}{" "}
                 · <AdminStatus status={review.status}/>
               </h3>
-              {review.details?.events.map((event: any, index: number) => (
-                <section key={index} className="space-y-1 text-sm [overflow-wrap:anywhere]">
-                  <p><AdminDate value={event.at}/> · {adminStatusLabel(String(event.action ?? "Review event"))} · {event.administratorName || "Administrator name unavailable"}</p>
+              {review.details?.evidence && <section className="space-y-2"><h4 className="font-semibold">Evidence recorded when the review opened</h4>
+                <EvidenceSummary record={review.details.evidence} />
+              </section>}
+              {!!review.details?.events.length && <ol aria-label="Case timeline" className="space-y-3 border-l border-[var(--admin-line)] pl-4">
+              {review.details.events.map((event: any, index: number) => (
+                <li key={index} className="space-y-1 text-sm [overflow-wrap:anywhere]">
+                  <p><strong>{({ OPENED: "Review opened", FOLLOW_UP: "Follow-up recorded", NO_ACTION: "Closed with no action", REVIEWED: "Closed after review" } as Record<string, string>)[event.action] ?? "Review event"}</strong> · {event.administratorName || "Administrator name unavailable"}</p>
+                  <p className="admin-record-caption"><AdminDate value={event.at}/></p>
                   {event.notes && <p className="whitespace-pre-wrap">{event.notes}</p>}
-                </section>
-              ))}
-              <AuditDetails references={[{label:"Review ID",value:review.id},...(review.details?.events ?? []).map((event:any,index:number) =>
+                </li>
+              ))}</ol>}
+              <AuditDetails references={[{label:"Review ID",value:review.id},{label:"Evidence digest",value:review.details?.evidence?.exchangeIdsDigest},...(review.details?.events ?? []).map((event:any,index:number) =>
                 ({label:`Administrator ID for event ${index+1}`,value:event.administratorId}))]} />
-              {review.details?.evidence&&<details><summary className="cursor-pointer text-sm font-semibold">Recorded case evidence</summary><pre className="mt-3 rounded-xl bg-slate-100 p-3 text-xs dark:bg-slate-800">{JSON.stringify(review.details.evidence,null,2)}</pre></details>}
               {review.status === "PENDING" && review.details && (
                 <form
                   className="space-y-2"
@@ -183,9 +236,9 @@ export default function IntegrityAdminPage() {
                   }}
                 >
                   <label className="block text-sm">
-                    Disposition
+                    Review outcome
                     <select
-                    aria-label="Disposition"
+                    aria-label="Review outcome"
                       name="disposition"
                       className="ml-2 rounded border p-2 dark:bg-slate-800"
                     >
@@ -195,7 +248,7 @@ export default function IntegrityAdminPage() {
                     </select>
                   </label>
                   <label className="block text-sm">
-                    Evidence and disposition notes
+                    Review notes
                     <textarea
                       required
                       name="notes"
@@ -203,7 +256,7 @@ export default function IntegrityAdminPage() {
                       className="mt-1 w-full rounded border p-2 dark:bg-slate-800"
                     />
                   </label>
-                  <Button disabled={busy}>Record Disposition</Button>
+                  <Button disabled={busy}>Save review outcome</Button>
                 </form>
               )}
             </article>

@@ -1,3 +1,4 @@
+import { onlineStudentIds, presenceAvailable, studentActivities, type StudentActivity } from "../services/studentPresence";
 import { AppConfig } from "../lib/config";
 import { RETAKE_POLICY } from "../services/assessmentRules";
 import { overviewReviewWhere } from "../services/reviewReporting";
@@ -83,24 +84,61 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
     const pageSize = integer(Number(req.query.pageSize ?? 20), "Page size", 1, 50);
     const search = text(req.query.search ?? "", "Search", 100, true);
     const role = req.query.role, status = req.query.status;
+    const activity = req.query.activity;
+    if (activity && activity !== "ONLINE" && activity !== "OFFLINE" && activity !== "UNAVAILABLE")
+      throw new HttpError(422, "Unsupported activity filter.");
     const programId = text(req.query.programId ?? "", "Program", 191, true);
     const yearLevelId = text(req.query.yearLevelId ?? "", "Year level", 191, true);
     if (role && role !== "USER" && role !== "ADMIN") throw new HttpError(422, "Unsupported account role.");
     if (status && status !== "ACTIVE" && status !== "SUSPENDED") throw new HttpError(422, "Unsupported account status.");
-    const where: Prisma.UserWhereInput = { ...(search ? { OR: [{ name: { contains: search } }, { email: { contains: search } }] } : {}),
+    let tracking = await presenceAvailable(db);
+    if (!tracking && (activity === "ONLINE" || activity === "OFFLINE"))
+      throw new HttpError(503, "Student activity is unavailable.");
+    const online = activity === "ONLINE" || activity === "OFFLINE"
+      ? await onlineStudentIds(db, config).catch(() => { throw new HttpError(503, "Student activity is unavailable."); })
+      : [];
+    const selectedActivity: Prisma.UserWhereInput | undefined = activity === "ONLINE" || activity === "OFFLINE"
+      ? { AND: [{ role: "USER" }, excludeDeletedAccounts, { id: activity === "ONLINE" ? { in: online } : { notIn: online } }] }
+      : activity === "UNAVAILABLE" && tracking
+        ? { OR: [{ role: "ADMIN" }, { NOT: excludeDeletedAccounts }] } : undefined;
+    const where: Prisma.UserWhereInput = { ...(selectedActivity ? { AND: [selectedActivity] } : {}), ...(search ? { OR: [{ name: { contains: search } }, { email: { contains: search } }] } : {}),
       ...(role ? { role: role as "USER" | "ADMIN" } : {}), ...(status ? { isSuspended: status === "SUSPENDED" } : {}),
       ...(programId ? { programId } : {}), ...(yearLevelId ? { yearLevelId } : {}) };
     const [total, users] = await Promise.all([db.user.count({ where }), db.user.findMany({ where, skip: (page - 1) * pageSize, take: pageSize,
       orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: directorySelect })]);
     const pictured = await picturedStudents(db, users.map(({ id }) => id));
+    let activities: Map<string, StudentActivity> | undefined;
+    if (tracking) {
+      try {
+        activities = await studentActivities(db, users.filter(user => user.role === "USER" && !isDeletedAccountEmail(user.email)).map(user => user.id), config);
+      } catch {
+        if (activity === "ONLINE" || activity === "OFFLINE") throw new HttpError(503, "Student activity is unavailable.");
+        tracking = false;
+      }
+    }
     res.setHeader("Cache-Control", "private, no-store");
     res.json({ users: users.map(({ emailVerifiedAt, ...user }) => ({
       ...user, hasAvatar: pictured.has(user.id),
       accountStatus: isDeletedAccountEmail(user.email) ? "Deleted" : user.isSuspended || user.activeSuspensionId ? "Suspended"
         : config?.verificationRequired && !emailVerifiedAt && !isInternalAdministrator(user) ? "Verification pending" : "Not suspended",
-      activity: "UNAVAILABLE",
-    })), total, page, pageSize,
+      ...(activities?.get(user.id) ?? { activity: "UNAVAILABLE", lastSeenAt: null }),
+    })), total, page, pageSize, presenceAvailable: tracking,
       suspensionCreationEnabled: config?.suspensionCreationEnabled === true });
+  });
+  router.get("/student-presence", async (req, res) => {
+    const ids = [...new Set(text(req.query.ids ?? "", "Student accounts", 5000, true).split(",").filter(Boolean))];
+    if (!ids.length || ids.length > 50 || ids.some(id => id.length > 64))
+      throw new HttpError(422, "Choose up to 50 student accounts.");
+    res.setHeader("Cache-Control", "private, no-store");
+    if (!await presenceAvailable(db)) {
+      res.json({ presenceAvailable: false, activities: {} });
+      return;
+    }
+    const users = await db.user.findMany({ where: {
+      ...excludeDeletedAccounts, id: { in: ids }, role: "USER",
+    }, select: { id: true } });
+    const activities = await studentActivities(db, users.map(user => user.id), config);
+    res.json({ presenceAvailable: true, activities: Object.fromEntries(activities) });
   });
   router.get("/user-directory-options", async (_req, res) => {
     const [programs, yearLevels] = await Promise.all([
@@ -310,14 +348,13 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
     });
   });
   router.get("/dashboard-data", async (_req, res) => {
-    await reconcileDueSuspensions(db);
     const [
       totalUsers,
       activeSwaps,
       completedSwaps,
       reportedIssues,
       recentUsers,
-    ] = await Promise.all([
+    ] = await Promise.allSettled([
       db.user.count(),
       db.swap.count({
         where: { status: { in: ["PENDING_AGREEMENT", "CONFIRMED"] } },
@@ -333,17 +370,15 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
         select: {
           id: true,
           name: true,
-          email: true,
-          role: true,
-          isSuspended: true,
           program: directorySelect.program,
           yearLevel: directorySelect.yearLevel,
         },
       }),
     ]);
+    const value = <T,>(result: PromiseSettledResult<T>) => result.status === "fulfilled" ? result.value : null;
     res.json({
-      stats: { totalUsers, activeSwaps, completedSwaps, reportedIssues },
-      recentUsers,
+      stats: { totalUsers: value(totalUsers), activeSwaps: value(activeSwaps), completedSwaps: value(completedSwaps), reportedIssues: value(reportedIssues) },
+      recentUsers: value(recentUsers),
     });
   });
   router.post("/academic-options", async (req, res) => {

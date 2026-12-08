@@ -27,7 +27,7 @@ async function fixture(page:Page,{role="ADMIN",theme="light",empty=false}={}) {
     if(p==="/api/auth/methods")return route.fulfill({json:{hasPassword:true,googleEnabled:false,googleLinked:null}});
     if(p==="/api/auth/admin-recovery")return route.fulfill({json:{status:"pending"}});
     if(p==="/api/auth/session-status")return route.fulfill({json:{enabled:false}});
-    if(p==="/api/analytics")return route.fulfill({json:{systemHealth:{totalUsers:2,totalReviews:state.evaluations.filter((r:any)=>r.countedInOverview).length,totalSwaps:5},swapMetrics:{completedSwaps:4,activeSwaps:0,pendingSwaps:1,legacyConcludedSwaps:0},monthlyCompletion:state.months,skillTrends:{catalog:state.catalog},reporting:{undatedConcluded:0}}});
+    if(p==="/api/analytics")return route.fulfill({json:{systemHealth:{totalUsers:2,totalReviews:state.evaluations.filter((r:any)=>r.countedInOverview).length,totalSwaps:5},swapMetrics:{completedSwaps:4,activeSwaps:0,pendingSwaps:1,legacyConcludedSwaps:0},monthlyCompletion:state.months,trends:{months:state.months.map((month:any,i:number)=>({period:month.period,completed:month.completed,cancelled:month.excludedConcluded,registeredStudents:i})),outcomes:[{outcome:"Completed",count:4},{outcome:"Cancelled",count:2}]},skillTrends:{catalog:state.catalog},reporting:{undatedConcluded:0}}});
     if(p==="/api/admin/peer-evaluations"){
       state.evalQueries.push(Object.fromEntries(u.searchParams));
       const mode=u.searchParams.get("validation"),search=(u.searchParams.get("search")||"").toLowerCase(),rating=u.searchParams.get("rating");
@@ -50,9 +50,7 @@ async function fixture(page:Page,{role="ADMIN",theme="light",empty=false}={}) {
   });return state;
 }
 async function expectUnavailableActivity(cell: Locator) {
-  const dash = cell.getByText("\u2014", { exact: true });
-  await expect(dash).toBeVisible();
-  await expect(dash).toHaveAttribute("aria-hidden", "true");
+  await expect(cell.getByText("Unavailable", { exact: true })).toBeVisible();
   await expect(cell).toHaveAccessibleName(/^(?:Activity\s*)?Unavailable$/);
 }
 async function openAdministratorAccount(page: Page) {
@@ -80,7 +78,7 @@ for (const theme of ["light", "dark"]) {
     const scroll = await page.evaluate(() => scrollY);
     await page.keyboard.press("Enter");
     const panel = page.getByRole("dialog", { name: "Synthetic Account 1", exact: true });
-    await expect(panel).toContainText("Activity unavailable");
+    await expect(panel.getByText("Unavailable", { exact: true })).toBeVisible();
     await expect(panel).toContainText(state.programs[0].department.name);
     expect(await table.evaluate(el => ({ width: el.clientWidth, x: el.getBoundingClientRect().x }))).toEqual(original);
     await page.screenshot({ path: info.outputPath("student-detail.png"), animations: "disabled" });
@@ -182,7 +180,7 @@ test("compact academic controls retain values, evidence and validation when clos
   await option.getByRole("button",{name:"Add Official Option",exact:true}).click();
   await expect.poll(()=>state.mutations.length).toBe(1);expect(state.mutations[0]).toMatchObject({path:"/api/admin/academic-options",body:{code:"SYNTHETIC",name:"Synthetic option"}}); await expect(option.getByRole("status")).toContainText("Academic option added.");
   await page.getByRole("button",{name:"Close Academic Option",exact:true}).click();await expect(add).toBeFocused();
-  await page.getByText("Academic setup and proposed mappings",{exact:true}).click();
+  await page.getByText("Academic maintenance",{exact:true}).click();
   const review=page.getByRole("button",{name:"Review Mappings",exact:true});await review.click();
   await expect(page.getByRole("region",{name:"Proposed Mappings",exact:true})).toContainText("College of Computer Studies");
   await page.getByRole("button",{name:"Close Proposed Mappings",exact:true}).click();await expect(review).toBeFocused();
@@ -190,10 +188,10 @@ test("compact academic controls retain values, evidence and validation when clos
   const mapping=page.getByRole("region",{name:"Change Department",exact:true});
   await mapping.getByRole("combobox",{name:/^Program/}).selectOption("BSIT");
   await mapping.getByRole("combobox",{name:/^Official department/}).selectOption(state.programs.find((p:any)=>p.code==="BSIT").department.id);
-  await mapping.getByRole("textbox",{name:"Official mapping evidence",exact:true}).fill("Synthetic evidence draft");
+  await mapping.getByRole("textbox",{name:"Source or reference",exact:true}).fill("Synthetic evidence draft");
   await mapping.getByRole("button",{name:"Save Confirmed Mapping",exact:true}).click();expect(state.mutations).toHaveLength(1);
   await page.getByRole("button",{name:"Close Change Department",exact:true}).click();await change.click();
-  await expect(mapping.getByRole("textbox",{name:"Official mapping evidence",exact:true})).toHaveValue("Synthetic evidence draft");
+  await expect(mapping.getByRole("textbox",{name:"Source or reference",exact:true})).toHaveValue("Synthetic evidence draft");
   await expect(mapping.getByRole("checkbox")).not.toBeChecked(); await page.keyboard.press("Escape"); await expect(change).toBeFocused();
   await page.getByRole("button",{name:"Manage Year Levels",exact:true}).click();
   const years=page.getByRole("region",{name:"Manage Year Levels",exact:true});
@@ -214,31 +212,31 @@ test("compact import guide and advanced editor preserve malformed JSON and impor
   await expect(page.getByRole("region",{name:"Import Guide",exact:true})).toBeHidden();
   const advanced=page.getByRole("button",{name:"Advanced Import Options",exact:true});await advanced.click();
   const json=page.getByLabel("Assessment Question Data",{exact:true});await json.fill("{unfinished");
-  await advanced.click();await expect(json).toBeHidden();await expect(page.getByRole("button",{name:"Import Draft",exact:true})).toBeVisible();
-  await advanced.click();await expect(json).toHaveValue("{unfinished");await page.getByRole("button",{name:"Import Draft",exact:true}).click();
+  await advanced.click();await expect(json).toBeHidden();await expect(page.getByRole("button",{name:"Preview questions",exact:true})).toBeVisible();
+  await advanced.click();await expect(json).toHaveValue("{unfinished");await page.getByRole("button",{name:"Preview questions",exact:true}).click();
   await expect(page.getByRole("alert")).toBeVisible();await expect(json).toHaveValue("{unfinished");expect(state.mutations).toHaveLength(0);
 });
 
 test("compact data-table toggle keeps the filtered accessible data and keyboard semantics",async({page})=>{
   const state=await fixture(page);await page.goto("/admin-dashboard?section=analytics");
-  const toggle=page.getByRole("button",{name:"View Data Table",exact:true});await expect(toggle).toHaveAttribute("aria-expanded","false");
+  const toggle=page.getByRole("region",{name:"Skill Supply and Demand"}).getByRole("button",{name:"Table",exact:true});await expect(toggle).toHaveAttribute("aria-pressed","false");
   await page.getByLabel("Search skills",{exact:true}).fill("Python");await toggle.focus();await page.keyboard.press("Enter");
   const table=page.getByRole("table",{name:"Current filtered preset skill supply and demand",exact:true});await expect(table.locator("tbody tr")).toHaveCount(1);
-  const hide=page.getByRole("button",{name:"Hide Data Table",exact:true});await expect(hide).toHaveAttribute("aria-expanded","true");
+  const hide=page.getByRole("region",{name:"Skill Supply and Demand"}).getByRole("button",{name:"Chart",exact:true});await expect(hide).toHaveAttribute("aria-pressed","false");
   const id=await hide.getAttribute("aria-controls");expect(id).toBeTruthy();await expect(page.locator(`[id="${id}"]`)).toContainText("Python Programming Fundamentals");
-  await hide.click();await expect(table).toBeHidden();await page.getByRole("button",{name:"View Data Table",exact:true}).click();await expect(table.locator("tbody tr")).toHaveCount(1);expect(state.mutations).toHaveLength(0);
+  await hide.click();await expect(table).toBeHidden();await page.getByRole("region",{name:"Skill Supply and Demand"}).getByRole("button",{name:"Table",exact:true}).click();await expect(table.locator("tbody tr")).toHaveCount(1);expect(state.mutations).toHaveLength(0);
 });
 
 test("student server role cannot mount administrative workspaces or fetch private keys",async({page})=>{
   const state=await fixture(page,{role:"USER"});for(const url of ["/admin-dashboard","/admin-dashboard?section=evaluations","/admin/assessments","/admin/integrity"]){await page.goto(url);await expect(page).toHaveURL(/\/dashboard$/);await expect(page.getByRole("navigation",{name:"Admin navigation",exact:true})).toHaveCount(0);}expect(state.requests.filter((p:string)=>p.includes("/admin/")||p.endsWith("/analytics"))).toEqual([]);
 });
 test("shared admin navigation supports all workspaces, direct links, Back and truthful overview metrics",async({page},info)=>{
-  const state=await fixture(page);await page.goto("/admin-dashboard");await expect(page.getByRole("heading",{name:"Registered Students",exact:true}).locator("..")).toContainText("2");await expect(page.getByRole("heading",{name:"Completed Swaps",exact:true}).locator("..")).toContainText("4");await expect(page.getByText("All registered accounts (includes ADMIN)",{exact:true}).locator("..")).toContainText("3");
+  const state=await fixture(page);await page.goto("/admin-dashboard");await expect(page.getByRole("heading",{name:"Registered Students",exact:true}).locator("..")).toContainText("2");await expect(page.getByRole("heading",{name:"Completed Swaps",exact:true}).locator("..")).toContainText("4");await expect(page.getByText("All registered accounts (including administrators)",{exact:true}).locator("..")).toContainText("3");
   for(const title of ["Analytics & Trends","Student Evaluations","Student Management","Assessment Management","Forum Moderation","Reports","Leaderboard Audit","Integrity Review","Academic Configuration","Overview"]){await nav(page,title);await expect(page.getByRole("heading",{level:1,name:title,exact:true})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}
   await page.reload();await page.getByRole("button",{name:"Refresh",exact:true}).click();expect(state.mutations).toHaveLength(0);await page.screenshot({path:info.outputPath("overview.png"),fullPage:true});await page.goto("/analytics");await expect(page).toHaveURL(/section=analytics/);await expect(page.getByRole("heading",{name:"Skill Supply vs. Demand",exact:true})).toBeVisible();
 });
 test("supply/demand filters, sorting, zero and missing values keep full skill names and readable chart data",async({page},info)=>{
-  await fixture(page);await page.goto("/admin-dashboard?section=analytics");await page.getByRole("combobox",{name:"Skill category",exact:true}).selectOption("technology");await page.getByRole("combobox",{name:"Entries shown",exact:true}).selectOption("all");await page.getByRole("button",{name:"View Data Table",exact:true}).click();const table=page.getByRole("table",{name:"Current filtered preset skill supply and demand",exact:true});await expect(table.locator("tbody tr")).toHaveCount(10);const python=table.getByRole("row").filter({hasText:"Python Programming Fundamentals"});await expect(python.locator("td")).toHaveText(["Python Programming Fundamentals","technology","0","8","+8"]);await page.getByLabel("Search skills",{exact:true}).fill("PYTHON");await expect(table.locator("tbody tr")).toHaveCount(1);await page.getByLabel("Search skills",{exact:true}).fill("");await page.getByRole("combobox",{name:"Sort skills",exact:true}).selectOption("supply");await expect(table.locator("tbody tr").first()).toContainText("Java Programming Fundamentals");await page.getByRole("combobox",{name:"Sort skills",exact:true}).selectOption("shortage");await expect(table.locator("tbody tr").first()).toContainText("Python Programming Fundamentals");
+  await fixture(page);await page.goto("/admin-dashboard?section=analytics");await page.getByRole("combobox",{name:"Skill category",exact:true}).selectOption("technology");await page.getByRole("combobox",{name:"Entries shown",exact:true}).selectOption("all");await page.getByRole("region",{name:"Skill Supply and Demand"}).getByRole("button",{name:"Table",exact:true}).click();const table=page.getByRole("table",{name:"Current filtered preset skill supply and demand",exact:true});await expect(table.locator("tbody tr")).toHaveCount(10);const python=table.getByRole("row").filter({hasText:"Python Programming Fundamentals"});await expect(python.locator("td")).toHaveText(["Python Programming Fundamentals","technology","0","8","+8"]);await page.getByLabel("Search skills",{exact:true}).fill("PYTHON");await expect(table.locator("tbody tr")).toHaveCount(1);await page.getByLabel("Search skills",{exact:true}).fill("");await page.getByRole("combobox",{name:"Sort skills",exact:true}).selectOption("supply");await expect(table.locator("tbody tr").first()).toContainText("Java Programming Fundamentals");await page.getByRole("combobox",{name:"Sort skills",exact:true}).selectOption("shortage");await expect(table.locator("tbody tr").first()).toContainText("Python Programming Fundamentals");
   const moduleResult=await page.evaluate(async()=>{const {skillRows}=await import(String("/src/app/components/admin/AdminAnalytics.tsx"));const rows=[{key:"zero",name:"Z",category:"technology",supply:0,demand:0},{key:"b",name:"B",category:"technology",supply:3,demand:5},{key:"a",name:"A",category:"technology",supply:1,demand:4},{key:"missing",name:"Unknown",category:"technology",supply:null,demand:null}];return["demand","supply","shortage","alphabetical"].map(sort=>skillRows(rows,"","",sort).map((r:any)=>r.key));});expect(moduleResult).toEqual([["b","a","zero","missing"],["b","a","zero","missing"],["a","b","zero","missing"],["a","b","missing","zero"]]);
   await page.getByRole("combobox",{name:"Skill category",exact:true}).selectOption("business");await expect(table.locator("tbody tr")).toHaveCount(10);await expect(table).toContainText("Accounting Information Systems Basics");await page.screenshot({path:info.outputPath("analytics.png"),fullPage:true});expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
@@ -250,22 +248,26 @@ test("chart skill labels expose counts on keyboard focus and hover without squee
   await page.keyboard.press("Escape");await expect(label.getByRole("tooltip")).toHaveCount(0);
   await page.getByLabel("Search skills",{exact:true}).focus();await label.hover();
   await expect(label.getByRole("tooltip")).toContainText("Supply: 0; Demand: 8");
-  await page.getByRole("button",{name:"View Data Table",exact:true}).click();
+  await page.getByRole("region",{name:"Skill Supply and Demand"}).getByRole("button",{name:"Table",exact:true}).click();
   expect(await page.getByRole("table",{name:"Current filtered preset skill supply and demand",exact:true}).evaluate(el=>el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(640);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
 });
 
 test("monthly evidence distinguishes real zero from no outcomes and excluded evidence",async({page})=>{
-  await fixture(page);await page.goto("/admin-dashboard?section=analytics");const table=page.getByRole("table",{name:"Monthly completion evidence in UTC",exact:true});await expect(table.getByRole("row").filter({hasText:"2026-08"})).toContainText("0.0%");await expect(table.getByRole("row").filter({hasText:"2026-06"})).toContainText("No concluded exchanges");await expect(table.getByRole("row").filter({hasText:"2026-07"})).toContainText("No eligible outcomes");await expect(table.getByRole("row").filter({hasText:"2026-11"})).toContainText("80.0%");await page.getByRole("combobox",{name:"Reporting period",exact:true}).selectOption("3");await expect(table.locator("tbody tr")).toHaveCount(3);
+  await fixture(page);await page.goto("/admin-dashboard?section=analytics");await page.getByRole("group",{name:"Monthly completion view"}).getByRole("button",{name:"Table",exact:true}).click();const table=page.getByRole("table",{name:"Monthly completion evidence in UTC",exact:true});await expect(table.getByRole("row").filter({hasText:"Aug 2026"})).toContainText("0.0%");await expect(table.getByRole("row").filter({hasText:"Jun 2026"})).toContainText("No concluded exchanges");await expect(table.getByRole("row").filter({hasText:"Jul 2026"})).toContainText("No eligible outcomes");await expect(table.getByRole("row").filter({hasText:"Nov 2026"})).toContainText("80.0%");await page.getByRole("combobox",{name:"Reporting period",exact:true}).selectOption("3");await expect(table.locator("tbody tr")).toHaveCount(3);
+  const recorded = page.getByRole("table", { name: "Monthly counts", exact: true });
+  await expect(recorded.locator("tbody tr")).toHaveCount(3);
+  await expect(recorded.getByRole("row", { name: /Nov 2026/ }).locator("td")).toHaveText(["4","0","5"]);
+  await expect(page.getByRole("region", { name: "Monthly completion rates" })).toContainText("80.0% Nov 2026");
 });
 test("assessment directory filters and pagination keep private details collapsed and versions deep-linkable",async({page},info)=>{
-  await fixture(page);await page.goto("/admin/assessments");const table=page.getByRole("table");await expect(table.locator("tbody tr")).toHaveCount(10);await expect(page.getByText("PRIVATE KEY FIXTURE",{exact:false})).toHaveCount(0);await page.getByRole("button",{name:"Next",exact:true}).click();await expect(page.getByText("Page 2 of 4",{exact:false})).toBeVisible();await page.getByLabel("Search assessment banks",{exact:true}).fill("Python");await expect(table.locator("tbody tr")).toHaveCount(3);await page.getByRole("combobox",{name:"Publication status",exact:true}).selectOption("PUBLISHED");await expect(table.locator("tbody tr")).toHaveCount(1);await page.getByRole("button",{name:"Details for Python Programming Fundamentals BASIC version 2",exact:true}).click();await expect(page).toHaveURL(/version=v-0-2/);const details=page.getByRole("region",{name:"Assessment version details",exact:true});await expect(details).toBeFocused();await expect(details).toBeInViewport();await expect(details.getByText("Passing score",{exact:true})).toBeVisible();await expect(details.getByText("80%",{exact:true})).toBeVisible();await details.getByRole("tab",{name:"Review & publication",exact:true}).click();await expect(details.getByText("b".repeat(64),{exact:false})).toBeHidden();await details.getByText("Audit details",{exact:true}).press("Enter");await expect(details.getByText("b".repeat(64),{exact:false})).toBeVisible();await expect(details).toContainText("does not establish faculty or university approval");await details.getByRole("tab",{name:"Questions",exact:true}).click();await expect(details.getByText("PRIVATE KEY FIXTURE",{exact:true})).toBeVisible();await expect(details.getByText("Correct answer",{exact:true})).toBeVisible();await expect(details.getByRole("radio")).toHaveCount(0);await expect(details.getByText("Multiple choice",{exact:true})).toBeVisible();await expect(details.getByRole("button",{name:"Previous question"})).toBeDisabled();await details.getByRole("button",{name:"Next question"}).press("Enter");await expect(details.getByRole("heading",{name:"Question 2 of 2"})).toBeVisible();await expect(details.getByRole("button",{name:"Next question"})).toBeDisabled();await details.getByRole("button",{name:"Previous question"}).click();await expect(details.getByRole("heading",{name:"Question 1 of 2"})).toBeVisible();await page.screenshot({path:info.outputPath("assessment-questions.png"),fullPage:true});await page.reload();await expect(page.getByRole("region",{name:"Assessment version details",exact:true})).toBeVisible();await page.getByRole("button",{name:"Close details",exact:true}).click();await page.goBack();await expect(page.getByRole("region",{name:"Assessment version details",exact:true})).toBeVisible();await page.screenshot({path:info.outputPath("assessments.png"),fullPage:true});
+  await fixture(page);await page.goto("/admin/assessments");const table=page.getByRole("table");await expect(table.locator("tbody tr")).toHaveCount(10);await expect(page.getByText("PRIVATE KEY FIXTURE",{exact:false})).toHaveCount(0);await page.getByRole("button",{name:"Next",exact:true}).click();await expect(page.getByText("Page 2 of 4",{exact:false})).toBeVisible();await page.getByLabel("Search assessment banks",{exact:true}).fill("Python");await expect(table.locator("tbody tr")).toHaveCount(3);await page.getByRole("combobox",{name:"Publication status",exact:true}).selectOption("PUBLISHED");await expect(table.locator("tbody tr")).toHaveCount(1);await page.getByRole("button",{name:"Details for Python Programming Fundamentals BASIC version 2",exact:true}).click();await expect(page).toHaveURL(/version=v-0-2/);const details=page.getByRole("region",{name:"Assessment version details",exact:true});await expect(details).toBeFocused();await expect(details).toBeInViewport();await expect(details.getByText("Passing score",{exact:true})).toBeVisible();await expect(details.getByText("80%",{exact:true})).toBeVisible();await details.getByRole("tab",{name:"Review & publication",exact:true}).click();await expect(details.getByText("b".repeat(64),{exact:false})).toBeHidden();await details.getByRole("button",{name:"Technical record",exact:true}).press("Enter");await expect(page.getByRole("dialog",{name:"Technical record"}).getByText("b".repeat(64),{exact:false})).toBeVisible();await page.keyboard.press("Escape");await expect(details).toContainText("does not establish faculty or university approval");await details.getByRole("tab",{name:"Questions",exact:true}).click();await expect(details.getByText("PRIVATE KEY FIXTURE",{exact:true})).toBeVisible();await expect(details.getByText("Correct answer",{exact:true})).toBeVisible();await expect(details.getByRole("radio")).toHaveCount(0);await expect(details.getByText("Multiple choice",{exact:true})).toBeVisible();await expect(details.getByRole("button",{name:"Previous question"})).toBeDisabled();await details.getByRole("button",{name:"Next question"}).press("Enter");await expect(details.getByRole("heading",{name:"Question 2 of 2"})).toBeVisible();await expect(details.getByRole("button",{name:"Next question"})).toBeDisabled();await details.getByRole("button",{name:"Previous question"}).click();await expect(details.getByRole("heading",{name:"Question 1 of 2"})).toBeVisible();await page.screenshot({path:info.outputPath("assessment-questions.png"),fullPage:true});await page.reload();await expect(page.getByRole("region",{name:"Assessment version details",exact:true})).toBeVisible();await page.getByRole("button",{name:"Close details",exact:true}).click();await page.goBack();await expect(page.getByRole("region",{name:"Assessment version details",exact:true})).toBeVisible();await page.screenshot({path:info.outputPath("assessments.png"),fullPage:true});
 });
 test("assessment retirement identifies the exact version, requires confirmation and reports failures",async({page})=>{
   const state=await fixture(page);state.failRetire=true;await page.goto("/admin/assessments?version=v-0-2");await page.getByRole("tab",{name:"Review & publication",exact:true}).click();await page.getByRole("button",{name:"Retire Version",exact:true}).click();await expect(page.getByRole("alertdialog")).toContainText("Python Programming Fundamentals · Basic · Version 2");await page.getByRole("button",{name:"Cancel",exact:true}).click();expect(state.mutations).toHaveLength(0);await page.getByRole("button",{name:"Retire Version",exact:true}).click();await page.getByRole("button",{name:"Confirm",exact:true}).click();await expect(page.getByRole("alert")).toContainText("Retirement unavailable");expect(state.mutations).toHaveLength(1);expect(state.banks[0].versions.find((v:any)=>v.id==="v-0-2").status).toBe("PUBLISHED");
 });
 test("import validates JSON and confirms DRAFT-only behavior without automatic setup",async({page})=>{
-  const state=await fixture(page);await page.goto("/admin/assessments?section=import");await page.getByText("Advanced Import Options",{exact:true}).click();await page.getByLabel("Assessment Question Data",{exact:true}).fill("{broken");await page.getByRole("button",{name:"Import Draft",exact:true}).click();await expect(page.getByRole("alert")).toContainText("Invalid question-bank JSON");expect(state.mutations).toHaveLength(0);await page.getByLabel("Assessment Question Data",{exact:true}).fill(JSON.stringify({skillId:"s-0",level:"BASIC",title:"SYNTHETIC FIXTURE ONLY",learningOutcomes:"Unreviewed synthetic test fixture",questionCount:10,passingPercent:80,durationMinutes:20,items:Array.from({length:10},(_,i)=>({kind:"MULTIPLE_CHOICE",prompt:`Synthetic test-only item ${i}`,competency:"Synthetic test fixture",rubric:"Fixture only",points:1,options:[0,1,2,3].map(n=>({text:`Fixture option ${n}`,isCorrect:n===0}))}))}));await page.getByRole("button",{name:"Import Draft",exact:true}).click();const preview=page.getByRole("alertdialog");await expect(preview).toContainText("before saving");await expect(preview.getByRole("region",{name:"Question preview"}).getByRole("listitem")).toHaveCount(10);await expect(preview.getByText("Synthetic test-only item 9",{exact:true})).toBeVisible();expect(state.mutations).toHaveLength(0);await page.getByRole("button",{name:"Confirm",exact:true}).click();await expect(
+  const state=await fixture(page);await page.goto("/admin/assessments?section=import");await page.getByText("Advanced Import Options",{exact:true}).click();await page.getByLabel("Assessment Question Data",{exact:true}).fill("{broken");await page.getByRole("button",{name:"Preview questions",exact:true}).click();await expect(page.getByRole("alert")).toContainText("Invalid question-bank JSON");expect(state.mutations).toHaveLength(0);await page.getByLabel("Assessment Question Data",{exact:true}).fill(JSON.stringify({skillId:"s-0",level:"BASIC",title:"SYNTHETIC FIXTURE ONLY",learningOutcomes:"Unreviewed synthetic test fixture",questionCount:10,passingPercent:80,durationMinutes:20,items:Array.from({length:10},(_,i)=>({kind:"MULTIPLE_CHOICE",prompt:`Synthetic test-only item ${i}`,competency:"Synthetic test fixture",rubric:"Fixture only",points:1,options:[0,1,2,3].map(n=>({text:`Fixture option ${n}`,isCorrect:n===0}))}))}));await page.getByRole("button",{name:"Preview questions",exact:true}).click();const preview=page.getByRole("alertdialog");await expect(preview).toContainText("before saving");await expect(preview.getByRole("region",{name:"Question preview"}).locator("ol > li")).toHaveCount(10);await expect(preview.getByText("Synthetic test-only item 9",{exact:true})).toBeVisible();expect(state.mutations).toHaveLength(0);await preview.getByRole("button",{name:"Import draft",exact:true}).click();await expect(
   page.getByRole("status").filter({ hasText: "Draft imported." })
 ).toContainText("unavailable to students");expect(state.mutations.map((m:any)=>m.path)).toEqual(["/api/admin/assessments/versions"]);
 });
@@ -400,8 +402,9 @@ for (const theme of ["light", "dark"]) {
     await expect(page.getByRole("region", { name: "Assessment version details", exact: true })).toBeFocused();
     await page.getByRole("tab", { name: "Review & publication", exact: true }).click();
     await expect(page.getByText("b".repeat(64), { exact: false })).toBeHidden();
-    await page.getByText("Audit details", { exact: true }).press("Enter");
-    await expect(page.getByText("b".repeat(64), { exact: false })).toBeVisible();
+    await page.getByRole("button", { name: "Technical record", exact: true }).press("Enter");
+    await expect(page.getByRole("dialog", { name: "Technical record" }).getByText("b".repeat(64), { exact: false })).toBeVisible();
+    await page.keyboard.press("Escape");
     await page.screenshot({ path: info.outputPath(`assessment-${theme}.png`), fullPage: true });
     await page.getByRole("button", { name: "Retire Version", exact: true }).click();
     await expect(page.getByRole("alertdialog")).toHaveClass(/admin-dialog/);
@@ -440,7 +443,7 @@ test("narrow-screen admin UI review",async({page},info)=>{
       await expect(addOption).toBeFocused();
       await expect(addOption).toHaveAttribute("aria-expanded", "false");
 
-      await page.getByText("Academic setup and proposed mappings",{exact:true}).click();
+      await page.getByText("Academic maintenance",{exact:true}).click();
       const initialize=page.getByRole("button",{name:"Initialize Team-Approved Programs",exact:true});
       // Exercise wider platform/font metrics without shrinking or hiding text.
       await initialize.evaluate(el=>{el.style.transition="none";el.style.fontSize="16px";});
@@ -547,8 +550,8 @@ test("academic years display ascending without mutating full, partial or first-y
   const partial=table.locator("tbody tr").filter({hasText:state.programs[1].label});await expect(partial).toContainText("1st Year, 3rd Year");
   await full.getByRole("button",{name:`Stored mapping evidence for ${state.programs[0].label}`,exact:true}).click();
   const detail=page.getByRole("region",{name:"Program mapping details",exact:true});await expect(detail).toContainText("1st Year, 2nd Year, 3rd Year, 4th Year");
-  await expect(detail).toContainText("Synthetic mapping evidence; not an institutional approval.");await detail.getByText("Audit details",{exact:true}).click();await expect(detail).toContainText("synthetic-admin");
-  await detail.getByRole("button",{name:"Close program details",exact:true}).click();await expect(detail).toHaveCount(0);
+  await expect(detail).toContainText("Synthetic mapping evidence; not an institutional approval.");await detail.getByRole("button",{name:"Technical record",exact:true}).click();await expect(page.getByRole("dialog",{name:"Technical record"})).toContainText("synthetic-admin");await page.keyboard.press("Escape");
+  await page.getByRole("dialog",{name:"Program mapping details",exact:true}).getByRole("button",{name:"Close",exact:true}).click();await expect(detail).toHaveCount(0);
   for(const code of ["BSIT","BSIHM-CA","BSIHM-HACLO"])await expect(table.locator("tbody tr").filter({has:page.getByText(code,{exact:true})})).toContainText("1st Year");
   expect(JSON.stringify(state.programs)).toBe(reviewed);expect(state.mutations).toHaveLength(0);expect(before).not.toBe(reviewed);
 });
@@ -630,15 +633,18 @@ for (const theme of ["light", "dark"]) {
     await readableContrast(page,".admin-status-plain",".admin-panel");
     const evalTrigger=row.getByRole("button",{name:/View details/});await evalTrigger.click();
     const evaluation=page.getByRole("dialog",{name:"Evaluation details",exact:true});
-    const summary=evaluation.getByText("Audit details",{exact:true});
+    const summary=evaluation.getByRole("button",{name:"Technical record",exact:true});
     await expect(evaluation.getByText(uuid,{exact:true})).toBeHidden();
     await summary.press("Enter");
-    await expect(evaluation.getByText(uuid,{exact:true})).toBeVisible();
+    const technical=page.getByRole("dialog",{name:"Technical record",exact:true});
+    await expect(technical.getByText(uuid,{exact:true})).toBeVisible();
     await page.evaluate(() => Object.defineProperty(navigator.clipboard, "writeText", { configurable:true, value: async (value:string) => { document.body.dataset.copied = value; } }));
-    await evaluation.getByRole("button",{name:"Copy Exchange ID",exact:true}).press("Enter");
+    await technical.getByRole("button",{name:"Copy Exchange ID",exact:true}).press("Enter");
     await expect(page.locator("body")).toHaveAttribute("data-copied",uuid);
     await page.screenshot({path:info.outputPath("full-exchange-id-"+theme+".png")});
     expect(state.evaluations[0].swap.id).toBe(uuid);
+    await page.keyboard.press("Escape");
+    await expect(summary).toBeFocused();
     await page.keyboard.press("Escape");
     await expect(evalTrigger).toBeFocused();
     await page.getByLabel("Validation status",{exact:true}).selectOption("UNVALIDATED");await expect(table.locator("tbody tr")).toHaveCount(1);await expect(table.locator(".admin-status-plain")).toHaveText("Not validated");await expect(table.locator(".admin-status-plain svg")).toHaveCount(0);
@@ -663,3 +669,67 @@ for (const theme of ["light", "dark"]) {
     expect(state.mutations).toHaveLength(0);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   });
 }
+
+test("student activity updates an open detail view and remains separate from access status", async ({ page }, info) => {
+  const state = await fixture(page);
+  const student = state.users.find((row: { id: string }) => row.id === "u-1");
+  const now = new Date("2026-12-08T09:00:00Z");
+  await page.clock.install({ time: now });
+  let activity = "ONLINE";
+  let lastSeenAt = new Date(now.getTime() - 10_000).toISOString();
+  const activityFilters: string[] = [];
+  let polls = 0;
+  let tracking = true;
+  await page.route("**/api/admin/users?*", route => {
+    const filter = new URL(route.request().url()).searchParams.get("activity") ?? "";
+    activityFilters.push(filter);
+    const users = !filter || filter === activity ? [{ ...student, activity, lastSeenAt }] : [];
+    return route.fulfill({ json: { users, page: 1, pageSize: 20, total: users.length, presenceAvailable: true } });
+  });
+  await page.route("**/api/admin/student-presence?*", route => {
+    polls++;
+    if (!tracking) return route.fulfill({ json: { presenceAvailable: false, activities: {} } });
+    return route.fulfill({ json: { presenceAvailable: true, activities: { [student.id]: { activity, lastSeenAt } } } });
+  });
+  await page.goto("/admin-dashboard?section=students");
+  const directory = page.getByRole("region", { name: "Account directory" });
+  await expect(directory.getByRole("cell", { name: "Online", exact: true })).toBeVisible();
+  await directory.getByRole("button", { name: "View details for Synthetic Account 1" }).click();
+  const panel = page.getByRole("dialog", { name: "Synthetic Account 1" });
+  await expect(panel.getByText("Active", { exact: true })).toBeVisible();
+  tracking = false;
+  await page.clock.fastForward(30_000);
+  await expect(panel.getByText("Unavailable", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Active", { exact: true })).toBeVisible();
+  tracking = true;
+  activity = "OFFLINE";
+  lastSeenAt = new Date(now.getTime() - 2 * 60_000).toISOString();
+  await page.clock.fastForward(30_000);
+  await expect.poll(() => polls).toBe(2);
+  await expect(panel.getByText("Offline", { exact: true })).toBeVisible();
+  await expect(panel.getByText(/Last seen/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("student-activity.png"), fullPage: true });
+  await expect(panel.getByText("Active", { exact: true })).toBeVisible();
+  await panel.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(directory.getByRole("button", { name: "View details for Synthetic Account 1" })).toBeFocused();
+  await directory.getByRole("combobox", { name: "Activity", exact: true }).selectOption("ONLINE");
+  await expect(directory.getByText("No accounts match these filters.")).toBeVisible();
+  expect(activityFilters.at(-1)).toBe("ONLINE");
+  activity = "ONLINE";
+  lastSeenAt = new Date(now.getTime() + 90_000).toISOString();
+  await page.clock.fastForward(30_000);
+  await expect(directory.getByRole("cell", { name: "Online", exact: true })).toBeVisible();
+  await expect(directory.getByRole("combobox", { name: "Activity", exact: true })).toHaveValue("ONLINE");
+  const trigger = directory.getByRole("button", { name: "View details for Synthetic Account 1" });
+  await trigger.click();
+  const searchesBeforePoll = activityFilters.length;
+  activity = "OFFLINE";
+  await page.clock.fastForward(30_000);
+  await expect(panel.getByText("Offline", { exact: true })).toBeVisible();
+  expect(activityFilters).toHaveLength(searchesBeforePoll);
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await page.clock.fastForward(30_000);
+  await expect(directory.getByText("No accounts match these filters.")).toBeVisible();
+  expect(state.mutations).toHaveLength(0);
+});

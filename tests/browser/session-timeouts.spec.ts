@@ -1,8 +1,8 @@
 import { test, expect, BrowserContext, Page } from "@playwright/test";
 
-async function fixture(context: BrowserContext, role: "USER" | "ADMIN" = "USER") {
+async function fixture(context: BrowserContext, role: "USER" | "ADMIN" = "USER", trackPresence = false) {
   const idle = (role === "ADMIN" ? 15 : 30) * 60_000;
-  const state = { now: Date.now(), last: Date.now(), absolute: Date.now() + (role === "ADMIN" ? 4 : 8) * 3600_000, activity: 0, status: 0, chat: 0, revoked: false, unavailable: false, attemptEnds: Date.now() + 45 * 60_000 };
+  const state = { now: Date.now(), last: Date.now(), absolute: Date.now() + (role === "ADMIN" ? 4 : 8) * 3600_000, activity: 0, heartbeats: 0, status: 0, chat: 0, revoked: false, unavailable: false, attemptEnds: Date.now() + 45 * 60_000 };
   state.last = state.now;
   await context.addInitScript(({ role }) => {
     if (!sessionStorage.getItem("fixture-initialized")) {
@@ -23,7 +23,16 @@ async function fixture(context: BrowserContext, role: "USER" | "ADMIN" = "USER")
     if (state.unavailable) return route.abort();
     if (expired()) return route.fulfill({ status: 401, json: { error: "Synthetic session expired" } });
     if (path === "/api/profile") return route.fulfill({ json: { id: "owner", role, name: "Synthetic Owner", email: "ownerlag@fixture.test", avatarUrl: null, offeredSkills: [], wantedSkills: [], metrics: {} } });
-    if (path === "/api/auth/session-status") { state.status++; return route.fulfill({ json: timing() }); }
+    if (path === "/api/auth/session-status") {
+      state.status++;
+      return route.fulfill({ json: { ...timing(), studentPresence: trackPresence } });
+    }
+    if (path === "/api/auth/student-presence") {
+      expect(route.request().method()).toBe("POST");
+      expect(route.request().postDataJSON()).toEqual({});
+      state.heartbeats++;
+      return route.fulfill({ status: 204 });
+    }
     if (path === "/api/auth/session-activity") {
       expect(Object.keys(route.request().postDataJSON())).toEqual(["interaction"]);
       state.activity++; state.last = state.now; return route.fulfill({ json: timing() });
@@ -84,6 +93,22 @@ test("chat/status polling and reload do not renew idle time; expiry clears chat 
   expect(f.state.activity).toBe(beforeExpiry);
   await expect(page.getByText("Synthetic private message")).toHaveCount(0);
   const requests=f.state.chat;await f.advance(page,10_000);expect(f.state.chat).toBe(requests);
+});
+
+test("automatic presence confirmation never renews student session deadlines", async ({ page, context }) => {
+  const f = await fixture(context, "USER", true);
+  await page.clock.install();
+  await page.goto("/dashboard");
+  await expect.poll(() => f.state.heartbeats).toBe(1);
+  const { last, absolute } = f.state;
+  await f.advance(page, 30_000);
+  await expect.poll(() => f.state.heartbeats).toBe(2);
+  expect(f.state.activity).toBe(0);
+  expect(f.state.last).toBe(last);
+  expect(f.state.absolute).toBe(absolute);
+  await f.advance(page, f.idle - 30_000);
+  await expect(page).toHaveURL(/\/login$/);
+  expect(f.state.activity).toBe(0);
 });
 
 test("activity in another tab resynchronizes deadlines; manual logout ends both tabs", async ({ page, context }) => {

@@ -1,3 +1,4 @@
+import { validateBankInput } from "../../../knoxite-backend/services/bankValidation";
 import { Plus, BookOpen, ChevronDown } from "lucide-react";
 import { descendingAcademicYears } from "@/app/lib/academicDisplay";
 import { AssessmentSkillPicker } from "@/app/components/admin/AssessmentSkillPicker";
@@ -11,6 +12,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api } from "@/app/lib/api";
 import { Button } from "@/app/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/components/ui/tabs";
 const blank = {
   skillId: "",
   level: "BASIC",
@@ -25,16 +27,20 @@ type Panel = "option" | "mappings" | "department" | "years" | "guide" | "advance
 export default function AssessmentAdminPage() {
   const [panels,setPanels]=useState<Record<Panel,boolean>>({option:false,mappings:false,department:false,years:false,guide:false,advanced:false});
   const panelRefs=useRef<Partial<Record<Panel,HTMLButtonElement|null>>>({});
-  function toggle(name:Panel){setPanels(old=>({...old,[name]:!old[name]}));}
-  function close(name:Panel){setPanels(old=>({...old,[name]:false}));panelRefs.current[name]?.focus();}
+  const rowActions = useRef<Partial<Record<Panel, HTMLElement>>>({});
+  function toggle(name:Panel){delete rowActions.current[name];setPanels(old=>({...old,[name]:!old[name]}));}
+  function close(name:Panel){setPanels(old=>({...old,[name]:false}));if (name === "mappings" || name === "guide" || name === "advanced") panelRefs.current[name]?.focus();}
   function panelButton(name:Panel,label:string,primary=false){return <Button type="button" size="sm" variant={primary?"default":"outline"} ref={node=>{panelRefs.current[name]=node;}} aria-expanded={panels[name]} aria-controls={`admin-${name}-panel`} className={`h-auto min-h-9 w-fit max-w-full whitespace-normal text-left ${primary?"bg-blue-600 text-white hover:bg-blue-700":""}`} onClick={()=>toggle(name)}>{name==="option"?<Plus className="size-4" aria-hidden="true"/>:name==="guide"?<BookOpen className="size-4" aria-hidden="true"/>:name==="advanced"?<ChevronDown className="size-4" aria-hidden="true"/>:null}{label}</Button>;}
-  function closeButton(name:Panel,label:string){return <Button type="button" size="sm" variant="ghost" aria-label={`Close ${label}`} onClick={()=>close(name)}>Close</Button>;}
+  function closeButton(name:Panel,label:string){return <Button type="button" size="sm" variant="ghost" aria-label={`Close ${label}`} onClick={()=>close(name)}>{name === "mappings" ? "Close" : "Cancel"}</Button>;}
   const [params]=useSearchParams();
   const section=["academic","reports","import"].includes(params.get("section")||"")?params.get("section")!:"directory";
   const [loading,setLoading]=useState(true),[ready,setReady]=useState(false),[importCandidate,setImportCandidate]=useState<any>(null),[programSearch,setProgramSearch]=useState("");
   const programDetail=useAdminDetail<string>();
   const selectedProgramId=programDetail.selected;
   const [updated,setUpdated]=useState<string>();
+  const [academicView, setAcademicView] = useState("programs");
+  const [fileName, setFileName] = useState("");
+  const [importLevel, setImportLevel] = useState("BASIC");
   const loadSequence=useRef(0),actionLock=useRef(false);
 
   const [academicData, setAcademicData] = useState<{
@@ -110,10 +116,35 @@ export default function AssessmentAdminPage() {
       setError("Choose a catalog skill and supply a Basic or Advanced bank with at least one question prompt.");
       return false;
     }
+    try {
+      if (parsed.requireEmptyBank === true) {
+        if (parsed.level !== "BASIC") throw new Error("Importing into an empty bank supports Basic only.");
+        const { requireEmptyBank, ...input } = parsed;
+        validateBankInput(input);
+      } else validateBankInput(parsed);
+    }
+    catch (problem) {
+      setError(problem instanceof Error ? problem.message : "Check the format and number of questions before importing.");
+      return false;
+    }
     setImportCandidate(parsed);
     setError("");
     return true;
   }
+  function editProgram(what: "department" | "years", program: any, trigger: HTMLButtonElement) {
+    rowActions.current[what] = trigger;
+    if (what === "department") {
+      setMapping({ programId: program.id, departmentId: program.department?.id ?? "", validationNotes: "", officiallyConfirmed: false });
+    } else {
+      setYearProgram({ programId: program.id, yearLevelIds: program.yearLevels.map((year: any) => year.id) });
+    }
+    setPanels(current => ({ ...current, [what]: true }));
+  }
+  function restoreEditFocus(panel: "department" | "years", event: Event) {
+    const trigger = rowActions.current[panel] ?? panelRefs.current[panel];
+    if (trigger?.isConnected) { event.preventDefault(); trigger.focus({ preventScroll: true }); }
+  }
+
   const inputClass =
     "w-full rounded-lg border border-slate-300 bg-white p-2 dark:border-slate-700 dark:bg-slate-900";
   return <AdminShell title={section==="academic"?"Academic Configuration":section==="reports"?"Reports":"Assessment Management"}>
@@ -127,8 +158,8 @@ export default function AssessmentAdminPage() {
             Import questions
           </h2>
           <p className="text-sm">Choose a skill, add question data, and preview the questions before importing a draft.</p>
-          <details>
-          <summary className="cursor-pointer">Catalog setup</summary>
+          <details className="border-b border-[var(--admin-line)] pb-2">
+          <summary className="cursor-pointer">Catalog maintenance</summary>
           <AdminConfirm label="Set Up Skill Catalog" title="Initialize missing canonical skill records?" description="This setup adds or reuses canonical skills. It does not create banks, review approvals or tiers." disabled={busy} onConfirm={() => action(
             () => api("/admin/skill-catalog/initialize", { method: "POST", body: "{}" }),
             "Preset skills added or reused. Existing skills and assessment history were retained.",
@@ -146,7 +177,15 @@ export default function AssessmentAdminPage() {
             </p>
           </div></div>
           <form onSubmit={e=>e.preventDefault()} className="space-y-3">
-            <label className="grid max-w-md gap-1 text-sm font-medium">Choose a question file
+            <label className="grid max-w-md gap-1 text-sm font-medium">Assessment level
+              <select value={importLevel} onChange={event => {
+                const next = event.target.value;
+                setImportLevel(next);
+                try { const value = JSON.parse(json); if (value && typeof value === "object" && !Array.isArray(value)) setJson(JSON.stringify({ ...value, level: next }, null, 2)); }
+                catch { /* Keep invalid text available for correction. */ }
+              }}><option value="BASIC">Basic</option><option value="ADVANCED">Advanced</option></select>
+            </label>
+            <label className="grid max-w-md gap-1 text-sm font-medium rounded-lg border border-dashed border-[var(--admin-line)] p-3">Choose a question file
               <input type="file" accept=".json,application/json" onChange={async event => {
                 const input = event.currentTarget;
                 const file = input.files?.[0];
@@ -156,11 +195,14 @@ export default function AssessmentAdminPage() {
                 try {
                   const contents = await file.text();
                   setJson(contents);
+                  setFileName(file.name);
+                  try { const level = JSON.parse(contents)?.level; if (level === "BASIC" || level === "ADVANCED") setImportLevel(level); }
+                  catch { /* The preview step reports malformed files. */ }
                   setError("");
-                  setPanels(old => ({ ...old, advanced: true }));
                 } catch { setError("The question file could not be opened. Choose another file or paste the data."); }
               }}/>
             </label>
+            {fileName && <p className="admin-record-caption [overflow-wrap:anywhere]" role="status">File selected: {fileName}</p>}
             <div className="space-y-2">{panelButton("advanced","Advanced Import Options")}<div id="admin-advanced-panel" role="region" aria-label="Advanced Import Options" hidden={!panels.advanced} className="space-y-3 pt-4">
             <label htmlFor="bank-json" className="block font-semibold">
               Assessment Question Data
@@ -169,17 +211,30 @@ export default function AssessmentAdminPage() {
               id="bank-json"
               className={`${inputClass} min-h-72 font-mono text-sm`}
               value={json}
-              onChange={(e) => setJson(e.target.value)}
+              onChange={(e) => {
+                const value = e.target.value;
+                setJson(value);
+                try {
+                  const level = JSON.parse(value)?.level;
+                  if (level === "BASIC" || level === "ADVANCED") setImportLevel(level);
+                } catch { /* Keep the text while the administrator edits it. */ }
+              }}
               spellCheck={false}
             />
             </div></div>
-            <AdminConfirm label="Import Draft" disabled={busy} beforeOpen={prepareImport}
+            <AdminConfirm label="Preview questions" confirmLabel="Import draft" disabled={busy} beforeOpen={prepareImport}
               title={`Preview draft for ${skills.find(s=>s.id===importCandidate?.skillId)?.name ?? "the selected skill"}`}
               description="The server validates the draft before saving. Students can take it after a recorded review and separate publication."
               preview={importCandidate && <section aria-label="Question preview" className="min-w-0 space-y-2 text-sm">
                 <p>{importCandidate.level === "BASIC" ? "Basic" : "Advanced"} · {importCandidate.items.length} questions in the pool</p>
                 <ol className="list-decimal space-y-2 pl-6 [overflow-wrap:anywhere]">
-                  {importCandidate.items.map((item:{prompt:string}, index:number) => <li key={index}>{item.prompt}</li>)}
+                  {importCandidate.items.map((item: { prompt: string; options?: { text?: string; isCorrect?: boolean }[] }, index: number) =>
+                    <li key={index} className="rounded-lg border border-[var(--admin-line)] p-2">
+                      <p className="font-medium">{item.prompt}</p>
+                      {Array.isArray(item.options) && <ul className="mt-1 space-y-1">
+                        {item.options.map((option, optionIndex) => <li key={optionIndex}>{option?.text ?? "Option unavailable"}{option?.isCorrect === true && <span className="ml-2 font-semibold text-emerald-700 dark:text-emerald-300">Correct answer</span>}</li>)}
+                      </ul>}
+                    </li>)}
                 </ol>
               </section>}
               onConfirm={()=>action(()=>api("/admin/assessments/versions",{method:"POST",body:JSON.stringify(importCandidate)}),"Draft imported. It remains unavailable to students until validated and published.")}/>
@@ -187,12 +242,7 @@ export default function AssessmentAdminPage() {
         </section>
 )}
       {section==="academic"&&<div className="space-y-5">        <section className="admin-panel space-y-4">
-          <h2 className="text-xl font-semibold">Official academic options</h2>
-          <p className="text-sm">
-            Use the institution's approved department and year-level names and
-            stable codes. Empty lists remain unavailable rather than receiving
-            guessed values.
-          </p>
+          <h2 className="text-xl font-semibold">Academic catalog</h2>
           <div className="space-y-2">{panelButton("option","Add Academic Option",true)}<AdminDetailPanel compact open={panels.option} close={()=>close("option")} restoreFocus={event=>{event.preventDefault();panelRefs.current.option?.focus({preventScroll:true});}} title="Academic Option" description="Add an official department or year level."><div id="admin-option-panel" role="region" aria-label="Academic Option" className="space-y-3">{error && <p role="alert" className="admin-error">{error}</p>}{notice && <p role="status">{notice}</p>}
           <form
             className="grid gap-3"
@@ -267,15 +317,33 @@ export default function AssessmentAdminPage() {
           </div></AdminDetailPanel></div>
         </section>
         <section className="admin-panel space-y-4">
-          <h2 className="text-xl font-semibold">
-            College programs and department mapping
-          </h2>
-          <p className="text-sm">
-            Review the stored department mapping and permitted years for each
-            program. Recorded validation and provisional status are shown
-            separately; the original team draft is available below.
-          </p>
-          <details><summary>Academic setup and proposed mappings</summary><div className="space-y-3">          {academicData.provisionalDraft && (
+          <h2 className="text-xl font-semibold">Programs and academic options</h2>
+          <Tabs value={academicView} onValueChange={setAcademicView}>
+            <TabsList aria-label="Academic catalog sections"><TabsTrigger value="programs">Programs</TabsTrigger><TabsTrigger value="departments">Departments</TabsTrigger><TabsTrigger value="years">Year levels</TabsTrigger></TabsList>
+            <TabsContent value="departments" className="pt-3"><ul className="admin-version-history">
+              {academicData.departments.map(department => <li key={department.id} className="py-2">{department.name}{department.isActive === false && <span className="ml-2 admin-record-caption">Archived</span>}</li>)}
+            </ul>{!academicData.departments.length && <p>No departments are available.</p>}</TabsContent>
+            <TabsContent value="years" className="pt-3"><ul className="admin-version-history">
+              {descendingAcademicYears(academicData.yearLevels).reverse().map(year => <li key={year.id} className="py-2">{year.name}</li>)}
+            </ul>{!academicData.yearLevels.length && <p>No year levels are available.</p>}</TabsContent>
+          <TabsContent value="programs" className="space-y-3"><label className="block text-sm">Search academic programs<input type="search" value={programSearch} onChange={e=>setProgramSearch(e.target.value)}/></label>
+          <div className="admin-scroll" tabIndex={0} aria-label="Scrollable academic program directory">
+            <table className="admin-table admin-responsive-table" role="table">
+              <caption className="sr-only">Academic program directory</caption>
+              <thead role="rowgroup"><tr role="row"><th scope="col">Program</th><th scope="col">College / department</th><th scope="col">Allowed years</th><th scope="col">Mapping status</th><th scope="col">Actions</th></tr></thead>
+              <tbody role="rowgroup">{academicData.programs.filter(p=>`${p.code} ${p.label} ${p.department?.name||""}`.toLowerCase().includes(programSearch.toLowerCase())).map(p=><tr role="row" key={p.id}>
+                <td role="cell"><strong>{p.label}</strong>{p.code.replace(/[\s_-]/g, "").toLowerCase() !== p.label.replace(/[\s_-]/g, "").toLowerCase() && <p className="admin-record-caption">{p.code}</p>}</td>
+                <td role="cell" data-label="College / department">{p.department?.name||"Not assigned"}</td>
+                <td role="cell" data-label="Allowed years">{descendingAcademicYears(p.yearLevels).reverse().map((y:any)=>y.name).join(", ")||"Not configured"}</td>
+                <td role="cell" data-label="Mapping status"><AdminStatus plain indicator={p.mappingValidatedAt?"check":"dot"} status={p.mappingValidatedAt?"Validation recorded":p.department?"Provisional":"Not recorded"}/>{!p.mappingValidatedAt&&<p className="admin-record-caption">Excluded from WRMR</p>}</td>
+                <td role="cell"><Button type="button" variant="outline" size="sm" aria-label={`Stored mapping evidence for ${p.label}`} aria-expanded={selectedProgramId===p.id} onClick={event=>programDetail.inspect(p.id,event.currentTarget)}>View details</Button>
+                  <Button type="button" variant="ghost" size="sm" aria-label={`Edit mapping for ${p.label}`} onClick={event => editProgram("department", p, event.currentTarget)}>Edit mapping</Button>
+                  <Button type="button" variant="ghost" size="sm" aria-label={`Manage years for ${p.label}`} onClick={event => editProgram("years", p, event.currentTarget)}>Manage year levels</Button></td>
+              </tr>)}</tbody>
+            </table>
+          </div></TabsContent>
+          </Tabs>
+          <details><summary>Academic maintenance</summary><div className="space-y-3">          {academicData.provisionalDraft && (
             <div className="space-y-2">{panelButton("mappings","Review Mappings")}<div id="admin-mappings-panel" role="region" aria-label="Proposed Mappings" hidden={!panels.mappings} className="space-y-3 pt-4">
               <p className="my-2 text-sm">
                 {academicData.provisionalDraft.source}
@@ -331,24 +399,10 @@ export default function AssessmentAdminPage() {
             Initialize Team-Approved Programs
           </Button>
 </div></details>
-          <h3>Programs</h3><label className="block text-sm">Search academic programs<input type="search" value={programSearch} onChange={e=>setProgramSearch(e.target.value)}/></label>
-          <div className="admin-scroll" tabIndex={0} aria-label="Scrollable academic program directory">
-            <table className="admin-table admin-responsive-table" role="table">
-              <caption className="sr-only">Academic program directory</caption>
-              <thead role="rowgroup"><tr role="row"><th scope="col">Program</th><th scope="col">College / department</th><th scope="col">Allowed years</th><th scope="col">Mapping status</th><th scope="col">Evidence</th></tr></thead>
-              <tbody role="rowgroup">{academicData.programs.filter(p=>`${p.code} ${p.label} ${p.department?.name||""}`.toLowerCase().includes(programSearch.toLowerCase())).map(p=><tr role="row" key={p.id}>
-                <td role="cell"><strong>{p.label}</strong></td>
-                <td role="cell" data-label="College / department">{p.department?.name||"Not assigned"}</td>
-                <td role="cell" data-label="Allowed years">{descendingAcademicYears(p.yearLevels).reverse().map((y:any)=>y.name).join(", ")||"Not configured"}</td>
-                <td role="cell" data-label="Mapping status"><AdminStatus plain indicator={p.mappingValidatedAt?"check":"dot"} status={p.mappingValidatedAt?"Validation recorded":p.department?"Provisional":"Not recorded"}/>{!p.mappingValidatedAt&&<p className="admin-record-caption">Excluded from WRMR</p>}</td>
-                <td role="cell"><Button type="button" variant="outline" size="sm" aria-label={`Stored mapping evidence for ${p.label}`} aria-expanded={selectedProgramId===p.id} onClick={event=>programDetail.inspect(p.id,event.currentTarget)}>View details</Button></td>
-              </tr>)}</tbody>
-            </table>
-          </div>
-          <AdminDetailPanel open={!!selectedProgram} close={programDetail.close} restoreFocus={programDetail.restoreFocus} title="Program mapping details" description="Department, eligible years and recorded review">{selectedProgram&&<section aria-label="Program mapping details" className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{selectedProgram.label}</h3><Button type="button" variant="ghost" size="sm" onClick={programDetail.close}>Close program details</Button></div><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt>College / department</dt><dd>{selectedProgram.department?.name||"Not assigned"}</dd></div><div><dt>Eligible year levels</dt><dd>{descendingAcademicYears(selectedProgram.yearLevels).reverse().map((y:any)=>y.name).join(", ")||"Not configured"}</dd></div><div><dt>Mapping status</dt><dd>{selectedProgram.mappingValidatedAt?"Validation recorded":selectedProgram.department?"Provisional":"Not recorded"}</dd></div><div><dt>Validation date</dt><dd>{selectedProgram.mappingValidatedAt?<AdminDate value={selectedProgram.mappingValidatedAt}/>:"Not recorded"}</dd></div></dl><p className="text-sm">Recorded evidence is shown as stored; this view does not establish university approval.</p><pre className="whitespace-pre-wrap break-words text-sm">{selectedProgram.mappingNotes||"No mapping evidence supplied."}</pre><p className="text-sm">Reviewed by {selectedProgram.mappingValidatedByName || (selectedProgram.mappingValidatedAt ? "Administrator name unavailable" : "—")}</p><AuditDetails references={[{label:"Program ID",value:selectedProgram.id},{label:"Mapping version",value:String(selectedProgram.mappingVersion ?? "")},{label:"Reviewer ID",value:selectedProgram.mappingValidatedById}]} /></section>}</AdminDetailPanel>
+          <AdminDetailPanel compact open={!!selectedProgram} close={programDetail.close} restoreFocus={programDetail.restoreFocus} title="Program mapping details" description="Department, eligible years and recorded review">{selectedProgram&&<section aria-label="Program mapping details" className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{selectedProgram.label}</h3></div><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt>College / department</dt><dd>{selectedProgram.department?.name||"Not assigned"}</dd></div><div><dt>Eligible year levels</dt><dd>{descendingAcademicYears(selectedProgram.yearLevels).reverse().map((y:any)=>y.name).join(", ")||"Not configured"}</dd></div><div><dt>Mapping status</dt><dd>{selectedProgram.mappingValidatedAt?"Validation recorded":selectedProgram.department?"Provisional":"Not recorded"}</dd></div><div><dt>Validation date</dt><dd>{selectedProgram.mappingValidatedAt?<AdminDate value={selectedProgram.mappingValidatedAt}/>:"Not recorded"}</dd></div></dl><p className="text-sm">Recorded evidence is shown as stored; this view does not establish university approval.</p><pre className="whitespace-pre-wrap break-words text-sm">{selectedProgram.mappingNotes||"No mapping evidence supplied."}</pre><p className="text-sm">Reviewed by {selectedProgram.mappingValidatedByName || (selectedProgram.mappingValidatedAt ? "Administrator name unavailable" : "—")}</p><AuditDetails references={[{label:"Program ID",value:selectedProgram.id},{label:"Mapping version",value:String(selectedProgram.mappingVersion ?? "")},{label:"Reviewer ID",value:selectedProgram.mappingValidatedById}]} /></section>}</AdminDetailPanel>
           <h3 className="text-lg font-semibold">Departments and year levels</h3>
           <div className="flex flex-wrap gap-3">{panelButton("department","Change Department")}{panelButton("years","Manage Year Levels")}</div>
-          <AdminDetailPanel open={panels.department} close={()=>close("department")} restoreFocus={event=>{event.preventDefault();panelRefs.current.department?.focus({preventScroll:true});}} title="Change Department" description="Review and record the program’s department mapping."><div id="admin-department-panel" role="region" aria-label="Change Department" className="space-y-3 pt-4">{error && <p role="alert" className="admin-error">{error}</p>}{notice && <p role="status">{notice}</p>}<h4 className="font-semibold">Change Department</h4>
+          <AdminDetailPanel compact open={panels.department} close={()=>close("department")} restoreFocus={event => restoreEditFocus("department", event)} title="Change Department" description="Review and record the program’s department mapping."><div id="admin-department-panel" role="region" aria-label="Change Department" className="space-y-3 pt-4">{error && <p role="alert" className="admin-error">{error}</p>}{notice && <p role="status">{notice}</p>}
           <form
             className="space-y-3"
             onSubmit={(e) => {
@@ -407,7 +461,7 @@ export default function AssessmentAdminPage() {
               </select>
             </label>
             <label className="block">
-              Official mapping evidence
+              Source or reference
               <textarea
                 required
                 className={inputClass}
@@ -432,6 +486,8 @@ export default function AssessmentAdminPage() {
               I have confirmed this mapping with an official institutional
               source.
             </label>
+            <div className="flex flex-wrap justify-end gap-2">
+            {closeButton("department","Change Department")}
             <Button disabled={busy}>Save Confirmed Mapping</Button>
             <Button
               type="button"
@@ -463,11 +519,10 @@ export default function AssessmentAdminPage() {
               }
             >
               Save as Provisional
-            </Button>
-          </form>
-          {closeButton("department","Change Department")}</div></AdminDetailPanel>
+            </Button></div>
+          </form></div></AdminDetailPanel>
           <p className="text-sm text-slate-600 dark:text-slate-300">BSIT, BSIHM-CA and BSIHM-HACLO intentionally remain first-year-only. Viewing this workspace does not change mappings or year levels; changes require the existing approval process.</p>
-          <AdminDetailPanel open={panels.years} close={()=>close("years")} restoreFocus={event=>{event.preventDefault();panelRefs.current.years?.focus({preventScroll:true});}} title="Manage Year Levels" description="Choose the year levels the program may offer."><div id="admin-years-panel" role="region" aria-label="Manage Year Levels" className="space-y-3 pt-4">{error && <p role="alert" className="admin-error">{error}</p>}{notice && <p role="status">{notice}</p>}<h4 className="font-semibold">Manage Year Levels</h4>
+          <AdminDetailPanel compact open={panels.years} close={()=>close("years")} restoreFocus={event => restoreEditFocus("years", event)} title="Manage Year Levels" description="Choose the year levels the program may offer."><div id="admin-years-panel" role="region" aria-label="Manage Year Levels" className="space-y-3 pt-4">{error && <p role="alert" className="admin-error">{error}</p>}{notice && <p role="status">{notice}</p>}
           <form
             className="space-y-3"
             onSubmit={(e) => {
@@ -530,9 +585,8 @@ export default function AssessmentAdminPage() {
                 </label>
               ))}
             </div>
-            <Button disabled={busy}>Save Program Year Levels</Button>
-          </form>
-          {closeButton("years","Manage Year Levels")}</div></AdminDetailPanel>
+            <div className="flex flex-wrap justify-end gap-2">{closeButton("years","Manage Year Levels")}<Button disabled={busy}>Save Program Year Levels</Button></div>
+          </form></div></AdminDetailPanel>
         </section>
 </div>}
       {section==="reports"&&<AdminReports reports={reports} busy={busy} error={error} notice={notice} action={action}/>}

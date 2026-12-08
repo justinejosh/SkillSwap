@@ -1,3 +1,4 @@
+import { confirmStudentPresence, presenceAvailable } from "../services/studentPresence";
 import {
   academicOptions,
   validateAcademicSelection,
@@ -422,8 +423,18 @@ export function authRouter(
     if ("suspension" in result) { res.status(403).json({ error: "Your account access is suspended.", details: { code: "ACCOUNT_SUSPENDED", suspension: result.suspension } }); return; }
     res.json(result);
   }));
-  router.get("/session-status", auth, (req, res) => {
-    res.json(req.sessionTiming ?? { enabled: false });
+  router.get("/session-status", auth, async (req, res) => {
+    const studentPresence = req.userRole === "USER" && await presenceAvailable(db);
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ ...(req.sessionTiming ?? { enabled: false }), ...(studentPresence ? { studentPresence } : {}) });
+  });
+  router.post("/student-presence", auth, requireStudent, async (req, res) => {
+    if (!config.origins.includes(req.get("Origin") || ""))
+      throw new HttpError(403, "Use the configured Knoxite application.");
+    onlyKeys(req.body, []);
+    if (!await presenceAvailable(db)) throw new HttpError(503, "Student activity is unavailable.");
+    await confirmStudentPresence(db, config, actor(req), req.sessionId!, req.sessionTokenVersion!);
+    res.status(204).end();
   });
   router.post("/session-activity", auth, async (req, res) => {
     if (!timeoutsEnabled(config)) throw new HttpError(404, "Session activity is not enabled.");

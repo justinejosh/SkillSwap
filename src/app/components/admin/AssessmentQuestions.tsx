@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, LockKeyhole } from "lucide-react";
 import { Button } from "../ui/button";
+import { AuditDetails } from "./AdminUI";
 
 type Question = {
   kind?: string; prompt?: string; competency?: string; rubric?: string; explanation?: string; points?: number;
@@ -39,6 +40,6 @@ export function AssessmentQuestions({ items }: { items: unknown }) {
         <Button type="button" disabled={position === items.length - 1} onClick={() => setIndex(position + 1)}>Next question</Button>
       </div>
     </article>
-    <details><summary>Technical details</summary><pre>{JSON.stringify(question, null, 2)}</pre></details>
+    <AuditDetails references={[]}><pre className="whitespace-pre-wrap [overflow-wrap:anywhere]">{JSON.stringify(question, null, 2)}</pre></AuditDetails>
   </section>;
 }
