@@ -465,7 +465,7 @@ export default function ChatPage() {
   }
 
   const header = (
-    <div className="flex-none pt-4 px-4 sm:px-6 z-30">
+    <div className="knoxite-chat-header flex-none pt-4 px-4 sm:px-6 z-30">
       <header className="knoxite-student-header max-w-7xl mx-auto">
         <div className="flex items-center gap-2.5">
           <Button
@@ -646,10 +646,10 @@ export default function ChatPage() {
                   </div>
                 </CardHeader>
 
-                {selectedPartner.status === "CONFIRMED" && <div className="min-h-0 max-h-[17%] shrink overflow-y-auto px-3 pt-2 [&>aside]:p-2 [&>aside]:text-xs [&>aside]:leading-4">
+                {selectedPartner.status === "CONFIRMED" && <div className="knoxite-chat-guide min-h-0 max-h-[17%] shrink overflow-y-auto px-3 pt-2 [&>aside]:p-2 [&>aside]:text-xs [&>aside]:leading-4">
                   <ExchangeGuide userId={currentUser.id} candidates={[{ id: "chat:" + threadId, text: "Plan sessions here. After each session, confirm in Swap Tracking. Your partner confirms independently.", href: "/swap-details/" + encodeURIComponent(threadId), action: "View Swap Tracking" }]} />
                 </div>}
-                <CardContent className="flex-1 overflow-hidden p-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
+                <CardContent className="knoxite-chat-history flex-1 overflow-hidden p-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
                   <div key={threadId} ref={scrollRef} role="region" aria-label="Conversation messages" tabIndex={0} onScroll={rememberScroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [overflow-anchor:none]">
                     <div className="p-4 sm:p-5 space-y-2.5">
                       {selectedPartner.closed && <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950/50 dark:text-blue-100">This exchange has ended. Previous messages are available to read.</p>}
@@ -679,7 +679,7 @@ export default function ChatPage() {
                   {newMessages && <Button type="button" variant="ghost" className="self-center shrink-0" onClick={jumpToLatest}>Jump to latest messages</Button>}
                 </CardContent>
 
-                <div className="border-t border-slate-200/80 dark:border-slate-800 p-3 md:p-4 bg-white dark:bg-slate-900 flex-none">
+                <div className="knoxite-chat-composer border-t border-slate-200/80 dark:border-slate-800 p-3 md:p-4 bg-white dark:bg-slate-900 flex-none">
                   {selectedPartner.closed ? <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="flex items-center gap-2 text-sm font-medium"><LockKeyhole className="size-4" aria-hidden="true" />Conversation closed</p>
                     <Button variant="outline" className={secondaryButtonClass}

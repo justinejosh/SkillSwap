@@ -169,19 +169,22 @@ test("Chat composition keeps newlines and rejected drafts at all requested width
   await expect(log.getByText(draft)).toBeInViewport();
   await page.setViewportSize({ width: 320, height: 420 });
   await input.fill("A draft at 320px");
-  await expect(send).toBeInViewport();
-  await expect(send).toBeEnabled();
-  await expect.poll(async () => (await log.boundingBox())!.height).toBeGreaterThanOrEqual(30);
+  for (const fontSize of ["", "112.5%"]) {
+    await page.evaluate(size => { document.documentElement.style.fontSize = size; }, fontSize);
+    await expect(send).toBeInViewport();
+    await expect(send).toBeEnabled();
+    await expect.poll(async () => (await log.boundingBox())!.height).toBeGreaterThanOrEqual(30);
+    await expect.poll(async () => send.evaluate(node => {
+      const button = node.getBoundingClientRect(), card = node.closest("[data-slot='card']")!.getBoundingClientRect();
+      const atBottom = document.elementFromPoint(button.x + button.width / 2, button.bottom - 2);
+      return {
+        insideCard: button.bottom <= card.bottom && button.right <= card.right,
+        insideViewport: button.bottom <= innerHeight && button.top >= 0,
+        clickable: atBottom?.closest("button") === node,
+      };
+    })).toEqual({ insideCard: true, insideViewport: true, clickable: true });
+  }
   await page.screenshot({ path: info.outputPath("chat-320-short.png") });
-  await expect.poll(async () => send.evaluate(node => {
-    const button = node.getBoundingClientRect(), card = node.closest("[data-slot='card']")!.getBoundingClientRect();
-    const atBottom = document.elementFromPoint(button.x + button.width / 2, button.bottom - 2);
-    return {
-      insideCard: button.bottom <= card.bottom && button.right <= card.right,
-      insideViewport: button.bottom <= innerHeight && button.top >= 0,
-      clickable: atBottom?.closest("button") === node,
-    };
-  })).toEqual({ insideCard: true, insideViewport: true, clickable: true });
 });
 
 test("chat composer stays inside an offset visible viewport while retaining focus and draft", async ({ page }) => {

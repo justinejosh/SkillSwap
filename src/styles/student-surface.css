@@ -45,9 +45,28 @@
   .sticky:has(> .knoxite-student-header) { position: relative; top: auto; }
 }
 .knoxite-chat-viewport {
-  --chat-vertical-gutter: clamp(4px, calc((var(--visible-height, var(--viewport-height)) - 360px) / 5), 24px);
-  height: var(--visible-height, var(--viewport-height));
+  --chat-height: var(--visible-height, var(--viewport-height));
+  --chat-room: max(0px, calc(var(--chat-height) - 420px));
+  --chat-vertical-gutter: clamp(4px, calc((var(--chat-height) - 400px) / 5), 24px);
+  --chat-composer-max-padding: 0.75rem;
+  height: var(--chat-height);
   top: var(--visible-top, 0px);
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);
   padding-bottom: env(safe-area-inset-bottom);
+}
+
+.knoxite-chat-viewport .knoxite-chat-header {
+  padding-block-start: min(1rem, calc(0.25rem + var(--chat-room) / 5));
+}
+.knoxite-chat-viewport .knoxite-chat-guide {
+  max-height: min(17%, calc(2.25rem + var(--chat-room) / 3));
+}
+.knoxite-chat-viewport .knoxite-chat-history {
+  min-block-size: clamp(0px, calc((var(--chat-height) - 320px) / 2), 2.5rem);
+}
+.knoxite-chat-viewport .knoxite-chat-composer {
+  padding-block: min(var(--chat-composer-max-padding), calc(0.25rem + var(--chat-room) / 5));
+}
+@media (min-width: 48rem) {
+  .knoxite-chat-viewport { --chat-composer-max-padding: 1rem; }
 }
