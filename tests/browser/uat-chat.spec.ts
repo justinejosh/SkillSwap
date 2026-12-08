@@ -300,14 +300,22 @@ test("quick chat sends the visible text once to this exchange, reconciles delive
     await route.fulfill({ status: 503, json: { error: "Synthetic lost acknowledgement" } });
   });
   try {
+    await page.clock.setFixedTime(new Date("2026-12-01T05:00:00Z"));
     await input.fill("Keep this unsent draft");
-    await page.getByText("Quick messages · Tap to send", { exact: true }).click();
-    await page.getByText("More messages", { exact: true }).click();
+    const chips = page.getByRole("group", { name: /Quick messages/ });
+    await expect(chips.getByRole("button")).toHaveCount(7);
+    const scroll = await chips.evaluate(el => ({ width: el.clientWidth, content: el.scrollWidth }));
+    expect(scroll.content).toBeGreaterThan(scroll.width);
+    const additional = chips.getByRole("button", { name: "Do you prefer face-to-face or online sessions?", exact: true });
+    await additional.focus();
+    await expect(additional).toBeFocused();
+    await expect.poll(() => chips.evaluate(el => el.scrollLeft)).toBeGreaterThan(0);
     const visibleText = "What should I prepare for our session?";
     const suggestion = page.getByRole("button", { name: visibleText, exact: true });
     await expect(page.getByRole("button", { name: "Could we reschedule our session?", exact: true })).toBeVisible();
     expect(posts).toHaveLength(0);
     expect(payloads).toHaveLength(0);
+    await chips.evaluate(el => { el.scrollLeft = 0; });
     await page.screenshot({ path: info.outputPath("quick-messages.png") });
     await suggestion.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
     await expect(suggestion).toBeDisabled();
@@ -317,6 +325,10 @@ test("quick chat sends the visible text once to this exchange, reconciles delive
     await expect(log.getByText(visibleText, { exact: true })).toHaveCount(1);
     await expect(page.getByText("Quick message sent.", { exact: true })).toBeVisible();
     await expect(input).toHaveValue("Keep this unsent draft");
+    // An immediate repeat after acknowledgement should also leave delivery unchanged.
+    await suggestion.click();
+    await expect(page.getByText("Quick message sent.", { exact: true })).toBeVisible();
+    await expect(log.getByText(visibleText, { exact: true })).toHaveCount(1);
     expect(payloads).toHaveLength(1);
   } finally { release(); }
 });
@@ -333,7 +345,7 @@ test("quick chat retries an unconfirmed message with the same submission ID", as
       : route.fulfill({ status: 201, json: { id: submissionId, content, senderId: "student", createdAt: new Date().toISOString() } });
   });
   await input.fill("Separate draft");
-  await page.getByText("Quick messages \u00b7 Tap to send", { exact: true }).click();
+  await expect(page.getByRole("group", { name: /Quick messages/ })).toBeVisible();
   const text = "Can we review our session plan?";
   const suggestion = page.getByRole("button", { name: text, exact: true });
   await suggestion.click();
@@ -344,4 +356,43 @@ test("quick chat retries an unconfirmed message with the same submission ID", as
   await expect(log.getByText(text, { exact: true })).toHaveCount(1);
   expect(ids).toEqual([ids[0], ids[0]]);
   await expect(input).toHaveValue("Separate draft");
+});
+
+
+test.describe("quick-message rail gestures", () => {
+  test.use({ hasTouch: true });
+  test("swiping, wheel scrolling and keyboard focus move suggestions without sending", async ({ page, context }, info) => {
+    const { posts, input } = await chat(page, false, []);
+    const rail = page.getByRole("group", { name: /Quick messages/ });
+    const client = await context.newCDPSession(page);
+    try {
+      for (const width of [360, 390, 768, 1280]) {
+        await page.setViewportSize({ width, height: 780 });
+        for (const dark of [false, true]) {
+          await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
+          await rail.evaluate(node => { node.scrollLeft = 0; });
+          expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+          const box = (await rail.boundingBox())!;
+          const y = box.y + box.height / 2;
+          const start = box.x + box.width - 20;
+          await client.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: start, y }] });
+          for (const distance of [35, 75, 120]) {
+            await client.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: start - distance, y }] });
+          }
+          await client.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          await expect.poll(() => rail.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
+          await expect(input).toBeInViewport();
+          if (dark && (width === 390 || width === 768)) {
+            await rail.evaluate(node => { node.scrollLeft = 0; });
+            await page.screenshot({ path: info.outputPath(`quick-messages-${width}-dark.png`), animations: "disabled" });
+          }
+        }
+      }
+      await rail.evaluate(node => { node.scrollLeft = 0; });
+      await rail.hover();
+      await page.mouse.wheel(0, 115);
+      await expect.poll(() => rail.evaluate(node => node.scrollLeft)).toBeGreaterThan(0);
+      expect(posts).toHaveLength(0);
+    } finally { await client.detach(); }
+  });
 });

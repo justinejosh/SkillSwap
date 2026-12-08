@@ -46,7 +46,7 @@ test("actual preset offers/wants use canonical IDs, preserve history and remain 
     const prefix = `catalog-${randomUUID().slice(0, 8)}`;
     for (const [suffix, code] of [["a", "BSCS"], ["b", "BSN"]]) {
       const program = options.programs.find((p: any) => p.code === code);
-      const email = `${prefix}-${suffix}lag@students.knoxite.test`, password = randomBytes(32).toString("base64url");
+      const email = `${prefix}-${suffix}lag@students.knoxite.test`, password = "Aa1!" + randomBytes(32).toString("base64url");
       expect((await call("POST", "/auth/register", 201, undefined, { name: `SYNTHETIC ${prefix}-${suffix}`, email, password, programId: program.id, yearLevelId: program.yearLevels[0].id })).verificationSent).toBe(true);
       const mail = JSON.parse(readFileSync(join(directory, "mailbox.json"), "utf8")).find((m: any) => m.to === email && m.purpose === "verification");
       await call("POST", "/auth/verify-email", 200, undefined, { token: new URL(mail.link).hash.slice("#token=".length) });

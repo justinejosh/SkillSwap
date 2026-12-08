@@ -26,7 +26,7 @@ test("account deletion and confidential safety cancellation on independently dis
     ACCOUNT_DELETION_FINGERPRINT_KEY: key,
   });
   await assertRuntimeSchema(db, config);
-  const password = "synthetic-password-proof";
+  const password = "Synthetic-proof-1!";
   const hash = await bcrypt.hash(password, 4);
   await seedAcademicCatalog(db);
   const course = await db.program.findUniqueOrThrow({ where: { code: "BSCS" }, include: { yearLevels: true } });

@@ -18,8 +18,8 @@ test("password recovery against isolated MySQL", async (t) => {
     EMAIL_VERIFICATION_REQUIRED: "true",
   });
   const prefix = `recovery-${randomUUID()}`;
-  const initialPassword = "synthetic-original-password";
-  const nextPassword = "synthetic-replacement-password";
+  const initialPassword = "Synthetic-original-1!";
+  const nextPassword = "Synthetic-replacement-1!";
   const hash = await bcrypt.hash(initialPassword, 4);
   async function fixture(verified = true, failDelivery = false) {
     const user = await db.user.create({

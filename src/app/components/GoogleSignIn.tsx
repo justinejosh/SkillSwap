@@ -90,7 +90,7 @@ export default function GoogleSignIn({
 }: {
   linking?: boolean;
   onLinked?: () => void;
-  onPhoto?: (avatarUrl: string) => void;
+  onPhoto?: (avatarUrl: string, save: () => Promise<{ avatarUrl: string }>) => void;
   onSuspended?: (notice: SuspensionNotice) => void;
   onOnboardingChange?: (active: boolean) => void;
   onBusyChange?: (busy: boolean) => void;
@@ -236,19 +236,27 @@ export default function GoogleSignIn({
           pending.current = true;
           setBusy(true);
           setError("");
+          const credentialBody = {
+            challengeId: challenge.challengeId,
+            browserProof: proof,
+            credential: result.credential,
+          };
+          const photoSession = photoOnly ? localStorage.getItem("knoxite_token") : null;
+          const savePhoto = () => {
+            if (!photoSession || localStorage.getItem("knoxite_token") !== photoSession) {
+              return Promise.reject(new Error("Your account changed. Choose your Google photo again."));
+            }
+            return api<{ avatarUrl: string }>("/auth/google/photo", { method: "POST", body: JSON.stringify(credentialBody) });
+          };
           void api<any>(photoOnly ? "/auth/google/photo" : linking ? "/auth/google/link" : "/auth/google/login", {
             method: "POST",
-            body: JSON.stringify({
-              challengeId: challenge.challengeId,
-              browserProof: proof,
-              credential: result.credential,
-            }),
+            body: JSON.stringify({ ...credentialBody, ...(photoOnly ? { preview: true } : {}) }),
           })
             .then(async (response) => {
               if (generation !== current.current) return;
               if (onPhoto) {
                 setReady(false);
-                onPhoto(response.avatarUrl);
+                onPhoto(response.avatarUrl, savePhoto);
               } else if (linking) {
                 setReady(false);
                 onLinked?.();

@@ -16,7 +16,6 @@ test("twelve successful login/logout cycles can switch Alice and Bob in one brow
     if (route.request().resourceType() !== "image") unexpected.push(origin);
     return route.abort();
   });
-  page.on("dialog", (dialog) => dialog.accept());
   for (let i = 0; i < 12; i++) {
     const account = accounts[i % 2];
     await page.goto("/login");
@@ -33,6 +32,7 @@ test("twelve successful login/logout cycles can switch Alice and Bob in one brow
     await page.getByTitle("Account Menu", { exact: true }).click();
     const logout = page.waitForResponse((r) => r.url() === api + "/api/auth/logout" && r.request().method() === "POST");
     await page.getByRole("button", { name: "Log Out", exact: true }).click();
+    await page.getByRole("alertdialog", { name: "Sign out of Knoxite?" }).getByRole("button", { name: "Sign out", exact: true }).click();
     expect((await logout).status()).toBe(200);
     await expect(page).toHaveURL("http://localhost:5180/");
   }

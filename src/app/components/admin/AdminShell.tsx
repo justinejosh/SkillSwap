@@ -3,11 +3,10 @@ import { type KeyboardEvent, ReactNode, useEffect, useRef, useState } from "reac
 import { Link, useLocation, useNavigate } from "react-router";
 import { Menu, Moon, Sun, LogOut, LayoutDashboard, ChartNoAxesCombined, Star, Users, BookOpenCheck, MessagesSquare, Flag, Trophy, ShieldCheck, GraduationCap } from "lucide-react";
 import { useAccountTheme } from "@/app/lib/theme";
-import { logoutSession } from "@/app/lib/api";
+import { SignOutDialog } from "@/app/components/SignOutDialog";
 import { Button } from "@/app/components/ui/button";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/app/components/ui/sheet";
-import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/app/components/ui/alert-dialog";
 
 export const adminNavigation = [
   ["Overview", "/admin-dashboard"], ["Analytics & Trends", "/admin-dashboard?section=analytics"],
@@ -20,9 +19,8 @@ export const adminNavigation = [
 const navigationIcons = [LayoutDashboard, ChartNoAxesCombined, Star, Users, BookOpenCheck, MessagesSquare, Flag, Trophy, ShieldCheck, GraduationCap];
 export function AdminShell({title,children}:{title:string;children:ReactNode}) {
   const administrator = useVerifiedUser();
-  const [open,setOpen]=useState(false),[error,setError]=useState("");
+  const [open,setOpen]=useState(false);
   const [confirmSignOut, setConfirmSignOut] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
   const menuTrigger = useRef<HTMLButtonElement>(null);
   const desktopSignOut = useRef<HTMLButtonElement>(null);
   const [dark,toggle]=useAccountTheme();const location=useLocation(),navigate=useNavigate();
@@ -81,18 +79,11 @@ export function AdminShell({title,children}:{title:string;children:ReactNode}) {
             </SheetContent>
           </Sheet>
           <h1 id="admin-page-title" tabIndex={-1} className="min-w-0 [overflow-wrap:anywhere]">{title}</h1>
-          <AlertDialog open={confirmSignOut} onOpenChange={open=>{if(!signingOut)setConfirmSignOut(open);}}>
-            <AlertDialogContent className="admin-dialog" onCloseAutoFocus={event=>{event.preventDefault();(window.matchMedia("(min-width: 64rem)").matches ? desktopSignOut : menuTrigger).current?.focus({preventScroll:true});}}>
-              <AlertDialogHeader><AlertDialogTitle>Sign out of Knoxite?</AlertDialogTitle><AlertDialogDescription>Your current session will be revoked by the server.</AlertDialogDescription></AlertDialogHeader>
-              <AlertDialogFooter><AlertDialogCancel disabled={signingOut}>Cancel</AlertDialogCancel><Button disabled={signingOut} onClick={async()=>{
-                setSigningOut(true);setError("");
-                try{await logoutSession();navigate("/login");}catch(e){setError(e instanceof Error?e.message:"Sign out was not confirmed. Please retry.");}
-                finally{setSigningOut(false);setConfirmSignOut(false);}
-              }}>{signingOut?"Working...":"Confirm"}</Button></AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
+          <SignOutDialog open={confirmSignOut} onOpenChange={setConfirmSignOut} onSignedOut={() => navigate("/login")}
+            className="admin-dialog"
+            restoreFocus={() => (window.matchMedia("(min-width: 64rem)").matches ? desktopSignOut : menuTrigger).current?.focus({ preventScroll: true })} />
         </header>
-        <main id="admin-content" className="admin-content min-w-0 space-y-5 p-4 sm:p-6">{error&&<p role="alert" className="admin-error">{error}</p>}{children}</main>
+        <main id="admin-content" className="admin-content min-w-0 space-y-5 p-4 sm:p-6">{children}</main>
       </div>
     </div>
   </div>;

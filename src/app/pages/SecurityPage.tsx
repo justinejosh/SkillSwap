@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 import { ArrowLeft, Bell, KeyRound, Link2, MonitorSmartphone, type LucideIcon } from "lucide-react";
 import { AccountDeletion } from "@/app/components/AccountDeletion";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
+import { ConfirmPasswordInput, NewPasswordInput } from "@/app/components/NewPasswordInput";
 import { PasswordInput } from "@/app/components/PasswordInput";
 import { Button } from "@/app/components/ui/button";
 import { Label } from "@/app/components/ui/label";
@@ -12,7 +13,7 @@ import { useStudentNotices } from "@/app/components/StudentNotifications";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
 import { api, clearConfirmedSession } from "@/app/lib/api";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/app/components/ui/dialog";
-import { passwordGuidance, passwordPolicyError } from "@/app/lib/passwordPolicy";
+import { passwordMismatch, passwordPolicyError } from "@/app/lib/passwordPolicy";
 import { AdminShell } from "@/app/components/admin/AdminShell";
 import { AdminRecoverySettings } from "@/app/components/admin/AdminRecoverySettings";
 
@@ -115,6 +116,7 @@ export default function SecurityPage() {
   const methodsHeading = useRef<HTMLHeadingElement>(null);
   const openedIntent = useRef(false);
   const [unlinkPassword, setUnlinkPassword] = useState("");
+  const [passwordSubmitted, setPasswordSubmitted] = useState(false);
   const [passwords, setPasswords] = useState(emptyPasswords);
 
   const loadMethods = useCallback(async (signal?: AbortSignal) => {
@@ -167,6 +169,7 @@ export default function SecurityPage() {
   function closePanel() {
     setOperationError("");
     setPasswords(emptyPasswords);
+    setPasswordSubmitted(false);
     setUnlinkPassword("");
     setPanel(null);
   }
@@ -188,8 +191,9 @@ export default function SecurityPage() {
 
   async function change(event: FormEvent) {
     event.preventDefault();
+    setPasswordSubmitted(true);
     if (passwords.newPassword !== passwords.confirm) {
-      setOperationError("New passwords do not match.");
+      setOperationError(passwordMismatch);
       return;
     }
     const policyError = passwordPolicyError(passwords.newPassword);
@@ -202,7 +206,7 @@ export default function SecurityPage() {
       await api("/auth/password", {
         method: "POST",
         body: JSON.stringify({ currentPassword: passwords.currentPassword, newPassword: passwords.newPassword,
-          ...(user?.role === "ADMIN" ? { confirmPassword: passwords.confirm } : {}) }),
+          confirmPassword: passwords.confirm }),
       });
       if (clearConfirmedSession(token)) navigate("/login", { replace: true });
     });
@@ -287,16 +291,16 @@ export default function SecurityPage() {
             {operationError && <p role="alert" className={errorClass}>{operationError}</p>}
             {panel === "password" && (
               <form onSubmit={change} className="space-y-3">
-                {passwordFields.map(([field, label, autoComplete]) => (
-                  <div className="space-y-1.5" key={field}>
-                    <Label htmlFor={`security-${field}`}>{label}</Label>
-                    <PasswordInput id={`security-${field}`} fieldName={label.toLowerCase()} autoComplete={autoComplete}
-                      required minLength={field === "currentPassword" ? undefined : 12}
-                      aria-describedby={field === "currentPassword" ? undefined : "security-password-policy"} className={fieldClass}
-                      value={passwords[field]} onChange={event => setPasswords(previous => ({ ...previous, [field]: event.target.value }))} />
-                  </div>
-                ))}
-                <p id="security-password-policy" className="text-xs leading-relaxed text-slate-600 dark:text-slate-300">{passwordGuidance}</p>
+                {passwordFields.map(([field, label, autoComplete]) => {
+                  const props = { id: `security-${field}`, fieldName: label.toLowerCase(), autoComplete, required: true, className: fieldClass,
+                    value: passwords[field], onChange: (event: React.ChangeEvent<HTMLInputElement>) => setPasswords(previous => ({ ...previous, [field]: event.target.value })) };
+                  return <div className="space-y-1.5" key={field}>
+                    <Label htmlFor={props.id}>{label}</Label>
+                    {field === "currentPassword" ? <PasswordInput {...props} />
+                      : field === "newPassword" ? <NewPasswordInput {...props} submitted={passwordSubmitted} />
+                      : <ConfirmPasswordInput {...props} submitted={passwordSubmitted} password={passwords.newPassword} />}
+                  </div>;
+                })}
                 <Button type="submit" disabled={busy} className={`w-full ${primaryClass}`}>{busy ? "Updating..." : "Update Password"}</Button>
               </form>
             )}

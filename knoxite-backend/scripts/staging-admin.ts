@@ -150,7 +150,7 @@ async function run(command:string){
       assert(reference.length>=10&&reference.length<=500,"ADMIN_IDENTITY_REVIEW_REFERENCE_REQUIRED");
       console.log("This creates one ADMIN only. Owner attestation is not email delivery or university approval. No student, consent, catalog or assessment record is created or changed.");
       assert(await prompt("After verifying the administrator identity/control, type PROVISION STAGING ADMIN to authorize initial admin verification and creation: ")==="PROVISION STAGING ADMIN","ADMIN_BOOTSTRAP_NOT_CONFIRMED");
-      const password=crypto.randomBytes(36).toString("base64url"),now=new Date();
+      const password="Aa1!"+crypto.randomBytes(36).toString("base64url"),now=new Date();
       const data=adminData(email,name,await bcrypt.hash(password,12),now);
       const receipt={format:1,scope:"RAILWAY_STAGING_INITIAL_ADMIN",frontend:FRONTEND,backend:BACKEND,userId:data.id,email,
         serverUuid:f.p.serverUuid,ownerReference:f.c.ownerReference,identityReviewReference:reference,

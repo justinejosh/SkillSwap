@@ -4,6 +4,7 @@ import { CheckCircle2, ChevronDown, GraduationCap, Star } from "lucide-react";
 import { Button } from "@/app/components/ui/button";
 import { PersonAvatar } from "@/app/components/ui/avatar";
 import { AssessmentTier } from "./AssessmentBadge";
+import { studentMessage, unrankedExplanation } from "@/app/lib/studentCopy";
 import { useVerifiedUser } from "./AuthGuard";
 export interface PeerMatch {
   id: string;
@@ -118,8 +119,8 @@ function getSkillPills(
 
 const formatPoints = new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format;
 
-function RecommendationFactors({ peer, initiallyOpen = false, onOpenChange }: {
-  peer: PeerMatch;
+export function RecommendationFactors({ peer, initiallyOpen = false, onOpenChange }: {
+  peer: Pick<PeerMatch, "matchScore" | "matchDetails">;
   initiallyOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
 }) {
@@ -153,7 +154,7 @@ function RecommendationFactors({ peer, initiallyOpen = false, onOpenChange }: {
       label: "Academic similarity", summary: "Academic similarity", icon: GraduationCap,
       iconColor: "text-violet-700 dark:text-violet-300", color: "bg-violet-700",
       weight: 20, points: details?.contributions?.proximity,
-      evidence: details?.proximity.value == null ? "Academic information unavailable." : details.proximity.reason,
+      evidence: details?.proximity.reason || "Academic information unavailable.",
       description: "Department and year-level relationship.",
     },
   ];
@@ -161,17 +162,19 @@ function RecommendationFactors({ peer, initiallyOpen = false, onOpenChange }: {
     <p className="text-sm font-semibold">Recommendation factors</p>
     <dl className="space-y-2">
       {factors.map(({ label, summary, icon: Icon, iconColor, evidence }) => (
-        <div key={label} className="space-y-0.5">
+        <div key={label} className="rounded-lg border border-slate-100 px-2.5 py-2 dark:border-slate-800">
           <dt className="flex items-center gap-2 font-semibold">
             <Icon aria-hidden="true" className={`size-3.5 shrink-0 ${iconColor}`} />{summary}
           </dt>
-          <dd className="pl-5.5 leading-relaxed text-slate-600 dark:text-slate-300">{evidence}</dd>
+          <dd className="mt-0.5 pl-5.5 leading-relaxed text-slate-600 dark:text-slate-300">{evidence}</dd>
         </div>
       ))}
     </dl>
-    {peer.matchScore === null && (
-      <p className="rounded-md bg-blue-50 p-2 leading-relaxed text-blue-900 dark:bg-blue-950 dark:text-blue-200">There is not enough recorded information to calculate a recommendation score yet. You can still request a skill swap with this student.</p>
-    )}
+    {details?.uniqueRatingPartners === 1 && <p className="text-slate-600 dark:text-slate-300">Peer feedback comes from one swap partner so far. The score can change as more verified exchanges are recorded.</p>}
+    {peer.matchScore === null && <div className="space-y-1 rounded-md bg-blue-50 p-2 leading-relaxed text-blue-900 dark:bg-blue-950 dark:text-blue-200">
+      <p>{unrankedExplanation}</p>
+      {!!details?.missing.length && <ul className="list-disc pl-4">{details.missing.map(reason => <li key={reason}>{studentMessage(reason)}</li>)}</ul>}
+    </div>}
     <button type="button" aria-expanded={showCalculation} aria-controls={calculationId}
       onClick={() => {
         setShowCalculation(!showCalculation);
@@ -241,13 +244,39 @@ export function MatchCard({
 }) {
   const isReciprocal = peerIsReciprocal(peer);
   const viewer = useVerifiedUser();
-  const skillPills = getSkillPills(peer, skillFilter, mode);
+  const skillPills = isReciprocal
+    ? [
+      { prefix: "You learn", skills: peer.matchingOfferedSkills, className: "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300" },
+      { prefix: "You teach", skills: peer.matchingWantedSkills, className: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" },
+    ].flatMap(({ prefix, skills, className }) => {
+      if (!skills?.length) return [];
+      const query = skillFilter?.trim().toLowerCase();
+      const first = (query && skills.find(skill => skill.name.toLowerCase().includes(query))) || skills[0];
+      return [{ prefix, className, skillName: first.name, extraCount: skills.length - 1 }];
+    })
+    : getSkillPills(peer, skillFilter, mode);
   const [expanded, setExpanded] = useState(initiallyExpanded);
-  const profileStyle = "rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/50";
+  const profileStyle = "inline-flex min-h-11 items-center rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/50";
   const listId = useId();
   const disclosure = isReciprocal
     ? expanded ? "Hide recommendation details" : "Why this recommendation?"
     : expanded ? "Hide details" : "View Details";
+  const actions = (
+    <div className="mt-3 flex flex-wrap items-center gap-2">
+      {onViewProfile ? (
+        <button type="button" onClick={onViewProfile} className={profileStyle}>View Profile</button>
+      ) : (
+        <Link to={`/students/${peer.id}`} state={isReciprocal && viewer ? {
+          matchViewer: viewer.id,
+          matchEvidence: { id: peer.id, matchScore: peer.matchScore, matchDetails: peer.matchDetails, matchingOfferedSkills: peer.matchingOfferedSkills, matchingWantedSkills: peer.matchingWantedSkills },
+        } : undefined} className={profileStyle}>View Profile</Link>
+      )}
+      {isReciprocal && <Button className="min-h-11 bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500"
+        onClick={onRequest} disabled={peer.hasActiveSwap}>
+        {peer.hasActiveSwap ? "Active / Pending Swap" : "Request Swap"}
+      </Button>}
+    </div>
+  );
   return (
     <article
       aria-label={`${peer.name} ${isReciprocal ? "compatible match" : "student profile"}`}
@@ -271,10 +300,11 @@ export function MatchCard({
             </div>
           </div>
       </div>
+      {isReciprocal && actions}
       <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => {
         setExpanded(!expanded);
         onDisclosureChange?.({ details: !expanded });
-      }} className="mt-1 flex min-h-10 w-full items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200">
+      }} className="mt-1 flex min-h-10 w-fit items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200">
         <span>{disclosure}</span>
         <ChevronDown aria-hidden="true" className={`size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-200 ${expanded ? "rotate-180" : ""}`} />
       </button>
@@ -288,14 +318,7 @@ export function MatchCard({
         </div>}
         {isReciprocal && !onViewProfile && <RecommendationFactors peer={peer} initiallyOpen={initiallyShowCalculation}
           onOpenChange={calculation => onDisclosureChange?.({ calculation })} />}
-        <div className="flex flex-wrap items-center gap-2">
-          {onViewProfile ? <button type="button" onClick={onViewProfile} className={profileStyle}>View Profile to See Skills</button> :
-            <Link to={`/students/${peer.id}`} state={isReciprocal && viewer ? {
-            matchViewer: viewer.id,
-            matchEvidence: { id: peer.id, matchScore: peer.matchScore, matchDetails: peer.matchDetails, matchingOfferedSkills: peer.matchingOfferedSkills, matchingWantedSkills: peer.matchingWantedSkills },
-          } : undefined} className={profileStyle}>View Profile to See Skills</Link>}
-          {isReciprocal && <Button className="bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500" onClick={onRequest} disabled={peer.hasActiveSwap}>{peer.hasActiveSwap ? "Active / Pending Swap" : "Request Swap"}</Button>}
-        </div>
+        {!isReciprocal && actions}
       </div>
     </article>
   );

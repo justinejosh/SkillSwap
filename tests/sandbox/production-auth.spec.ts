@@ -25,7 +25,7 @@ test("rollback-only email/password readiness: verification, recovery expiry/repl
     const pending = await f.db.emailVerificationToken.findFirst({ where: { userId: account.id, usedAt: null } });
     expect(pending.tokenHash).not.toBe(expired);
     await f.db.emailVerificationToken.update({ where: { id: pending.id }, data: { expiresAt: new Date(Date.now() - 1) } });
-    const newPassword = randomBytes(32).toString("base64url");
+    const newPassword = "Aa1!" + randomBytes(32).toString("base64url");
     await f.call("POST", "/auth/reset-password", 422, undefined, { token: expired, newPassword });
     await f.call("POST", "/auth/request-password-reset", 202, undefined, { email });
     const reset = new URL(f.deliveries.get(email)!).hash.slice(7);

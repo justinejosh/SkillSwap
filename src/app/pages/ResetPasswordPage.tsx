@@ -1,29 +1,30 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ArrowLeft } from "lucide-react";
-import { PasswordInput } from "@/app/components/PasswordInput";
+import { ConfirmPasswordInput, NewPasswordInput } from "@/app/components/NewPasswordInput";
 import { RecoveryCard, recoveryAction, recoveryAlert, recoveryHint, recoveryInput, recoveryLabel, recoveryLink, recoveryStatus } from "@/app/components/RecoveryCard";
 import { api } from "@/app/lib/api";
-import { passwordGuidance, passwordPolicyError } from "@/app/lib/passwordPolicy";
+import { passwordMismatch, passwordPolicyError } from "@/app/lib/passwordPolicy";
 import { Button } from "@/app/components/ui/button";
 import { Label } from "@/app/components/ui/label";
 
 export default function ResetPasswordPage() {
   const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get("token") || "");
   const [password, setPassword] = useState("");
+  const [submitted, setSubmitted] = useState(false);
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => { window.history.replaceState(null, "", "/reset-password"); }, []);
   async function reset(event: React.FormEvent) {
-    event.preventDefault(); setError("");
-    if (password !== confirm) { setError("Passwords must match."); return; }
+    event.preventDefault(); setSubmitted(true); setError("");
+    if (password !== confirm) { setError(passwordMismatch); return; }
     const policyError = passwordPolicyError(password);
     if (policyError) { setError(policyError); return; }
     setBusy(true);
     try {
-      const result = await api<{ message: string }>("/auth/reset-password", { method: "POST", body: JSON.stringify({ token, newPassword: password }) });
+      const result = await api<{ message: string }>("/auth/reset-password", { method: "POST", body: JSON.stringify({ token, newPassword: password, confirmPassword: confirm }) });
       setPassword(""); setConfirm(""); setMessage(result.message);
       localStorage.removeItem("knoxite_token"); localStorage.removeItem("knoxite_user");
       window.dispatchEvent(new Event("knoxite-session-ended"));
@@ -35,14 +36,14 @@ export default function ResetPasswordPage() {
       {message ? <p role="status" className={recoveryStatus}>{message}</p> : !token ?
         <p role="alert" className={recoveryAlert}>Open the full link from your reset email, or request a new link.</p> :
         <form className="space-y-4" onSubmit={reset}>
-          <p className={recoveryHint}>{passwordGuidance} Your previous sign-ins will be revoked.</p>
+          <p className={recoveryHint}>Your previous sign-ins will be revoked.</p>
           <div className="space-y-2">
             <Label htmlFor="new-password" className={recoveryLabel}>New password</Label>
-            <PasswordInput id="new-password" fieldName="new password" className={recoveryInput} autoComplete="new-password" minLength={12} maxLength={72} required value={password} onChange={(event) => setPassword(event.target.value)} />
+            <NewPasswordInput submitted={submitted} id="new-password" fieldName="new password" className={recoveryInput} autoComplete="new-password" required value={password} onChange={(event) => setPassword(event.target.value)} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="confirm-password" className={recoveryLabel}>Confirm new password</Label>
-            <PasswordInput id="confirm-password" fieldName="confirm new password" className={recoveryInput} autoComplete="new-password" minLength={12} maxLength={72} required value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+            <ConfirmPasswordInput submitted={submitted} password={password} id="confirm-password" fieldName="confirm new password" className={recoveryInput} autoComplete="new-password" required value={confirm} onChange={(event) => setConfirm(event.target.value)} />
           </div>
           <Button className={recoveryAction} type="submit" disabled={busy}>{busy ? "Resetting..." : "Reset password"}</Button>
         </form>}

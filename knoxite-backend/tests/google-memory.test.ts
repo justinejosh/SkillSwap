@@ -70,7 +70,7 @@ async function fixture(extra: NodeJS.ProcessEnv = {}, deliver?: (email: string, 
   }).listen(0, "127.0.0.1");
   await once(server, "listening");
   const base = `http://127.0.0.1:${(server.address() as any).port}/api`;
-  const email = "aasample1234lag@student.fatima.edu.ph", password = "synthetic-memory-password";
+  const email = "aasample1234lag@student.fatima.edu.ph", password = "Synthetic-memory-1!";
   async function call(path: string, body?: any, token?: string, method = "POST", origin = config.origins[0]) {
     const r = await fetch(base + path, { method, headers: { Origin: origin, ...(body === undefined ? {} : { "Content-Type": "application/json" }), ...(token ? { Authorization: `Bearer ${token}` } : {}) }, body: body === undefined ? undefined : JSON.stringify(body) });
     return { status: r.status, data: await r.json() as any };
@@ -117,6 +117,11 @@ test("verified Google photos honor initials, uploads, moderation, and the exact 
     const noPhoto = await f.start(session, { picture: "https://example.invalid/untrusted" }, f.password, true);
     assert.equal((await f.call("/auth/google/photo", noPhoto.body, session)).status, 422);
     const linked = await f.start(session, { picture }, f.password, true);
+    const originalAvatar = f.state.user[0].avatarUrl;
+    const preview = await f.call("/auth/google/photo", { ...linked.body, preview: true }, session);
+    assert.equal(preview.status, 200);
+    assert.equal(preview.data.avatarUrl, picture);
+    assert.equal(f.state.user[0].avatarUrl, originalAvatar);
     const chosen = await f.call("/auth/google/photo", linked.body, session);
     assert.equal(chosen.status, 200);
     assert.equal(chosen.data.avatarUrl, picture);

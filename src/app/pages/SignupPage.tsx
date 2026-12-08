@@ -1,7 +1,7 @@
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { VerifyEmailDialog } from "@/app/components/VerifyEmailDialog";
-import { passwordGuidance, passwordPolicyError } from "@/app/lib/passwordPolicy";
-import { PasswordInput } from "@/app/components/PasswordInput";
+import { passwordMismatch, passwordPolicyError } from "@/app/lib/passwordPolicy";
+import { ConfirmPasswordInput, NewPasswordInput } from "@/app/components/NewPasswordInput";
 import { AccountSuspensionNotice } from "@/app/components/AccountSuspensionNotice";
 import { type SuspensionNotice } from "@/app/lib/suspensionNotice";
 import { api } from "@/app/lib/api";
@@ -35,6 +35,7 @@ export default function SignupPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordSubmitted, setPasswordSubmitted] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState("");
 
   // Terms and UI States
@@ -93,6 +94,7 @@ export default function SignupPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setPasswordSubmitted(true);
     if (isLoading) return;
     setError("");
 
@@ -137,6 +139,7 @@ export default function SignupPage() {
           name,
           email,
           password,
+          confirmPassword,
           programId,
           yearLevelId,
           termsAccepted: agreedToTerms,
@@ -174,13 +177,13 @@ export default function SignupPage() {
     );
 
   const fieldClasses =
-    "h-12 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100";
+    "h-12 w-full min-w-0 rounded-xl border border-slate-200 bg-white px-3.5 text-base sm:text-sm text-slate-900 placeholder:text-slate-400 focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-600/15 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100";
 
   const labelClasses =
-    "text-xs uppercase tracking-wider font-semibold text-slate-900 dark:text-slate-100";
+    "text-sm font-semibold text-slate-900 dark:text-slate-100";
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-slate-950 p-6 relative">
+    <div className="min-h-dvh flex items-start justify-center bg-[#F8FAFC] dark:bg-slate-950 px-4 py-6 sm:px-6 relative">
       <div className="w-full max-w-md sm:max-w-xl">
         <Card className="shadow-lg shadow-slate-900/5 border-slate-200/90 bg-white dark:border-slate-800 dark:bg-slate-900 rounded-3xl overflow-hidden">
          <CardHeader className="space-y-3 pt-8 pb-4 text-center">
@@ -236,12 +239,12 @@ export default function SignupPage() {
 
                 <div className="space-y-1.5">
                   <Label htmlFor="name" className={labelClasses}>
-                    Full Name
+                    Full name
                   </Label>
                   <Input
                     id="name"
                     type="text"
-                    placeholder="e.g. Justine Jan Bolo Estrada"
+                    placeholder="Enter your full name"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
                     required
@@ -251,12 +254,12 @@ export default function SignupPage() {
 
                 <div className="space-y-1.5">
                   <Label htmlFor="email" className={labelClasses}>
-                    Email Address
+                    Email address
                   </Label>
                   <Input
                     id="email"
                     type="email"
-                    placeholder="e.g. jbestrada1234lag@student.fatima.edu.ph"
+                    placeholder="e.g. astudent1234lag@student.fatima.edu.ph"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     required
@@ -268,28 +271,29 @@ export default function SignupPage() {
                   <Label htmlFor="password" className={labelClasses}>
                     Password
                   </Label>
-                  <PasswordInput
+                  <NewPasswordInput
                     id="password"
+                    submitted={passwordSubmitted}
                     autoComplete="new-password"
-                    placeholder="At least 12 characters"
-                    aria-describedby="registration-password-policy"
+                    placeholder="Create a password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     required
                     className={fieldClasses}
                   />
-                  <p id="registration-password-policy" className="text-xs text-slate-600 dark:text-slate-300">{passwordGuidance}</p>
                 </div>
 
                 <div className="space-y-1.5">
                   <Label htmlFor="confirmPassword" className={labelClasses}>
-                    Confirm Password
+                    Confirm password
                   </Label>
-                  <PasswordInput
+                  <ConfirmPasswordInput
                     id="confirmPassword"
+                    submitted={passwordSubmitted}
+                    password={password}
                     fieldName="confirm password"
                     autoComplete="new-password"
-                    placeholder="Repeat your password"
+                    placeholder="Re-enter your password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     required
@@ -351,9 +355,7 @@ export default function SignupPage() {
                 </div>
 
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Use your institutional email. Campus eligibility follows the
-                  configured Santa Rosa email rule and email ownership
-                  verification.
+                  Use your OLFU Santa Rosa student email. We’ll send you a link to verify it.
                 </p>
 
                 {/* Terms of Service & Privacy Policy Checkbox */}
@@ -395,7 +397,7 @@ export default function SignupPage() {
 
                 <p className="text-xs text-slate-500 dark:text-slate-400">
                   {options.registrationPolicy?.available
-                    ? `Notice: ${options.registrationPolicy.noticeVersion}${options.registrationPolicy.approved ? "" : " — development draft; not approved for real student registration"}`
+                    ? options.registrationPolicy.approved ? null : "Development draft. Registration is for testing only."
                     : "New registration is unavailable until the reviewed notice and consent storage are configured. Existing accounts can still sign in."}
                 </p>
 
@@ -416,7 +418,7 @@ export default function SignupPage() {
                       <span>Creating account...</span>
                     </div>
                   ) : (
-                    "Create Account"
+                    "Create account"
                   )}
                 </Button>
               </form>

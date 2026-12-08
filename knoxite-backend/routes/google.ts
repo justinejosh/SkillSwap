@@ -235,7 +235,7 @@ export function googleRouter(
     if (changed.count !== 1) throw invalid();
   }
   async function credential(req: Request, purpose: GooglePurpose) {
-    onlyKeys(req.body, ["challengeId", "credential", "browserProof"]);
+    onlyKeys(req.body, ["challengeId", "credential", "browserProof", ...(purpose === "PHOTO" ? ["preview"] : [])]);
     const id = text(req.body.challengeId, "Challenge", 100);
     const saved = validateChallenge(
       await db.googleAuthChallenge.findUnique({ where: { id } }),
@@ -485,6 +485,7 @@ export function googleRouter(
     });
   }));
   router.post("/google/photo", auth, requireStudent, linkedLimit(), work(async (req, res) => {
+    if (req.body?.preview !== undefined && typeof req.body.preview !== "boolean") throw invalid();
     const { saved, identity } = await credential(req, "PHOTO");
     const picture = identity.picture;
     if (!picture) throw new HttpError(422, "Your linked Google account did not provide a photo.");
@@ -505,8 +506,10 @@ export function googleRouter(
           user.email.toLowerCase() !== identity.email || linked?.subject !== identity.subject)
         throw new HttpError(403, "Choose the institutional Google account already linked to Knoxite.");
       await assertIdentityNotRestricted(tx, config.accountDeletion, { email: user.email, googleSubject: identity.subject });
-      await consume(tx, saved.id);
-      await tx.user.update({ where: { id: user.id }, data: { avatarUrl: picture } });
+      if (req.body.preview !== true) {
+        await consume(tx, saved.id);
+        await tx.user.update({ where: { id: user.id }, data: { avatarUrl: picture } });
+      }
     });
     res.json({ avatarUrl: picture });
   }));

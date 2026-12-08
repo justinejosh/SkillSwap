@@ -21,7 +21,7 @@ import { confirmationEligibility } from "../../services/sessionConfirmationEligi
 const infrastructure=require("../../../development/fourBlockersEnvironment.cjs");
 const manifest=process.env.KNOXITE_FOUR_BLOCKERS_MANIFEST;
 let m:any,db:PrismaClient,server:any,api:string;
-const secret=randomBytes(48).toString("base64url"),password=randomBytes(32).toString("base64url");
+const secret=randomBytes(48).toString("base64url"),password="Aa1!"+randomBytes(32).toString("base64url");
 const deliveries=new Map<string,string>(),credentials=new Map<string,any>();
 const env={NODE_ENV:"production",JWT_SECRET:secret,PUBLIC_APP_URL:"https://app.example.invalid",CORS_ORIGINS:"https://app.example.invalid",INSTITUTION_EMAIL_DOMAINS:"student.fatima.edu.ph",CAMPUS_EMAIL_RULE_CONFIRMED:"true",EMAIL_VERIFICATION_REQUIRED:"true",SESSION_TIMEOUTS_ENABLED:"true",REGISTRATION_CONSENT_ENABLED:"true",REGISTRATION_NOTICE_VERSION:"TEST_ONLY_NOTICE_v1",REGISTRATION_NOTICE_APPROVED:"true",GOOGLE_SIGN_IN_ENABLED:"true",GOOGLE_CLIENT_ID:"synthetic.apps.googleusercontent.com",GOOGLE_ALLOWED_HOSTED_DOMAINS:"student.fatima.edu.ph",GOOGLE_WORKSPACE_ACCESS_CONFIRMED:"true",GOOGLE_ELIGIBILITY_RULES_CONFIRMED:"true",GOOGLE_SECURITY_REVIEW_CONFIRMED:"true",GOOGLE_ELIGIBILITY_POLICY_VERSION:"synthetic-test-only-v1"};
 const config=loadConfig(env);

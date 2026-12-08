@@ -69,14 +69,15 @@ function photoSource(value?: string | null) {
   }
 }
 
-function PersonAvatar({ name, src, className, ...props }: Omit<React.ComponentProps<typeof Avatar>, "children"> & {
+function PersonAvatar({ name, src, className, onUnavailable, ...props }: Omit<React.ComponentProps<typeof Avatar>, "children"> & {
   name?: string | null;
   src?: string | null;
+  onUnavailable?: () => void;
 }) {
   const initials = initialsFor(name);
   const photo = photoSource(src);
   return <Avatar aria-hidden="true" className={cn(className, "rounded-full")} {...props}>
-    {photo && <AvatarImage src={photo} alt="" className="object-cover" referrerPolicy="no-referrer" />}
+    {photo && <AvatarImage src={photo} alt="" className="object-cover" referrerPolicy="no-referrer" onLoadingStatusChange={status => { if (status === "error") onUnavailable?.(); }} />}
     <AvatarFallback className="bg-blue-100 font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-100">
       {initials || <UserRound className="size-1/2" />}
     </AvatarFallback>

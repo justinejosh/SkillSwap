@@ -112,7 +112,7 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
       where: { code: "BSIT" },
     });
     const year = program.yearLevels[0];
-    const hash = await bcrypt.hash("fixture-password-123", 4);
+    const hash = await bcrypt.hash("Fixture-password-123!", 4);
     const makeUser = (name: string, role: "USER" | "ADMIN" = "USER") =>
       db.user.create({
         data: {
@@ -1172,7 +1172,7 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
         const input={
           name: "Synthetic registered student",
           email,
-          password: "fixture-password-123",
+          password: "Fixture-password-123!",
           programId: program.id,
           yearLevelId: year.id,
           termsAccepted: true,
@@ -1189,7 +1189,7 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
           (
             await call("POST", "/auth/login", undefined, {
               email,
-              password: "fixture-password-123",
+              password: "Fixture-password-123!",
             })
           ).status,
           403,
@@ -1211,7 +1211,7 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
         );
         const login = await call("POST", "/auth/login", undefined, {
           email,
-          password: "fixture-password-123",
+          password: "Fixture-password-123!",
         });
         assert.equal(login.status, 200);
         assert.ok(login.data.token);
@@ -1220,7 +1220,7 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
             await call("POST", "/auth/register", undefined, {
               name: "Wrong campus",
               email: `${prefix}@fixture.example`,
-              password: "fixture-password-123",
+              password: "Fixture-password-123!",
               programId: program.id,
               yearLevelId: year.id,
               termsAccepted: true,
@@ -1254,8 +1254,8 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
         assert.equal(
           (
             await call("POST", "/auth/password", login.data.token, {
-              currentPassword: "fixture-password-123",
-              newPassword: "fixture-new-password-123",
+              currentPassword: "Fixture-password-123!",
+              newPassword: "Fixture-new-password-123!",
             })
           ).status,
           200,

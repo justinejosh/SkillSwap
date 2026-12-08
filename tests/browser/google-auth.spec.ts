@@ -223,7 +223,7 @@ test("Google sign-up uses one academic form and cancellation restores password r
   await fixture(page, { onboarding: true });
   await page.goto("/signup");
   await page
-    .getByLabel("Full Name", { exact: true })
+    .getByLabel("Full name", { exact: true })
     .fill("Preserved typed name");
   await useGoogle(page, true);
   await expect(
@@ -233,11 +233,11 @@ test("Google sign-up uses one academic form and cancellation restores password r
     page.getByRole("combobox", { name: "College program", exact: true }),
   ).toHaveCount(1);
   await page.getByRole("button", { name: "Cancel Google sign-up" }).click();
-  await expect(page.getByLabel("Full Name", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Full name", { exact: true })).toHaveValue(
     "Preserved typed name",
   );
   await expect(
-    page.getByRole("button", { name: "Create Account", exact: true }),
+    page.getByRole("button", { name: "Create account", exact: true }),
   ).toBeVisible();
 });
 test("linking requires a current password and preserves the active existing account", async ({
@@ -323,7 +323,7 @@ test("verified Google collision carries linking intent through password sign-in"
   await page.goto("/login");
   await useGoogle(page);
   await page.getByRole("link", { name: "Sign in to connect Google", exact: true }).click();
-  const email = page.getByLabel("Email Address", { exact: true });
+  const email = page.getByLabel(/^Email address$/i);
   await expect(email).toBeFocused();
   await email.fill("syntheticlag@fixture.example");
   await page.getByLabel("Password", { exact: true }).fill("synthetic-local-password");
@@ -404,7 +404,7 @@ test("blocked Google SDK leaves password authentication available", async ({
 test("disabled Google signup preserves the complete email form and desktop readability", async ({ page }) => {
   const f = await fixture(page, { enabled: false }); await page.goto("/signup");
   await expect(page.getByRole("button", { name: "Continue with Google", exact: true })).toBeDisabled();
-  for (const name of ["Full Name", "Email Address", "Password", "Confirm Password"])
+  for (const name of ["Full name", "Email address", "Password", "Confirm password"])
     await expect(page.getByLabel(name, { exact: true })).toBeVisible();
   await expect(page.getByLabel("College program", { exact: true }).locator("option")).toHaveCount(14);
   expect(f.sdkRequests()).toBe(0);
@@ -446,18 +446,29 @@ test("institutional Google rejection leaves explicit email sign-in and recovery 
 
 test("email registration preserves existing fields and honestly reports unavailable verification", async ({ page }) => {
   const f = await fixture(page, { enabled: false }); await page.goto("/signup");
-  await page.getByLabel("Full Name", { exact: true }).fill("Synthetic Registration Student");
-  await page.getByLabel("Email Address", { exact: true }).fill("aasample1234lag@student.fatima.edu.ph");
-  await page.getByLabel("Password", { exact: true }).fill("synthetic-password-only");
-  await page.getByLabel("Confirm Password", { exact: true }).fill("synthetic-password-only");
+  await page.getByLabel("Full name", { exact: true }).fill("Synthetic Registration Student");
+  await page.getByLabel(/^Email address$/i).fill("aasample1234lag@student.fatima.edu.ph");
+  await page.getByLabel("Password", { exact: true }).fill("Aa1!abcd");
+  await page.getByLabel("Confirm password", { exact: true }).fill("Aa1!abcd");
   await page.getByLabel("College program", { exact: true }).selectOption("program");
   await page.getByLabel("Year level", { exact: true }).selectOption("year");
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Create Account", exact: true }).click();
+  const rules = page.getByRole("list", { name: "Password requirements" });
+  await expect(rules.getByText("At least 8 characters")).toBeVisible();
+  await page.getByLabel("Password", { exact: true }).fill("Aa1 abcd");
+  await page.getByLabel("Confirm password", { exact: true }).fill("Aa1 abcd");
+  await expect(rules).toContainText(/Unmet:.*One symbol/);
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("one symbol");
+  expect(f.calls.filter(call => call.path.endsWith("/register"))).toHaveLength(0);
+  await page.getByLabel("Password", { exact: true }).fill("Aa1!abcd");
+  await page.getByLabel("Confirm password", { exact: true }).fill("Aa1!abcd");
+  await expect(page.getByText("Passwords match.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
   await expect(page.getByRole("dialog",{name:"Verify your email",exact:true})).toBeVisible();
   await expect(page.getByRole("status")).toContainText("verification delivery is unavailable");
   const body = f.calls.find((c) => c.path.endsWith("/register"))!.body;
-  expect(Object.keys(body).sort()).toEqual(["name", "email", "password", "programId", "yearLevelId", "termsAccepted", "noticeVersion"].sort());
+  expect(Object.keys(body).sort()).toEqual(["name", "email", "password", "confirmPassword", "programId", "yearLevelId", "termsAccepted", "noticeVersion"].sort());
   expect(body).toMatchObject({ programId: "program", yearLevelId: "year",termsAccepted:true,noticeVersion:"DRAFT_TEST_NOTICE_v1" });
   await page.getByRole("button",{name:"Continue to Sign In",exact:true}).click();
   await expect(page).toHaveURL(/\/login$/);
@@ -466,7 +477,7 @@ test("email registration preserves existing fields and honestly reports unavaila
 test("registration stays unavailable without consent configuration while existing sign-in remains usable",async({page})=>{
   const f=await fixture(page,{enabled:false,consentUnavailable:true});await page.goto("/signup");
   await expect(page.getByText("New registration is unavailable until the reviewed notice and consent storage are configured. Existing accounts can still sign in.",{exact:true})).toBeVisible();
-  await expect(page.getByRole("button",{name:"Create Account",exact:true})).toBeDisabled();
+  await expect(page.getByRole("button",{name:"Create account",exact:true})).toBeDisabled();
   expect(f.calls.filter(c=>c.path.endsWith("/register"))).toHaveLength(0);
   await page.goto("/login");await expect(page.getByLabel("Email Address",{exact:true})).toBeEnabled();await expect(page.getByLabel("Password",{exact:true})).toBeEnabled();
 });
@@ -486,7 +497,7 @@ test.describe("Google college profile signup presentation", () => {
             document.documentElement.classList.toggle("dark", dark);
             document.documentElement.style.colorScheme = dark ? "dark" : "light";
           }, dark);
-          const baseline = path === "/signup" ? await page.getByLabel("Full Name", { exact: true }).evaluate(el => {
+          const baseline = path === "/signup" ? await page.getByLabel("Full name", { exact: true }).evaluate(el => {
             const s = getComputedStyle(el); return { height: s.height, radius: s.borderRadius, padding: s.padding };
           }) : null;
           await useGoogle(page, path === "/signup");
@@ -552,7 +563,7 @@ test.describe("Google college profile signup presentation", () => {
           }
           await cancel.click();
           await expect(form).toHaveCount(0);
-          await expect(page.getByRole("button", { name: path === "/signup" ? "Create Account" : "Sign in", exact: true })).toBeVisible();
+          await expect(page.getByRole("button", { name: path === "/signup" ? "Create account" : "Sign in", exact: true })).toBeVisible();
         }
       }
     });
@@ -565,7 +576,7 @@ test("email signup legal reader preserves data and requires independent consent"
   page.on("console",message=>{if(/Function components cannot be given refs/.test(message.text()))refWarnings.push(message.text());});
   const f = await fixture(page, { enabled: false });
   await page.goto("/signup");
-  await page.getByLabel("Full Name", { exact: true }).fill("Synthetic Preserved Student");
+  await page.getByLabel("Full name", { exact: true }).fill("Synthetic Preserved Student");
   for (const [text, document] of [["Terms of Service", "summary"], ["Privacy Policy", "account"]] as const) {
     await page.getByRole("button", { name: text, exact: true }).click();
     const dialog = page.getByRole("dialog");
@@ -574,7 +585,7 @@ test("email signup legal reader preserves data and requires independent consent"
     }
     await dialog.getByRole("button", { name: "Close", exact: true }).click();
     await expect(page.getByRole("checkbox")).not.toBeChecked();
-    await expect(page.getByLabel("Full Name", { exact: true })).toHaveValue("Synthetic Preserved Student");
+    await expect(page.getByLabel("Full name", { exact: true })).toHaveValue("Synthetic Preserved Student");
   }
   await page.getByRole("checkbox").check();
   const privacy = page.getByRole("button", { name: "Privacy Policy", exact: true });
@@ -590,7 +601,7 @@ test("email signup legal reader preserves data and requires independent consent"
   await expect(privacy).toBeFocused();
 
   await expect(page.getByRole("checkbox")).toBeChecked();
-  await expect(page.getByLabel("Full Name", { exact: true })).toHaveValue("Synthetic Preserved Student");
+  await expect(page.getByLabel("Full name", { exact: true })).toHaveValue("Synthetic Preserved Student");
   expect(f.calls.some(c => c.path.endsWith("/register"))).toBe(false);
   expect(refWarnings).toEqual([]);
 });
@@ -623,7 +634,7 @@ test.describe("registration legal final checks", () => {
       for (const dark of [false, true]) {
         await page.evaluate(dark => document.documentElement.classList.toggle("dark", dark), dark);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-        for (const label of ["Full Name", "Email Address", "Password", "Confirm Password", "College program", "Year level"]) {
+        for (const label of ["Full name", "Email address", "Password", "Confirm password", "College program", "Year level"]) {
           const box = await page.getByLabel(label, { exact: true }).boundingBox();
           expect(box!.x).toBeGreaterThanOrEqual(0);
           expect(box!.x + box!.width).toBeLessThanOrEqual(width);
@@ -695,15 +706,19 @@ test.describe("registration legal final checks", () => {
 
 test.describe("signup password controls", () => {
   test.use({ hasTouch: true });
-  test("visibility is independent and preserves values on touch and keyboard", async ({ page }) => {
+  test("visibility is independent and preserves values on touch and keyboard", async ({ page }, info) => {
     const fixtureState = await fixture(page, { enabled: false });
     await page.setViewportSize({ width: 320, height: 740 });
     await page.goto("/signup");
     const password = page.getByLabel("Password", { exact: true });
-    const confirmation = page.getByLabel("Confirm Password", { exact: true });
+    const confirmation = page.getByLabel("Confirm password", { exact: true });
     await expect(password).toHaveAttribute("type", "password");
     await expect(confirmation).toHaveAttribute("type", "password");
+    const checklist = page.getByRole("list", { name: "Password requirements" });
+    await expect(checklist).toContainText("Required: At least 8 characters");
+    await expect(page.getByText("Passwords match.", { exact: true })).toHaveCount(0);
     await password.fill("synthetic-ui-password");
+    await expect(checklist).toContainText("Unmet: One uppercase letter");
     await confirmation.fill("synthetic-ui-password");
 
     for (const name of ["Show password", "Show confirm password"]) {
@@ -726,6 +741,12 @@ test.describe("signup password controls", () => {
     await expect(confirmation).toHaveAttribute("type", "password");
     await expect(password).toHaveValue("synthetic-ui-password");
     await expect(confirmation).toHaveValue("synthetic-ui-password");
+    await password.fill("Aa1!abcd");
+    await expect(checklist.getByRole("listitem").filter({ hasText: /^Met:/ })).toHaveCount(6);
+    await expect(page.getByText("Passwords must match.", { exact: true })).toBeVisible();
+    await confirmation.fill("Aa1!abcd");
+    await expect(page.getByText("Passwords match.", { exact: true })).toBeVisible();
+    await page.screenshot({ path: info.outputPath("signup-password-checklist.png"), fullPage: true });
     expect(fixtureState.calls.filter(call => call.path.endsWith("/register"))).toHaveLength(0);
     await expect(page.getByRole("alert")).toHaveCount(0);
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
@@ -756,7 +777,7 @@ test("slow provider discovery shows loading instead of incorrectly declaring Goo
   await page.goto("/signup");
   await expect(page.getByRole("button",{name:"Checking Google availability...",exact:true})).toBeDisabled();
   await expect(page.getByText("Google Sign-In is unavailable in this environment. Use email and password.",{exact:true})).toHaveCount(0);
-  await expect(page.getByLabel("Email Address",{exact:true})).toBeEnabled();
+  await expect(page.getByLabel("Email address",{exact:true})).toBeEnabled();
   release();await expect(page.getByRole("button",{name:"Continue with Google",exact:true})).toBeEnabled();
 });
 
@@ -819,7 +840,7 @@ for (const entry of ["/login", "/signup"]) test("Google challenge stays idle thr
   const f = await fixture(page);
   await page.goto(entry);
   await expect(page.getByRole("button", { name: entry === "/signup" ? "Continue with Google" : "Sign in with Google", exact: true })).toBeEnabled();
-  for (const value of ["a", "ab", "syntheticlag@fixture.example"]) await page.getByLabel("Email Address", { exact: true }).fill(value);
+  for (const value of ["a", "ab", "syntheticlag@fixture.example"]) await page.getByLabel(/^Email address$/i).fill(value);
   await page.reload();
   await expect(page.getByRole("button", { name: entry === "/signup" ? "Continue with Google" : "Sign in with Google", exact: true })).toBeEnabled();
   expect(f.calls.filter(c => c.path.includes("/google/"))).toHaveLength(0);
@@ -835,7 +856,7 @@ test("Google challenge preparation and SDK initialization happen once under repe
     await page.goto("/login");
     await page.getByRole("button", { name: "Sign in with Google", exact: true }).evaluate(button => { (button as HTMLButtonElement).click(); (button as HTMLButtonElement).click(); button.dispatchEvent(new MouseEvent("click", { bubbles: true })); });
     await expect.poll(() => requests).toBe(1);
-    await page.getByLabel("Email Address", { exact: true }).fill("syntheticlag@fixture.example");
+    await page.getByLabel(/^Email address$/i).fill("syntheticlag@fixture.example");
     expect(requests).toBe(1);
     release();
     await expect(page.locator('[data-google-ready="true"]')).toBeVisible();

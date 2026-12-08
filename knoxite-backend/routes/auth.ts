@@ -122,6 +122,7 @@ export function authRouter(
       "name",
       "email",
       "password",
+      "confirmPassword",
       "programId",
       "yearLevelId",
       "termsAccepted",
@@ -146,7 +147,7 @@ export function authRouter(
       );
     if (!pilotAccountAllowed(email, config))
       throw new HttpError(403, "This account is not authorized for the local OAuth pilot.");
-    const registrationPassword = password(req.body.password);
+    const registrationPassword = password(req.body.password, req.body.confirmPassword);
     await validateAcademicSelection(db, programId, yearLevelId);
     if (await db.user.findUnique({ where: { email }, select: { id: true } }))
       throw new HttpError(
@@ -304,9 +305,9 @@ export function authRouter(
       res.status(202).json({ message: "Your password setup link was sent for delivery to your institutional email. It expires in 15 minutes." });
     }));
   router.post("/reset-password", redemption(150, 450), work(async (req, res) => {
-    onlyKeys(req.body, ["token", "newPassword"]);
+    onlyKeys(req.body, ["token", "newPassword", "confirmPassword"]);
     const tokenHash = resetTokenHash(opaqueToken(req.body.token));
-    const newPassword = password(req.body.newPassword);
+    const newPassword = password(req.body.newPassword, req.body.confirmPassword);
     const saved = await db.emailVerificationToken.findUnique({
       where: { tokenHash },
     });
@@ -487,7 +488,7 @@ export function authRouter(
       !(await bcrypt.compare(req.body.currentPassword, user.passwordHash))
     )
       throw new HttpError(403, "Current password is incorrect.");
-    const passwordHash = await bcrypt.hash(password(req.body.newPassword), 12);
+    const passwordHash = await bcrypt.hash(password(req.body.newPassword, req.body.confirmPassword), 12);
     await db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM User WHERE id = ${user.id} FOR UPDATE`;
       const current = await tx.user.findUniqueOrThrow({

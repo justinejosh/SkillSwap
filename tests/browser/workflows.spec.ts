@@ -500,7 +500,7 @@ test("reciprocal match cards show evidence gaps and provide a working public-pro
   await expect(page.getByText("Not yet ranked", { exact: true })).toBeVisible();
   await expect(page.getByText("4.8", { exact: true })).toHaveCount(0);
   await page.getByRole("article").getByRole("button", { name: "Why this recommendation?", exact: true }).click();
-  await page.getByRole("link", { name: "View Profile to See Skills", exact: true }).click();
+  await page.getByRole("link", { name: "View Profile", exact: true }).click();
   await expect(page).toHaveURL(/\/students\/peer$/);
   await expect(
     page.getByRole("heading", { name: "Synthetic Peer" }),
@@ -553,18 +553,16 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     const heading = group.getByRole("heading", { name: "Skill Partners Not Yet Ranked (1)", exact: true });
     expect((await heading.boundingBox())!.height).toBeGreaterThan(10);
     await expect(group.getByText("Not yet ranked", { exact: true })).toBeVisible();
-    await group.getByRole("button", { name: "Why this recommendation?", exact: true }).click();
-    await expect(group.getByText("Match Details", { exact: true })).toHaveCount(0);
-    await group.getByRole("link", { name: "View Profile to See Skills", exact: true }).click();
+    const disclosure = group.getByRole("button", { name: "Why this recommendation?", exact: true });
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
+    await group.getByRole("link", { name: "View Profile", exact: true }).click();
     await page.getByText("Recommendation details", { exact: true }).click();
     await expect(page.locator("[data-match-evidence]")).toContainText("You can still request or accept skill swaps.");
     await page.goBack();
     if (path === "/knox-hub") {
       await expect(page.getByRole("button", { name: "Compatible Matches", exact: true })).toHaveAttribute("aria-pressed", "true");
-    } else {
-      await group.getByRole("button", { name: "Why this recommendation?", exact: true }).click();
     }
-    await expect(group.getByRole("button", { name: "Hide recommendation details", exact: true })).toHaveAttribute("aria-expanded", "true");
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
     await expect(page.getByText("1 match found", { exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Match groups", exact: true })).toHaveCount(0);
     const request = group.getByRole("button", {
@@ -573,6 +571,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     });
     await expect(request).toBeEnabled();
     await request.click();
+    expect(state.requests).toHaveLength(0);
     await page
       .getByRole("dialog")
       .getByRole("button", { name: "Send Swap Request", exact: true })
@@ -585,6 +584,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
       message: expect.any(String),
     });
     await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(disclosure).toHaveAttribute("aria-expanded", "false");
     expect(
       await page.evaluate(
         () => document.documentElement.scrollWidth <= window.innerWidth,
@@ -676,9 +676,9 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     await unranked.getByRole("button", { name: "Why this recommendation?", exact: true }).click();
     await expect(unranked.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
     await page.route("**/api/users/fixture-B/profile", route => route.fulfill({ json: { ...state.matches[0], metrics: { averageRating: null, ratingCount: 0, completedSwaps: null } } }));
-    await first.getByRole("link", { name: "View Profile to See Skills", exact: true }).click();
+    await first.getByRole("link", { name: "View Profile", exact: true }).click();
     await page.getByText("Recommendation details", { exact: true }).click();
-    await expect(page.locator("[data-match-evidence]")).toContainText("Peer rating:");
+    await expect(page.locator("[data-match-evidence]")).toContainText("Peer feedback");
     await expect(page.locator("[data-match-evidence]")).toContainText("Peer feedback comes from one swap partner so far.");
   });
   test(`match score rounding and missing values remain distinct at ${path}`, async ({ page }) => {
@@ -1057,17 +1057,17 @@ test("unavailable academic options disable registration until a successful retry
   ).toBeDisabled();
   await expect(page.getByLabel("Year level", { exact: true })).toBeDisabled();
   await expect(
-    page.getByRole("button", { name: "Create Account", exact: true }),
+    page.getByRole("button", { name: "Create account", exact: true }),
   ).toBeDisabled();
   await page
-    .getByLabel("Full Name", { exact: true })
+    .getByLabel("Full name", { exact: true })
     .fill("Preserved Student Name");
   available = true;
   await page
     .getByRole("button", { name: "Retry Academic Options", exact: true })
     .click();
   await expect(academicError).toHaveCount(0);
-  await expect(page.getByLabel("Full Name", { exact: true })).toHaveValue(
+  await expect(page.getByLabel("Full name", { exact: true })).toHaveValue(
     "Preserved Student Name",
   );
   const program = page.getByLabel("College program", { exact: true });
@@ -1077,7 +1077,7 @@ test("unavailable academic options disable registration until a successful retry
     page.getByLabel("Year level", { exact: true }).locator("option"),
   ).toHaveCount(5);
   await expect(
-    page.getByRole("button", { name: "Create Account", exact: true }),
+    page.getByRole("button", { name: "Create account", exact: true }),
   ).toBeEnabled();
   expect(requests).toBe(2);
 });
@@ -1092,7 +1092,7 @@ test("empty catalog responses never appear as usable registration choices", asyn
   await page.goto("/signup");
   await expect(page.getByRole("alert").filter({ hasText: "College programs and year levels" })).toContainText("not been configured");
   await expect(
-    page.getByRole("button", { name: "Create Account", exact: true }),
+    page.getByRole("button", { name: "Create account", exact: true }),
   ).toBeDisabled();
   await expect(
     page.getByRole("button", { name: "Retry Academic Options", exact: true }),
@@ -1122,47 +1122,48 @@ test("supported assessment navigation keeps its destination and shows the empty 
 });
 for (const path of ["/dashboard", "/knox-hub"]) {
   for (const theme of ["light", "dark"] as const) {
-    test(`expandable match cards pack independently on ${path} in ${theme}`, async ({ page }, info) => {
-      const state = await fixture(page);
-      await page.addInitScript(theme => {
-        localStorage.setItem("knoxite:onboarding:v1:owner", "true");
-        localStorage.setItem("theme_owner", theme);
-      }, theme);
-      const longSkill = "Foundations of Applied Data Visualization and Interactive Programming ".repeat(2).trim();
-      const unranked = Array.from({ length: 3 }, (_, i) => unrankedPeer(
-        `unranked-${i}`, i === 2 ? "Synthetic Student With an Unusually Long Name for Narrow Cards" : `Unranked Student ${i + 1}`,
-      ));
-      const ranked = [99, 94, 88, 80].map((score, i) => ({
-        ...unrankedPeer(`ranked-${i}`, `Ranked Student ${i + 1}`), matchScore: score,
-      }));
-      const general = Array.from({ length: 4 }, (_, i) => ({
-        ...unrankedPeer(`listing-${i}`, `Listing Student ${i + 1}`),
-        isReciprocal: false,
-      }));
-      for (const peer of [...unranked, ...ranked, ...general]) {
-        peer.offeredSkills[0].name = longSkill;
-        peer.matchingOfferedSkills[0].name = longSkill;
-      }
-      state.matches.push(...ranked, ...unranked, ...(path === "/knox-hub" ? general : []));
-      await page.goto(path);
-      if (path === "/knox-hub") {
-        await page.getByRole("region", { name: "Skill Supply and Demand" }).getByRole("button").filter({ has: page.getByText(longSkill, { exact: true }) }).click();
-      }
-      await expect(page.locator("html")).toHaveClass(theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b).*$/);
-      const sections = [
-        { label: "Skill Partners Not Yet Ranked (3)", peers: unranked, match: true },
-        { label: "Ranked Skill Partners (4)", peers: ranked, match: true },
-        ...(path === "/knox-hub" ? [{ label: "Student Skills (4)", peers: general, match: false }] : []),
-      ];
-      const mobile = info.project.name === "mobile";
-      for (const { label, peers, match } of sections) {
+    const cohorts = path === "/knox-hub" ? (["unranked", "ranked", "listings"] as const) : (["unranked", "ranked"] as const);
+    for (const cohort of cohorts) {
+      test(`expandable match cards pack independently on ${path} in ${theme} (${cohort})`, async ({ page, browserName }, info) => {
+        const state = await fixture(page);
+        await page.addInitScript(theme => {
+          localStorage.setItem("knoxite:onboarding:v1:owner", "true");
+          localStorage.setItem("theme_owner", theme);
+        }, theme);
+        const longSkill = "Foundations of Applied Data Visualization and Interactive Programming ".repeat(2).trim();
+        const unranked = Array.from({ length: 3 }, (_, i) => unrankedPeer(
+          `unranked-${i}`, i === 2 ? "Synthetic Student With an Unusually Long Name for Narrow Cards" : `Unranked Student ${i + 1}`,
+        ));
+        const ranked = [99, 94, 88, 80].map((score, i) => ({
+          ...unrankedPeer(`ranked-${i}`, `Ranked Student ${i + 1}`), matchScore: score,
+        }));
+        const general = Array.from({ length: 4 }, (_, i) => ({
+          ...unrankedPeer(`listing-${i}`, `Listing Student ${i + 1}`),
+          isReciprocal: false,
+        }));
+        for (const peer of [...unranked, ...ranked, ...general]) {
+          peer.offeredSkills[0].name = longSkill;
+          peer.matchingOfferedSkills[0].name = longSkill;
+        }
+        state.matches.push(...ranked, ...unranked, ...(path === "/knox-hub" ? general : []));
+        await page.goto(path, { waitUntil: "domcontentloaded" });
+        if (path === "/knox-hub") {
+          await page.getByRole("region", { name: "Skill Supply and Demand" }).getByRole("button").filter({ has: page.getByText(longSkill, { exact: true }) }).click();
+        }
+        await expect(page.locator("html")).toHaveClass(theme === "dark" ? /\bdark\b/ : /^(?!.*\bdark\b).*$/);
+        const { label, peers, match } = {
+          unranked: { label: "Skill Partners Not Yet Ranked (3)", peers: unranked, match: true },
+          ranked: { label: "Ranked Skill Partners (4)", peers: ranked, match: true },
+          listings: { label: "Student Skills (4)", peers: general, match: false },
+        }[cohort];
+        const mobile = info.project.name === "mobile";
         const group = page.getByRole("region", { name: label, exact: true });
         if (peers === unranked) {
           const heading = group.getByRole("heading", { name: label, exact: true });
           await expect(heading).toBeVisible();
           expect((await heading.boundingBox())!.height).toBeGreaterThan(10);
           await expect(group.getByText("These students are not ranked yet — you can still request a skill swap.", { exact: true })).toBeVisible();
-          await expect(group.getByTitle("Teaches: " + longSkill)).toHaveCount(unranked.length);
+          await expect(group.getByTitle("You learn: " + longSkill)).toHaveCount(unranked.length);
         }
         const cards = group.getByRole("article");
         expect(await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute("aria-label"))))
@@ -1201,7 +1202,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
         const collapsed = await positions();
         const surfaceLeft = () => page.locator("header.knoxite-student-header, main, aside").evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().left));
         const initialSurfaceLeft = await surfaceLeft();
-        if (peers === unranked) await group.screenshot({ path: info.outputPath("collapsed.png"), animations: "disabled" });
+        if (browserName === "chromium" && peers === unranked) await group.screenshot({ path: info.outputPath("collapsed.png"), animations: "disabled" });
 
         await first.focus();
         await page.keyboard.press("Enter");
@@ -1215,13 +1216,16 @@ for (const path of ["/dashboard", "/knox-hub"]) {
         if (!mobile && peers !== ranked && peers.length > 3) {
           expect(firstExpanded[3].top - firstExpanded[1].top).toBe(collapsed[3].top - collapsed[1].top);
         }
-        if (peers === unranked || peers === ranked || peers === general) {
+        if (browserName === "chromium" && (peers === unranked || peers === ranked || peers === general)) {
           const file = peers === ranked ? "ranked-first-expanded.png" : peers === general ? "listings-first-expanded.png" : "first-expanded.png";
           await group.screenshot({ path: info.outputPath(file), animations: "disabled" });
         }
 
         await first.focus();
-        await page.keyboard.press("Tab");
+        const profile = cards.nth(0).getByRole("link", { name: "View Profile" });
+        // WebKit defaults to skipping links in sequential focus navigation.
+        if (!match && browserName === "webkit") await profile.focus();
+        else await page.keyboard.press("Tab");
         if (match) {
           const calculation = cards.nth(0).getByRole("button", { name: /^(How is the score calculated\?|Hide score calculation)$/ });
           await expect(calculation).toBeFocused();
@@ -1235,27 +1239,31 @@ for (const path of ["/dashboard", "/knox-hub"]) {
           expect(calculated[1].height).toBe(firstExpanded[1].height);
           await page.keyboard.press("Space");
           await expect(calculation).toHaveAttribute("aria-expanded", "false");
-          await page.keyboard.press("Tab");
-        }
-        await expect(cards.nth(0).getByRole("link", { name: "View Profile to See Skills" })).toBeFocused();
-        if (match) {
+          await first.focus();
+          await page.keyboard.press("Shift+Tab");
+          await expect(cards.nth(0).getByRole("button", { name: "Request Swap" })).toBeFocused();
+          if (browserName === "webkit") await profile.focus();
+          else await page.keyboard.press("Shift+Tab");
+          await expect(profile).toBeFocused();
           await page.keyboard.press("Tab");
           await expect(cards.nth(0).getByRole("button", { name: "Request Swap" })).toBeFocused();
+          await second.focus();
         } else {
+          await expect(cards.nth(0).getByRole("link", { name: "View Profile" })).toBeFocused();
           await expect(cards.getByRole("button", { name: "Request Swap" })).toHaveCount(0);
+          await page.keyboard.press("Tab");
         }
-        await page.keyboard.press("Tab");
         await expect(second).toBeFocused();
         await page.keyboard.press("Space");
         await expect(second).toHaveAttribute("aria-expanded", "true");
         await checkPacking(columns);
-        if (peers === unranked) await group.screenshot({ path: info.outputPath("both-expanded.png"), animations: "disabled" });
+        if (browserName === "chromium" && peers === unranked) await group.screenshot({ path: info.outputPath("both-expanded.png"), animations: "disabled" });
 
         await first.press("Enter");
         await expect(first).toHaveAttribute("aria-expanded", "false");
         await expect(second).toHaveAttribute("aria-expanded", "true");
         await checkPacking(columns);
-        if (peers === unranked) await group.screenshot({ path: info.outputPath("second-expanded.png"), animations: "disabled" });
+        if (browserName === "chromium" && peers === unranked) await group.screenshot({ path: info.outputPath("second-expanded.png"), animations: "disabled" });
         await second.press("Enter");
         await expect(second).toHaveAttribute("aria-expanded", "false");
         await expect.poll(async () => (await positions()).map(card => card.height)).toEqual(collapsed.map(card => card.height));
@@ -1269,7 +1277,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
           await first.press("Enter");
           await checkPacking(columns);
         }
-      }
-    });
+      });
+    }
   }
 }

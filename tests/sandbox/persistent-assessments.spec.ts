@@ -28,7 +28,7 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       const program = options.programs.find((p: any) => p.code === "BSCS");
       async function student(suffix: string) {
         const marker = randomBytes(6).toString("hex");
-        const email = `demo-qa-${marker}-${suffix}lag@students.knoxite.test`, password = randomBytes(32).toString("base64url");
+        const email = `demo-qa-${marker}-${suffix}lag@students.knoxite.test`, password = "Aa1!" + randomBytes(32).toString("base64url");
         await f.call("POST", "/auth/register", 201, undefined, { name: `SYNTHETIC ASSESSMENT DEMO QA ${marker}-${suffix}`, email, password, programId: program.id, yearLevelId: program.yearLevels[0].id });
         const mail = JSON.parse(readFileSync(join(f.directory, "mailbox.json"), "utf8")).find((m: any) => m.to === email && m.purpose === "verification");
         await f.call("POST", "/auth/verify-email", 200, undefined, { token: new URL(mail.link).hash.slice(7) });

@@ -1,5 +1,5 @@
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
-import { studentMessage, unrankedExplanation } from "@/app/lib/studentCopy";
+import { RecommendationFactors } from "@/app/components/MatchCard";
 import { ReciprocalExchange } from "@/app/components/ReciprocalExchange";
 import type { PeerMatch } from "@/app/components/MatchCard";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
@@ -41,7 +41,7 @@ export interface PublicProfile {
   };
 }
 
-export function PortfolioContent({ profile }: { profile: PublicProfile }) {
+export function PortfolioContent({ profile, recommendation }: { profile: PublicProfile; recommendation?: React.ReactNode }) {
   const academicParts = [
     profile.program?.label,
     profile.yearLevel?.name,
@@ -171,6 +171,8 @@ export function PortfolioContent({ profile }: { profile: PublicProfile }) {
         )}
       </div>
 
+      {recommendation}
+
       {/* Skills Offered */}
       <section aria-labelledby="teaching-heading">
         <h2
@@ -243,24 +245,14 @@ export function PortfolioContent({ profile }: { profile: PublicProfile }) {
 }
 
 function ProfileMatchEvidence({ peer }: { peer: Pick<PeerMatch, "id" | "matchScore" | "matchDetails" | "matchingOfferedSkills" | "matchingWantedSkills"> }) {
-  const detail = peer.matchDetails;
-  return (
-    <details data-match-evidence className="@container mb-4 text-xs text-slate-600 dark:text-slate-300">
-          <summary className="w-fit cursor-pointer rounded-lg py-1 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300">Recommendation details</summary>
-          <div className="space-y-3 pt-2">
-        {!!peer.matchingOfferedSkills?.length && !!peer.matchingWantedSkills?.length && <ReciprocalExchange learn={peer.matchingOfferedSkills} teach={peer.matchingWantedSkills} />}
-        {detail && <div className="space-y-2 text-xs leading-relaxed">
-          {detail.uniqueRatingPartners === undefined ? <p>Number of rating partners unavailable</p> : <p>Peer feedback from {detail.uniqueRatingPartners} {detail.uniqueRatingPartners === 1 ? "swap partner" : "different swap partners"}</p>}
-          <p>Peer rating: {detail.averageRating === null ? "No ratings from verified exchanges yet" : `${detail.averageRating.toFixed(1)}/5 (${detail.ratingCount} reviews)`}</p>
-          <p>Exchange completion: {detail.completionRate === null ? "Not enough exchange history yet" : `${(detail.completionRate * 100).toFixed(1)}%`}</p>
-          <p>Academic similarity: {detail.proximity.value === null ? "Unavailable" : `${Math.round(detail.proximity.value * 100)}%`}. {detail.proximity.reason}</p>
-          {detail.uniqueRatingPartners === 1 && <p>Peer feedback comes from one swap partner so far. The score can change as more verified exchanges are recorded.</p>}
-          {peer.matchScore === null && <div className="space-y-1"><p>{unrankedExplanation}</p>{detail.missing.length > 0 && <ul className="list-disc pl-4">{detail.missing.map(reason => <li key={reason}>{studentMessage(reason)}</li>)}</ul>}</div>}
-        </div>}
-        {!detail && <p>Recommendation details are currently unavailable.</p>}
-          </div>
-        </details>
-  );
+  return <section data-match-evidence className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+    {!!peer.matchingOfferedSkills?.length && !!peer.matchingWantedSkills?.length &&
+      <ReciprocalExchange learn={peer.matchingOfferedSkills} teach={peer.matchingWantedSkills} />}
+    <details>
+      <summary className="w-fit cursor-pointer rounded-lg py-2 text-sm font-semibold text-blue-700 focus-visible:outline-2 dark:text-blue-300">Recommendation details</summary>
+      <div className="pt-2"><RecommendationFactors peer={peer} /></div>
+    </details>
+  </section>;
 }
 
 export default function PublicProfilePage() {
@@ -343,8 +335,8 @@ export default function PublicProfilePage() {
             </p>
           ) : profile ? (
             <>
-              {evidence?.id === userId && <ProfileMatchEvidence peer={evidence} />}
-              <PortfolioContent profile={profile} />
+
+              <PortfolioContent profile={profile} recommendation={evidence?.id === userId && <ProfileMatchEvidence peer={evidence} />} />
             </>
           ) : (
             <LoadingContent

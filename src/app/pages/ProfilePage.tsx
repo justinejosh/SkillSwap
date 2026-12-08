@@ -7,6 +7,7 @@ import { api } from "@/app/lib/api";
 import { PortfolioContent } from "@/app/pages/PublicProfilePage";
 import { useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/app/components/ui/dialog";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
 import { Label } from "@/app/components/ui/label";
@@ -41,6 +42,7 @@ export default function ProfilePage() {
   const [bio, setBio] = useState("");
   const [gender, setGender] = useState("Prefer not to say");
   const [avatarUrl, setAvatarUrl] = useState("");
+  const [unavailableAvatar, setUnavailableAvatar] = useState<string>();
   const [googleLinked, setGoogleLinked] = useState(false);
   const [showGooglePhoto, setShowGooglePhoto] = useState(false);
   const [photoBusy, setPhotoBusy] = useState(false);
@@ -56,7 +58,18 @@ export default function ProfilePage() {
   const [profileError, setProfileError] = useState("");
   const [profileNotice, setProfileNotice] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const googlePhotoTrigger = useRef<HTMLButtonElement>(null);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [photoDraft, setPhotoDraft] = useState<{ url: string; save?: () => Promise<{ avatarUrl: string }> } | null>(null);
+  const photoSaving = useRef(false);
+
+  function changePhotoDialog(open: boolean) {
+    if (photoBusy || photoSaving.current) return;
+    setPhotoOpen(open);
+    setPhotoDraft(null);
+    setPhotoError("");
+    setShowGooglePhoto(false);
+    if (open) setPhotoNotice("");
+  }
 
   useEffect(() => {
     fetchUserProfile();
@@ -135,16 +148,25 @@ export default function ProfilePage() {
     } catch {}
   }
 
-  async function savePhoto(avatar: string) {
+  async function savePhoto() {
+    if (!photoDraft || photoBusy || photoSaving.current) return;
+    photoSaving.current = true;
     setPhotoBusy(true);
-    setPhotoNotice("");
     setPhotoError("");
     try {
-      await api("/profile/update", { method: "PUT", body: JSON.stringify({ avatarUrl: avatar }) });
-      showSavedPhoto(avatar);
+      if (photoDraft.save) {
+        const result = await photoDraft.save();
+        showSavedPhoto(result.avatarUrl);
+      } else {
+        await api("/profile/update", { method: "PUT", body: JSON.stringify({ avatarUrl: photoDraft.url }) });
+        showSavedPhoto(photoDraft.url);
+      }
+      setPhotoOpen(false);
+      setPhotoDraft(null);
     } catch (error) {
       setPhotoError(error instanceof Error ? error.message : "Could not save your profile photo.");
     } finally {
+      photoSaving.current = false;
       setPhotoBusy(false);
     }
   }
@@ -201,7 +223,8 @@ export default function ProfilePage() {
         ctx.drawImage(img, 0, 0, width, height);
 
         const compressedBase64 = canvas.toDataURL("image/jpeg", 0.7);
-        void savePhoto(compressedBase64);
+        setPhotoDraft({ url: compressedBase64 });
+        setPhotoBusy(false);
       };
       img.src = event.target?.result as string;
     };
@@ -300,15 +323,8 @@ export default function ProfilePage() {
               <CardContent className="pt-6 px-5 sm:px-8 pb-6">
                 <div className="flex flex-col items-center text-center mb-5 pb-5 border-b border-slate-100 dark:border-slate-800">
                   <div className="mb-3">
-                    <PersonAvatar className="size-24 border-4 border-white dark:border-slate-800 shadow-md ring-1 ring-slate-200 dark:ring-slate-700" name={name} src={avatarUrl} />
+                    <PersonAvatar className="size-24 border-4 border-white dark:border-slate-800 shadow-md ring-1 ring-slate-200 dark:ring-slate-700" name={name} src={avatarUrl} onUnavailable={() => setUnavailableAvatar(avatarUrl)} />
 
-                    <input
-                      type="file"
-                      ref={fileInputRef}
-                      onChange={handleImageChange}
-                      accept="image/png, image/jpeg, image/webp"
-                      className="hidden"
-                    />
                   </div>
 
                   <h2 className="text-xl font-black text-slate-900 dark:text-white">
@@ -317,28 +333,46 @@ export default function ProfilePage() {
                   <p className="text-slate-500 dark:text-slate-400 text-xs font-medium mt-0.5 max-w-full [overflow-wrap:anywhere]">
                     {profile?.email}
                   </p>
-                  <details className="mt-3 w-full max-w-sm">
-                    <summary className="cursor-pointer rounded-md p-2 font-semibold text-blue-700 focus-visible:ring-2 focus-visible:ring-blue-600 dark:text-blue-300">Change photo</summary>
-                    <p className="mb-2 text-sm text-muted-foreground">
-                      {/^https:\/\/lh[3-6]\.googleusercontent\.com\//.test(avatarUrl)
-                        ? "Using a Google photo" : avatarUrl ? "Using a profile photo" : "Using initials"}
-                    </p>
-                    <div className="flex flex-wrap justify-center gap-2">
-                      <Button type="button" variant="outline" disabled={photoBusy || showGooglePhoto} onClick={() => fileInputRef.current?.click()}>Upload photo</Button>
-                      {googleLinked && <Button ref={googlePhotoTrigger} type="button" variant="outline" disabled={photoBusy} aria-expanded={showGooglePhoto}
-                        aria-controls={showGooglePhoto ? "profile-google-photo" : undefined}
-                        onClick={() => { setPhotoNotice(""); setPhotoError(""); setShowGooglePhoto(value => !value); }}>
-                        {showGooglePhoto ? "Cancel Google photo" : "Use Google photo"}
-                      </Button>}
-                      <Button type="button" variant="outline" disabled={photoBusy || showGooglePhoto} onClick={() => void savePhoto("")}>Use initials</Button>
-                    </div>
-                    {showGooglePhoto && <div id="profile-google-photo" className="mt-3"><GoogleSignIn onPhoto={avatar => {
-                      showSavedPhoto(avatar);
-                      googlePhotoTrigger.current?.focus({ preventScroll: true });
-                    }} /></div>}
-                    {photoError && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{photoError}</p>}
-                    {photoNotice && <p role="status" className="mt-2 text-sm">{photoNotice}</p>}
-                  </details>
+                  <Dialog open={photoOpen} onOpenChange={changePhotoDialog}>
+                    <DialogTrigger asChild>
+                      <Button type="button" variant="outline" className="mt-3 min-h-11">Change photo</Button>
+                    </DialogTrigger>
+                    <DialogContent>
+                      <DialogHeader>
+                        <DialogTitle>Profile photo</DialogTitle>
+                        <DialogDescription>Preview your choice before saving.</DialogDescription>
+                      </DialogHeader>
+                      <div className="flex items-center gap-3">
+                        <PersonAvatar className="size-16" name={name} src={photoDraft?.url ?? (unavailableAvatar === avatarUrl ? "" : avatarUrl)} />
+                        <div className="min-w-0 text-sm">
+                          <p>Saved: {/^https:\/\/lh[3-6]\.googleusercontent\.com\//.test(avatarUrl)
+                            ? "Google photo" : avatarUrl ? "Uploaded photo" : "Initials"}</p>
+                          {photoDraft && <p className="text-muted-foreground">Preview: {photoDraft.save ? "Google photo" : photoDraft.url ? "Uploaded photo" : "Initials"}</p>}
+                        </div>
+                      </div>
+                      <input type="file" ref={fileInputRef} onChange={handleImageChange} accept="image/png, image/jpeg, image/webp" className="hidden" />
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" variant="outline" disabled={photoBusy} onClick={() => { setShowGooglePhoto(false); fileInputRef.current?.click(); }}>Upload photo</Button>
+                        {googleLinked && <Button type="button" variant="outline" disabled={photoBusy} aria-expanded={showGooglePhoto}
+                          onClick={() => { setPhotoError(""); setShowGooglePhoto(value => !value); }}>Use Google photo</Button>}
+                        <Button type="button" variant="outline" disabled={photoBusy} onClick={() => {
+                          setShowGooglePhoto(false);
+                          setPhotoError("");
+                          setPhotoDraft({ url: "" });
+                        }}>Use initials</Button>
+                      </div>
+                      {showGooglePhoto && <GoogleSignIn onPhoto={(url, save) => {
+                        setPhotoDraft({ url, save });
+                        setShowGooglePhoto(false);
+                      }} />}
+                      {photoError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{photoError}</p>}
+                      <DialogFooter>
+                        <DialogClose asChild><Button type="button" variant="outline" disabled={photoBusy}>Cancel</Button></DialogClose>
+                        <Button type="button" disabled={!photoDraft || photoBusy} onClick={() => void savePhoto()}>{photoSaving.current ? "Saving…" : "Save changes"}</Button>
+                      </DialogFooter>
+                    </DialogContent>
+                  </Dialog>
+
 
                   {/* Unified 3-Column Pipe-Divided Scoreboard */}
                   <div
@@ -406,6 +440,7 @@ export default function ProfilePage() {
                       </div>
                     </div>
                   </div>
+                  <div className="mt-1 min-h-5 text-sm text-emerald-700 dark:text-emerald-300">{photoNotice && <p role="status">{photoNotice}</p>}</div>
                 </div>
 
                 <form

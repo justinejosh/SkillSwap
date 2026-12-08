@@ -1,7 +1,7 @@
 import { test, expect, Page } from "@playwright/test";
 
 async function fixture(page: Page, role = "USER") {
-  const state = { logout: "fail", expired: false, messages: 0, profileCalls: 0 };
+  const state = { logoutRequests: 0, logout: "fail", expired: false, messages: 0, profileCalls: 0 };
   await page.addInitScript(({ role }) => {
     localStorage.setItem("knoxite_token", "synthetic-session");
     localStorage.setItem("knoxite_user", JSON.stringify({ id: "owner", name: "Synthetic Owner", role }));
@@ -14,6 +14,7 @@ async function fixture(page: Page, role = "USER") {
     const path = url.pathname;
     if (path === "/api/profile") { state.profileCalls++; return route.fulfill({ json: { id: "owner", role, name: "Synthetic Owner", email: "syntheticlag@fixture.example", avatarUrl: null, offeredSkills: [], wantedSkills: [], metrics: {} } }); }
     if (path === "/api/auth/logout") {
+      state.logoutRequests++;
       if (state.logout === "network") return route.abort();
       return route.fulfill({ status: state.logout === "fail" ? 503 : state.logout === "expired" ? 401 : 200, json: { message: "Synthetic response" } });
     }
@@ -104,25 +105,37 @@ for (const role of ["USER", "ADMIN"]) {
   test(`${role} actual logout button reports failed revocation`, async ({ page }) => {
     const state = await fixture(page, role);
     await page.goto(role === "USER" ? "/dashboard" : "/admin-dashboard");
-    const messages: string[] = [];
-    page.on("dialog", async (d) => { if (d.type() === "alert") messages.push(d.message()); await d.accept(); });
-    const clickLogout = async () => {
-      if (role === "USER") { await page.getByTitle("Account Menu").click(); await page.getByRole("button", { name: "Log Out", exact: true }).click(); }
-      else {
+    const dialog = page.getByRole("alertdialog", { name: "Sign out of Knoxite?" });
+    const openLogout = async () => {
+      if (role === "USER") {
+        await page.getByTitle("Account Menu").click();
+        await page.getByRole("button", { name: "Log Out", exact: true }).click();
+      } else {
         await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
         const menu = page.getByRole("button", { name: "Administrator navigation" });
         if (await menu.isVisible()) await menu.click();
         await page.getByRole("region", { name: "Administrator account" }).getByRole("button", { name: "Sign Out", exact: true }).click();
-        await page.getByRole("alertdialog", { name: "Sign out of Knoxite?" }).getByRole("button", { name: "Confirm", exact: true }).click();
       }
+      await expect(dialog).toBeVisible();
     };
-    await clickLogout();
-    await expect(page.getByRole("alert").filter({ hasText: /sign out was not confirmed by the server/i })).toBeVisible();
-    if (role === "ADMIN") {
-      await expect(page.getByRole("alert").filter({ hasText: /reporting counts are unavailable/i })).toBeVisible();
-    }
+    await openLogout();
+    await dialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog).toBeHidden();
+    if (role === "USER") await expect(page.getByTitle("Account Menu")).toBeFocused();
+    expect(state.logoutRequests).toBe(0);
+    await openLogout();
+    const confirm = dialog.getByRole("button", { name: "Sign out", exact: true });
+    await confirm.click();
+    await expect(dialog.getByRole("alert")).toContainText(/sign out was not confirmed by the server/i);
+    expect(state.logoutRequests).toBe(1);
     expect(await page.evaluate(() => localStorage.getItem("knoxite_token"))).toBe("synthetic-session");
-    state.logout = "ok"; await clickLogout();
+    if (role === "ADMIN") {
+      await dialog.getByRole("button", { name: "Cancel" }).click();
+      await expect(page.getByRole("alert").filter({ hasText: /reporting counts are unavailable/i })).toBeVisible();
+      await openLogout();
+    }
+    state.logout = "ok";
+    await confirm.click();
     await expect.poll(async () => page.evaluate(() => localStorage.getItem("knoxite_token"))).toBeNull();
     await expect(page).not.toHaveURL(/dashboard$/);
   });

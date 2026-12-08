@@ -189,7 +189,7 @@ test("synthetic academic configuration: unranked students reach first WRMR and b
     await test.step("register and verify five fresh synthetic students without bypassing authentication", async () => {
       const students: Student[] = [];
       for (const label of ["viewer", "subject", "partner", "nonreciprocal", "missing"]) {
-        const email = `${run}-${label}lag@students.knoxite.test`, password = randomBytes(32).toString("base64url");
+        const email = `${run}-${label}lag@students.knoxite.test`, password = "Aa1!" + randomBytes(32).toString("base64url");
         const name = `SYNTHETIC ${run} ${label}`;
         const program = label === "missing" ? programDraft : label === "partner" ? programTwo : programOne;
         const registered = await call("POST", "/auth/register", 201, undefined, { name, email, password, termsAccepted: true, noticeVersion: settings.environment.REGISTRATION_NOTICE_VERSION, programId: program.id, yearLevelId: years[0].id });

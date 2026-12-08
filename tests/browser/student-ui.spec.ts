@@ -147,7 +147,9 @@ test("profile toggle syncs two tabs and keeps separate account preferences after
   await page.goto("/dashboard");await second.goto("/swap-agreement/swap-a");await page.getByTitle("Account Menu",{exact:true}).click();await page.getByRole("button",{name:"Dark Mode",exact:true}).click();
   await expect(page.getByRole("button",{name:"Dark Mode",exact:true})).toHaveAttribute("aria-pressed","true");await expect(second.locator("html")).toHaveClass(/dark/);await second.reload();await expect(second.locator("html")).toHaveClass(/dark/);
   await page.evaluate(()=>localStorage.setItem("theme_student-b","light"));
-  page.on("dialog",d=>d.accept());await page.getByRole("button",{name:"Log Out",exact:true}).click();
+  await page.getByRole("button",{name:"Log Out",exact:true}).click();
+  await page.getByRole("alertdialog",{name:"Sign out of Knoxite?"}).getByRole("button",{name:"Sign out",exact:true}).click();
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await page.goto("/login");await page.getByLabel("Email Address",{exact:true}).fill("fixture-b@fixture.test");await page.getByLabel("Password",{exact:true}).fill("synthetic-password-not-a-real-credential");await page.getByRole("button",{name:"Sign in",exact:true}).click();await expect(page).toHaveURL(/dashboard/);await expect(page.locator("html")).not.toHaveClass(/dark/);await expect(second.locator("html")).not.toHaveClass(/dark/);
   expect(await page.evaluate(()=>({a:localStorage.getItem("theme_student-a"),b:localStorage.getItem("theme_student-b")}))).toEqual({a:"dark",b:"light"});
 });
@@ -171,8 +173,8 @@ test("public pages stay light and the same student regains dark mode after signi
   await expect(root).toHaveCSS("color-scheme", "light");
   await toggle.click();
   await expect(root).toHaveCSS("color-scheme", "dark");
-  page.once("dialog", dialog => dialog.accept());
   await page.getByRole("button", { name: "Log Out", exact: true }).click();
+  await page.getByRole("alertdialog", { name: "Sign out of Knoxite?" }).getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(page).toHaveURL(/\/login$/);
   await expect(root).toHaveCSS("color-scheme", "light");
   expect(await page.evaluate(() => localStorage.getItem("theme_student-a"))).toBe("dark");
@@ -332,13 +334,15 @@ test("long match lists retain complete reciprocal skills and accessible evidence
   await page.goto("/dashboard");const card=page.getByRole("article",{name:/Synthetic Partner/});await expect(card.getByRole("button",{name:"Why this recommendation?",exact:true})).toHaveAttribute("aria-expanded","false");await expect(card.getByText("Peer feedback comes from one swap partner so far.",{exact:false})).toBeHidden();await card.getByRole("button",{name:"Why this recommendation?",exact:true}).click();await expect(card.getByText("Match Details",{exact:true})).toHaveCount(0);
   await expect(card.getByRole("button",{name:"Hide recommendation details",exact:true})).toHaveAttribute("aria-expanded","true");await expect(card.locator("li")).toHaveCount(0);
   await page.route("**/api/users/student-b/profile",route=>route.fulfill({json:{...state.matches[0],bio:"Synthetic full portfolio",program:null,yearLevel:null,department:null,metrics:{averageRating:4.5,ratingCount:1,uniqueRatingPartners:1,completedSwaps:1}}}));
-  await card.getByRole("link",{name:"View Profile to See Skills",exact:true}).click();
+  await card.getByRole("link",{name:"View Profile",exact:true}).click();
   const summary=page.getByText("Recommendation details",{exact:true});await summary.focus();await summary.press("Enter");
   const evidence=page.locator("[data-match-evidence]");
   await expect(evidence.getByRole("group",{name:"Learning",exact:true})).toContainText("Synthetic skill 11");
   await expect(evidence.getByRole("group",{name:"Teaching",exact:true})).toContainText("Synthetic skill 10");
   await expect(evidence.getByText("Peer feedback comes from one swap partner so far.",{exact:false})).toBeVisible();
-  await summary.press("Space");await expect(evidence.getByRole("group",{name:"Learning",exact:true})).toHaveCount(0);
+  await summary.press("Space");
+  await expect(evidence.getByRole("group",{name:"Learning",exact:true})).toBeVisible();
+  await expect(evidence.getByText("Peer feedback",{exact:true})).toBeHidden();
 
   await expect(page.getByRole("region",{name:"Skills offered to teach (12)",exact:true}).getByRole("listitem")).toHaveCount(12);
   await expect(page.getByRole("region",{name:"Skills wanted to learn (12)",exact:true}).getByRole("listitem")).toHaveCount(12);
@@ -374,21 +378,22 @@ test("a rated reciprocal peer may remain unranked and exposes the actual missing
   await expect(page.getByText(/haven't completed a rated swap/)).toHaveCount(0);
   await expect(page.getByText("How matching works", { exact: true })).toHaveCount(0);
   const card = page.getByRole("article", { name: "Synthetic Rated Peer compatible match", exact: true });
+  await expect(card.getByText("Missing validated academic mapping", { exact: true })).toBeHidden();
   await card.getByRole("button", { name: "Why this recommendation?", exact: true }).click();
-  await expect(card.getByText("Missing validated academic mapping", { exact: false })).toBeHidden();
+  await expect(card.getByText("Missing validated academic mapping", { exact: true })).toBeVisible();
   await expect(card.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
-  await card.getByRole("link", { name: "View Profile to See Skills" }).click();
+  await card.getByRole("link", { name: "View Profile" }).click();
   await page.getByText("Recommendation details", { exact: true }).click();
   const evidence = page.locator("[data-match-evidence]");
-  await expect(evidence.getByText("Peer rating: 4.5/5 (7 reviews)", { exact: true })).toBeVisible();
-  await expect(evidence.getByText("Peer feedback from 3 different swap partners", { exact: true })).toBeVisible();
-  await expect(evidence.getByText("Exchange completion: 80.0%", { exact: true })).toBeVisible();
+  await expect(evidence.getByText("Rated 4.5 out of 5 by 3 exchange partners (7 reviews).", { exact: true })).toBeVisible();
+  await expect(evidence.getByText("Peer feedback", { exact: true })).toBeVisible();
+  await expect(evidence.getByText("80% completion rate across eligible exchanges.", { exact: true })).toBeVisible();
   await expect(evidence.getByText("Missing validated academic mapping", { exact: false })).toBeVisible();
 });
 
 for (const path of ["/dashboard", "/knox-hub"]) {
   for (const theme of ["light", "dark"] as const) {
-    test(`compact match at ${path} in ${theme} keeps details and actions behind keyboard expansion`, async ({ page }) => {
+    test(`compact match at ${path} in ${theme} keeps actions visible and supports keyboard expansion`, async ({ page }) => {
       const state = await fixture(page, "CONFIRMED", theme);
       const offered = { id: "python", name: "Python Programming Fundamentals", tier: "AMATEUR" };
       const wanted = { id: "java", name: "Java Programming Fundamentals" };
@@ -402,15 +407,15 @@ for (const path of ["/dashboard", "/knox-hub"]) {
       await expect(card).not.toHaveAttribute("role", "button");
       await expect(card.getByRole("heading", { name: "Synthetic Compact Partner", exact: true })).toBeVisible();
       await expect(card.getByText("Not yet ranked", { exact: true })).toBeVisible();
-      await expect(card.getByTitle("Teaches: Python Programming Fundamentals", { exact: true })).toBeVisible();
-      await expect(card.getByTitle("Wants to learn: Java Programming Fundamentals", { exact: true })).toBeVisible();
+      await expect(card.getByTitle("You learn: Python Programming Fundamentals", { exact: true })).toBeVisible();
+      await expect(card.getByTitle("You teach: Java Programming Fundamentals", { exact: true })).toBeVisible();
       const expand = card.getByRole("button", { name: "Why this recommendation?", exact: true });
       await expect(expand).toHaveAttribute("aria-expanded", "false");
       const id = await expand.getAttribute("aria-controls");
       expect(id).toBeTruthy();
       await expect(page.locator(`[id="${id}"]`)).toBeHidden();
-      await expect(card.getByRole("button", { name: "Request Swap", exact: true })).toHaveCount(0);
-      await expect(card.getByRole("link", { name: "View Profile to See Skills", exact: true })).toHaveCount(0);
+      await expect(card.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
+      await expect(card.getByRole("link", { name: "View Profile", exact: true })).toBeVisible();
       await expect(card.getByText("Peer feedback comes from one swap partner so far.", { exact: false })).toBeHidden();
       const collapsed = (await card.boundingBox())!.height;
       await expand.focus(); await page.keyboard.press("Enter");
@@ -420,7 +425,7 @@ for (const path of ["/dashboard", "/knox-hub"]) {
       await expect(card.getByRole("region", { name: "Your Skill Exchange", exact: true })).toHaveCount(0);
       await expect(card.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
       await expect(card.getByText("Match Details", { exact: true })).toHaveCount(0);
-      await expect(card.getByRole("link", { name: "View Profile to See Skills", exact: true })).toBeVisible();
+      await expect(card.getByRole("link", { name: "View Profile", exact: true })).toBeVisible();
       expect((await card.boundingBox())!.height).toBeGreaterThan(collapsed);
       await collapse.focus(); await page.keyboard.press("Space");
       await expect(expand).toHaveAttribute("aria-expanded", "false");
@@ -563,7 +568,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(match).toContainText("You each teach what the other wants to learn.");
     await expect(next).toBeDisabled();
     await capture("01-match");
-    const profile = match.getByRole("button", { name: "View Profile to See Skills" });
+    const profile = match.getByRole("button", { name: "View Profile" });
     await profile.press("Enter");
     await expect(page.getByRole("dialog", { name: "Mika Santos’s practice profile" })).toContainText("Mika teaches Spreadsheet Basics and wants to learn Presentation Design.");
     await capture("01-profile");
@@ -803,7 +808,7 @@ for(const path of ["/dashboard","/knox-hub"]){
         await expect(card.getByText("Recommendation Score: 88.7/100",{exact:true})).toBeVisible();
         await expect(card.getByRole("button",{name:"Request Swap",exact:true})).toBeEnabled();
         await expect(card.getByRole("region",{name:"Your Skill Exchange",exact:true})).toHaveCount(0);
-        await card.getByRole("link",{name:"View Profile to See Skills",exact:true}).click();
+        await card.getByRole("link",{name:"View Profile",exact:true}).click();
         await page.getByText("Recommendation details",{exact:true}).click();
         const evidence=page.locator("[data-match-evidence]");
         const exchange=evidence.getByRole("region",{name:"Your Skill Exchange",exact:true});
@@ -812,9 +817,9 @@ for(const path of ["/dashboard","/knox-hub"]){
         for(const skill of learn){await expect(learning.getByText(skill.name,{exact:true})).toBeVisible();await expect(teaching).not.toContainText(skill.name);}
         for(const skill of teach){await expect(teaching.getByText(skill.name,{exact:true})).toBeVisible();await expect(learning).not.toContainText(skill.name);}
         await expect(evidence).not.toContainText("You can learn:");await expect(evidence).not.toContainText("You can teach:");
-        const exchangeBox=(await exchange.boundingBox())!,ratingBox=(await evidence.getByText("Peer rating:",{exact:false}).boundingBox())!;
+        const exchangeBox=(await exchange.boundingBox())!,ratingBox=(await evidence.getByText("Peer feedback",{exact:true}).boundingBox())!;
         expect(exchangeBox.y+exchangeBox.height).toBeLessThanOrEqual(ratingBox.y);
-        await expect(evidence).toContainText("Exchange completion: 100.0%");await expect(evidence).toContainText("Academic similarity: 80%");await expect(evidence).toContainText("Peer feedback comes from one swap partner so far.");
+        await expect(evidence).toContainText("100% completion rate across eligible exchanges.");await expect(evidence).toContainText("Academic similarity");await expect(evidence).toContainText("Peer feedback comes from one swap partner so far.");
         const a=(await learning.boundingBox())!,b=(await teaching.boundingBox())!;
         if(info.project.name==="mobile"){expect(Math.abs(a.x-b.x)).toBeLessThan(1);expect(b.y).toBeGreaterThanOrEqual(a.y+a.height);}
         else{expect(Math.abs(a.y-b.y)).toBeLessThan(1);expect(b.x).toBeGreaterThanOrEqual(a.x+a.width);}
@@ -930,7 +935,7 @@ test("Dashboard KnoxHub and Notifications headers stay usable at all UAT widths"
         await page.setViewportSize({ width: 390, height: 750 });
         const card = page.getByRole("article", { name: /Synthetic Peer.*compatible match/ });
         await card.getByRole("button", { name: "Why this recommendation?", exact: true }).click();
-        await expect(card.getByRole("link", { name: "View Profile to See Skills" })).toBeVisible();
+        await expect(card.getByRole("link", { name: "View Profile" })).toBeVisible();
         await expect(card.getByText("Match Details", { exact: true })).toHaveCount(0);
         await card.screenshot({ path: info.outputPath(path.slice(1) + "-match-" + theme + ".png") });
       }

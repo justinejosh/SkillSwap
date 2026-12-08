@@ -50,7 +50,7 @@ test("four named administrators provision separately, verify contacts, recover a
     const ids = new Set<string>();
     for (const [index, loginId] of Object.keys(namedAdministrators).entries()) {
       const recoveryEmail = index === 0 ? studentEmail : `synthetic-admin-${index}@fixture.example`;
-      const initialPassword = `synthetic-distinct-initial-${index}`;
+      const initialPassword = `Synthetic!initial-${index}`;
       const input = { loginId, recoveryEmail, initialPassword };
       const created = await provisionNamedAdministrator(db, input);
       ids.add(created.id);
@@ -68,7 +68,7 @@ test("four named administrators provision separately, verify contacts, recover a
       assert.equal((await request("/auth/admin-recovery/verify-request", { currentPassword: initialPassword }, session)).status, 202);
       assert.equal(mail.at(-1)?.to, recoveryEmail);
       const verification = mailToken();
-      const replacement = `synthetic-distinct-replacement-${index}`;
+      const replacement = `Synthetic!replacement-${index}`;
       assert.equal((await request("/auth/reset-password", { token: verification, newPassword: replacement })).status, 422);
       assert.equal((await request("/auth/verify-email", { token: verification })).status, 200);
       assert.equal((await request("/auth/verify-email", { token: verification })).status, 422);
@@ -84,7 +84,7 @@ test("four named administrators provision separately, verify contacts, recover a
       const next = await login(loginId, replacement);
       assert.equal(next.status, 200);
       assert.equal(next.data.user.id, created.id);
-      const change = { newPassword: `synthetic-final-password-${index}`, confirmPassword: `synthetic-final-password-${index}` };
+      const change = { newPassword: `Synthetic!final-${index}`, confirmPassword: `Synthetic!final-${index}` };
       assert.equal((await request("/auth/password", { currentPassword: "wrong", ...change }, next.data.token)).status, 403);
       assert.equal((await request("/auth/password", { currentPassword: replacement, ...change, confirmPassword: "wrong" }, next.data.token)).status, 422);
       assert.equal((await request("/auth/password", { currentPassword: replacement, ...change }, next.data.token)).status, 200);

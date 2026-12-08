@@ -57,7 +57,7 @@ export async function isolatedAssessmentApp(options: { sessionTimeouts?: boolean
   try {
   const db = await ready;
   const bcrypt = require(join(root, "knoxite-backend/node_modules/bcrypt"));
-  const password = randomBytes(32).toString("base64url");
+  const password = "Aa1!" + randomBytes(32).toString("base64url");
   const admin = await db.user.create({ data: { name: "SYNTHETIC FIXTURE ADMIN - NOT FACULTY", email: `admin-${randomBytes(6).toString("hex")}lag@assessment.knoxite.test`, role: "ADMIN", emailVerifiedAt: new Date(), passwordHash: await bcrypt.hash(password, 4) } });
   const { loadConfig } = require(join(root, "knoxite-backend/dist/lib/config.js"));
   const { createApp } = require(join(root, "knoxite-backend/dist/app.js"));

@@ -70,14 +70,14 @@ async function mockDiscovery(page: Page, theme: string, listings: MockListing[] 
 }
 
 for (const theme of ["light", "dark"]) {
-  test(`KnoxHub recommendation card disclosures in ${theme}`, async ({ page }, info) => {
+  test(`KnoxHub recommendation card disclosures in ${theme}`, async ({ page, browserName }, info) => {
     const noAcademicInfo = { ...unranked, id: "zero", name: "Synthetic Zero Completion", matchDetails: {
       ...ranked.matchDetails, averageRating: null, ratingCount: 0, uniqueRatingPartners: 0, completionRate: 0,
       proximity: { value: null, reason: "Incomplete academic information." },
       contributions: { rating: null, completion: 0, proximity: null },
     } };
     await mockDiscovery(page, theme, [...scoreExamples, noAcademicInfo], false);
-    await page.goto("/knox-hub");
+    await page.goto("/knox-hub", { waitUntil: "domcontentloaded" });
     const cardFor = (name: string) => page.getByRole("article", { name: `${name} compatible match`, exact: true });
     await expect(cardFor("Synthetic Moderate").getByRole("button", { name: "Why this recommendation?" })).toHaveAttribute("aria-expanded", "false");
     for (const [peer, screenshot] of scoreExamples.map((peer, index) => [peer, ["high", "moderate", "low", "unranked"][index]] as const)) {
@@ -87,7 +87,7 @@ for (const theme of ["light", "dark"]) {
       await expect(expand).toHaveAttribute("aria-expanded", "false");
       await expect(calculation).toBeHidden();
       const width = (await card.boundingBox())!.width;
-      await card.screenshot({ path: info.outputPath(`${screenshot}-collapsed.png`), animations: "disabled" });
+      if (browserName === "chromium") await card.screenshot({ path: info.outputPath(`${screenshot}-collapsed.png`), animations: "disabled" });
       await expand.press("Enter");
       await expect(card.getByRole("button", { name: "Hide recommendation details" })).toBeFocused();
       await expect(card.getByText("Recommendation factors", { exact: true })).toBeVisible();
@@ -95,7 +95,7 @@ for (const theme of ["light", "dark"]) {
       await expect(toggle).toHaveAttribute("aria-expanded", "false");
       await expect(calculation).toBeHidden();
       await expect(card.getByText(/\/\d+ pts$/).filter({ visible: true })).toHaveCount(0);
-      await card.screenshot({ path: info.outputPath(`${screenshot}-expanded.png`), animations: "disabled" });
+      if (browserName === "chromium") await card.screenshot({ path: info.outputPath(`${screenshot}-expanded.png`), animations: "disabled" });
       await toggle.focus();
       const before = await page.evaluate(() => ({ x: scrollX, y: scrollY }));
       await page.keyboard.press("Space");
@@ -120,7 +120,7 @@ for (const theme of ["light", "dark"]) {
         await expect(calculation.getByText(`${peer.matchScore}/100`, { exact: true })).toBeVisible();
       }
       await expect(card.getByRole("button", { name: "Request Swap", exact: true })).toBeEnabled();
-      await card.screenshot({ path: info.outputPath(`${screenshot}-calculation.png`), animations: "disabled" });
+      if (browserName === "chromium") await card.screenshot({ path: info.outputPath(`${screenshot}-calculation.png`), animations: "disabled" });
       await card.getByRole("button", { name: "Hide recommendation details" }).press("Enter");
       await expect(calculation).toBeHidden();
     }
@@ -134,7 +134,7 @@ for (const theme of ["light", "dark"]) {
     const zero = cardFor("Synthetic Zero Completion");
     await zero.getByRole("button", { name: "Why this recommendation?" }).click();
     await expect(zero.getByText("0% completion rate across eligible exchanges.")).toBeVisible();
-    await expect(zero.getByText("Academic information unavailable.")).toBeVisible();
+    await expect(zero.getByText("Incomplete academic information.", { exact: true })).toBeVisible();
     await zero.getByRole("button", { name: "How is the score calculated?" }).click();
     await expect(zero.getByText("0/30 pts", { exact: true })).toBeVisible();
     await expect(zero.getByText("Unavailable", { exact: true })).toHaveCount(2);
@@ -243,7 +243,7 @@ test("KnoxHub restores filters and directory scroll after opening a student prof
   const card = profiles.getByRole("article", { name: "Synthetic Ranked compatible match" });
   await card.getByRole("button", { name: "Why this recommendation?" }).click();
   await card.getByRole("button", { name: "How is the score calculated?" }).click();
-  const profile = card.getByRole("link", { name: "View Profile to See Skills" });
+  const profile = card.getByRole("link", { name: "View Profile" });
   await profile.scrollIntoViewIfNeeded();
   const top = await page.evaluate(() => scrollY);
   expect(top).toBeGreaterThan(0);

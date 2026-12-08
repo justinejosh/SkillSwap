@@ -90,17 +90,17 @@ test("real isolated frontend and backend: registration, captured verification, l
       : route.abort(),
   );
   const email = `journey-${Date.now()}lag@students.knoxite.test`;
-  const password = randomBytes(20).toString("base64url");
-  const nextPassword = randomBytes(20).toString("base64url");
+  const password = "Aa1!" + randomBytes(20).toString("base64url");
+  const nextPassword = "Aa1!" + randomBytes(20).toString("base64url");
   page.on("dialog", (dialog) => dialog.accept());
   await page.goto("/signup");
   await expect(page.getByRole("note")).toContainText("Synthetic development");
   await page
-    .getByLabel("Full Name", { exact: true })
+    .getByLabel("Full name", { exact: true })
     .fill("Synthetic browser journey");
-  await page.getByLabel("Email Address", { exact: true }).fill(email);
+  await page.getByLabel("Email address", { exact: true }).fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByLabel("Confirm Password", { exact: true }).fill(password);
+  await page.getByLabel("Confirm password", { exact: true }).fill(password);
   await page
     .getByLabel("College program", { exact: true })
     .selectOption({ label: "BSCS" });
@@ -109,7 +109,7 @@ test("real isolated frontend and backend: registration, captured verification, l
     .selectOption({ label: "1st Year" });
   await page.getByRole("checkbox").check();
   await page
-    .getByRole("button", { name: "Create Account", exact: true })
+    .getByRole("button", { name: "Create account", exact: true })
     .click();
   await expect(page).toHaveURL("http://localhost:5180/");
   async function login(value: string) {

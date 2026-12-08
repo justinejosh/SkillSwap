@@ -12,7 +12,7 @@ import { studentMessage } from "@/app/lib/studentCopy";
 import { MatchResults } from "@/app/components/MatchResults";
 import { HelpGuideDialog, useLaunchPractice } from "@/app/components/HelpGuideDialog";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
-import { logoutSession } from "@/app/lib/api";
+import { SignOutDialog } from "@/app/components/SignOutDialog";
 import { useCallback, useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
@@ -186,23 +186,7 @@ export default function DashboardPage() {
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [isProfileMenuOpen]);
 
-  const handleSignOut = async () => {
-    if (confirm("Are you sure you want to sign out?")) {
-      try {
-        await logoutSession();
-      } catch (error) {
-        setDashboardError(
-          error instanceof Error
-            ? error.message
-            : "Sign out was not confirmed. Please retry.",
-        );
-        return;
-      }
-      localStorage.removeItem("knoxite_token");
-      localStorage.removeItem("knoxite_user");
-      navigate("/");
-    }
-  };
+  const [confirmSignOut, setConfirmSignOut] = useState(false);
 
   const handleSubmitSwapRequest = async () => {
     if (!selectedMatch) return;
@@ -385,7 +369,7 @@ export default function DashboardPage() {
                       type="button"
                       onClick={() => {
                         setIsProfileMenuOpen(false);
-                        handleSignOut();
+                        setConfirmSignOut(true);
                       }}
                       className="w-full flex items-center gap-3 px-3 py-2.5 text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-red-500/25 rounded-xl transition-colors text-left border-t border-slate-100/80 dark:border-slate-800 pt-2.5 group"
                     >
@@ -551,6 +535,9 @@ export default function DashboardPage() {
           )}
         </main>
       </div>
+
+      <SignOutDialog open={confirmSignOut} onOpenChange={setConfirmSignOut} onSignedOut={() => navigate("/login", { replace: true })}
+        restoreFocus={() => profileTriggerRef.current?.focus({ preventScroll: true })} />
 
       <Dialog open={practiceInvitation} onOpenChange={open => { if (!open) closePracticeInvitation(); }}>
         <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-3xl border-slate-200 bg-white pr-10 dark:border-slate-800 dark:bg-slate-900"

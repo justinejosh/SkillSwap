@@ -23,9 +23,10 @@ test("isolated Google authentication and account preservation", async (t) => {
     include: { yearLevels: true },
   });
   const password = "synthetic-current-password";
+  const compliantPassword = "Synthetic-new-1!";
   const hash = await bcrypt.hash(password, 4);
   const prefix = `google-${randomUUID()}`;
-  async function fixture() {
+  async function fixture(currentPassword = password) {
     const tokens = new Map<string, TokenPayload & { nonce?: string }>();
     const deliveries: string[] = [];
     const mail = { available: true, reject: false };
@@ -66,13 +67,13 @@ test("isolated Google authentication and account preservation", async (t) => {
     }
     const email = `${prefix}-${randomUUID()}lag@fixture.example`;
     const subject = randomUUID();
-    async function start(linkToken?: string, currentPassword = password) {
+    async function start(linkToken?: string, proofPassword = currentPassword) {
       const proof = randomBytes(32).toString("base64url");
       const response = await call(
         linkToken ? "/auth/google/link/challenge" : "/auth/google/challenge",
         {
           browserProofHash: createHash("sha256").update(proof).digest("hex"),
-          ...(linkToken ? { currentPassword } : {}),
+          ...(linkToken ? { currentPassword: proofPassword } : {}),
         },
         linkToken,
       );
@@ -108,7 +109,7 @@ test("isolated Google authentication and account preservation", async (t) => {
         },
       });
     }
-    const login = () => call("/auth/login", { email, password });
+    const login = () => call("/auth/login", { email, password: currentPassword });
     const complete = (body: unknown, token?: string) =>
       call(token ? "/auth/google/link" : "/auth/google/login", body, token);
     const onboarding = (id: string, proof: string, extra = {}) =>
@@ -224,7 +225,7 @@ test("isolated Google authentication and account preservation", async (t) => {
             (
               await f.call(
                 "/auth/password",
-                { currentPassword: password, newPassword: password },
+                { currentPassword: password, newPassword: compliantPassword },
                 joined.data.token,
               )
             ).status,
@@ -253,7 +254,7 @@ test("isolated Google authentication and account preservation", async (t) => {
           assert.equal((await f.call("/auth/request-password-setup", { email: f.email }, repeat.data.token)).status, 422);
           f.mail.reject = true;
           assert.equal((await f.call("/auth/request-password-setup", {}, repeat.data.token)).status, 503);
-          assert.equal((await f.call("/auth/reset-password", { token: f.lastToken(), newPassword: password })).status, 422);
+          assert.equal((await f.call("/auth/reset-password", { token: f.lastToken(), newPassword: compliantPassword })).status, 422);
           f.mail.reject = false;
           const setup = await f.call("/auth/request-password-setup", {}, repeat.data.token);
           assert.equal(setup.status, 202);
@@ -263,7 +264,7 @@ test("isolated Google authentication and account preservation", async (t) => {
             (
               await f.call("/auth/reset-password", {
                 token,
-                newPassword: password,
+                newPassword: compliantPassword,
               })
             ).status,
             200,
@@ -273,10 +274,10 @@ test("isolated Google authentication and account preservation", async (t) => {
               .status,
             401,
           );
-          const fallback = await f.login();
+          const fallback = await f.call("/auth/login", { email: f.email, password: compliantPassword });
           assert.equal(fallback.status, 200);
           assert.equal(fallback.data.user.id, user.id);
-          assert.equal((await f.call("/auth/reset-password", { token, newPassword: password })).status, 422);
+          assert.equal((await f.call("/auth/reset-password", { token, newPassword: compliantPassword })).status, 422);
           assert.equal((await f.call("/auth/logout", {}, fallback.data.token)).status, 200);
           const google = await f.complete(await f.start());
           assert.equal(google.status, 200);
@@ -336,10 +337,10 @@ test("isolated Google authentication and account preservation", async (t) => {
     await t.test(
       "matching emails never auto-link; explicit linking preserves account and skill data",
       async () => {
-        const f = await fixture();
+        const f = await fixture(compliantPassword);
         try {
           const signup = await f.call("/auth/register", {
-            name: "Preserved local display name", email: f.email, password,
+            name: "Preserved local display name", email: f.email, password: compliantPassword,
             programId: program.id, yearLevelId: program.yearLevels[0].id,
             termsAccepted: true, noticeVersion: config.registrationConsent!.version,
           });
@@ -585,7 +586,7 @@ test("isolated Google authentication and account preservation", async (t) => {
             "/auth/password",
             {
               currentPassword: password,
-              newPassword: "synthetic-next-password",
+              newPassword: "Synthetic-next-1!",
             },
             login.data.token,
           );

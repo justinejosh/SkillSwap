@@ -74,6 +74,7 @@ test("profile initials replace a broken photo without a request loop or losing t
   await page.route("**/api/profile/update", route => {
     const change = route.request().postDataJSON();
     changes.push(change);
+    if (changes.length === 1) return route.fulfill({ status: 503, json: { error: "Could not save your photo. Try again." } });
     avatarUrl = change.avatarUrl;
     return route.fulfill({ json: { message: "Profile updated." } });
   });
@@ -86,14 +87,28 @@ test("profile initials replace a broken photo without a request loop or losing t
   await expect(page.getByRole("button", { name: "Upload photo" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Use Google photo" })).toHaveCount(0);
   const initialRequests = imageRequests;
-  await page.getByRole("button", { name: "Use initials" }).press("Enter");
+  const photo = page.getByRole("dialog", { name: "Profile photo" });
+  await photo.getByRole("button", { name: "Use initials" }).press("Enter");
+  await expect(photo.getByText("Preview: Initials")).toBeVisible();
+  expect(changes).toEqual([]);
+  await photo.getByRole("button", { name: "Cancel" }).click();
+  await expect(page.getByRole("button", { name: "Change photo" })).toBeFocused();
+  expect(changes).toEqual([]);
+  await page.getByRole("button", { name: "Change photo" }).click();
+  await photo.getByRole("button", { name: "Use initials" }).click();
+  await photo.getByRole("button", { name: "Save changes" }).click();
+  await expect(photo.getByRole("alert")).toHaveText("Could not save your photo. Try again.");
+  await expect(photo.getByText("Preview: Initials")).toBeVisible();
+  await expect(photo.getByText("Your avatar now uses initials.")).toHaveCount(0);
+  expect(avatarUrl).toBe(broken);
+  await photo.getByRole("button", { name: "Save changes" }).click();
   await expect(page.getByText("Your avatar now uses initials.")).toBeVisible();
   await page.reload();
   await expect(page.locator('[data-slot="avatar-fallback"]').first()).toHaveText("SV");
   await page.getByText("Change photo", { exact: true }).press("Enter");
-  await expect(page.getByText("Using initials", { exact: true })).toBeVisible();
+  await expect(page.getByText("Saved: Initials", { exact: true })).toBeVisible();
   expect(imageRequests).toBe(initialRequests);
-  expect(changes).toEqual([{ avatarUrl: "" }]);
+  expect(changes).toEqual([{ avatarUrl: "" }, { avatarUrl: "" }]);
   await page.screenshot({ path: info.outputPath("profile-initials.png") });
 });
 

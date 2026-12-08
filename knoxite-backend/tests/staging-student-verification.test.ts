@@ -15,7 +15,7 @@ import {errorHandler} from "../lib/http";
 import {authenticateStagingAdministrator} from "../scripts/staging-student-verification";
 import {Audit,StudentReview,PrivateStudentAudit,requireStagingOperator,validateStudentReview,processStagingStudent,STAGING_BACKEND,STAGING_FRONTEND} from "../services/stagingStudentVerification";
 
-const secret="SYNTHETIC_AUTH_TEST_KEY_ONLY_".repeat(3),password="SYNTHETIC_STUDENT_PASSWORD_ONLY";
+const secret="SYNTHETIC_AUTH_TEST_KEY_ONLY_".repeat(3),password="Synthetic-student-1!";
 const operator={NODE_ENV:"test",KNOXITE_OPERATOR_CONTEXT:"staging",KNOXITE_STAGING_STUDENT_VERIFICATION_ENABLED:"true"};
 const authEnv={JWT_SECRET:secret,INSTITUTION_EMAIL_DOMAINS:"student.fatima.edu.ph",CAMPUS_EMAIL_RULE_CONFIRMED:"true",EMAIL_VERIFICATION_REQUIRED:"true",SESSION_TIMEOUTS_ENABLED:"true",REGISTRATION_CONSENT_ENABLED:"true",REGISTRATION_NOTICE_APPROVED:"true",REGISTRATION_NOTICE_VERSION:"SYNTHETIC_TEST_NOTICE_v1"};
 async function fixture(){

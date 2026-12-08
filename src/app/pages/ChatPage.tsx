@@ -129,6 +129,7 @@ export default function ChatPage() {
   const [newMessages, setNewMessages] = useState(false);
   const inFlight = useRef(new Set<string>());
   const attempts = useRef(new Map<string, string>());
+  const lastQuickDelivery = useRef<{ key: string; time: number } | null>(null);
   const threadId: string = selectedPartner?.swapId || "";
   const sessionToken = localStorage.getItem("knoxite_token");
   const activeThread = useRef(threadId);
@@ -401,6 +402,11 @@ export default function ChatPage() {
     const senderId = currentUser.id;
     const sameAccount = () => localStorage.getItem("knoxite_token") === sessionToken;
     const attemptKey = JSON.stringify([threadId, quick, content]);
+    const lastQuick = lastQuickDelivery.current;
+    if (quick && lastQuick?.key === attemptKey) {
+      const elapsed = Date.now() - lastQuick.time;
+      if (elapsed >= 0 && elapsed < 500) return;
+    }
     inFlight.current.add(threadId);
     const submissionId = attempts.current.get(attemptKey) ?? crypto.randomUUID();
     attempts.current.set(attemptKey, submissionId);
@@ -411,8 +417,10 @@ export default function ChatPage() {
       attempts.current.delete(attemptKey);
       forceLatest.current.add(threadId);
       setThreads(prev => ({ ...prev, [threadId]: [...(prev[threadId] || []).filter(message => message.id !== result.id), result] }));
-      if (quick) setQuickNotices(prev => ({ ...prev, [threadId]: "Quick message sent." }));
-      else setDrafts(prev => prev[threadId] === content ? { ...prev, [threadId]: "" } : prev);
+      if (quick) {
+        lastQuickDelivery.current = { key: attemptKey, time: Date.now() };
+        setQuickNotices(prev => ({ ...prev, [threadId]: "Quick message sent." }));
+      } else setDrafts(prev => prev[threadId] === content ? { ...prev, [threadId]: "" } : prev);
     };
     const reconcile = async () => {
       if (!sameAccount()) return false;
@@ -676,29 +684,10 @@ export default function ChatPage() {
                     <p className="flex items-center gap-2 text-sm font-medium"><LockKeyhole className="size-4" aria-hidden="true" />Conversation closed</p>
                     <Button variant="outline" className={secondaryButtonClass}
                       onClick={() => navigate(`/swap-details/${encodeURIComponent(threadId)}`)}>View Exchange</Button>
-                  </div> : <form onSubmit={handleSendMessage} className="space-y-2">
-                    <details key={threadId} className="relative rounded-lg border border-slate-200 px-2 text-sm dark:border-slate-700">
-                      <summary className="min-h-8 cursor-pointer rounded py-1 font-medium text-blue-700 focus-visible:outline-2 dark:text-blue-300">Quick messages · Tap to send</summary>
-                      <div className="absolute inset-x-0 bottom-full z-10 mb-1 max-h-[min(12rem,calc(var(--visible-height,100dvh)*.30))] space-y-1 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-2 shadow-md dark:border-slate-700 dark:bg-slate-900">
-                        {(selectedPartner.status === "CONFIRMED"
-                          ? ["What should I prepare for our session?", "Can we review our session plan?"]
-                          : ["Hi! When are you available for our skill swap?", "What days and times work for you?"]
-                        ).map(content => <Button key={content} type="button" variant="outline"
-                          disabled={!online || !messages || sending.includes(threadId)}
-                          className="h-auto min-h-10 w-full justify-start whitespace-normal py-1.5 text-left"
-                          onClick={() => void sendMessage(content, true)}>{content}</Button>)}
-                        <details>
-                          <summary className="min-h-8 cursor-pointer rounded py-1 text-blue-700 focus-visible:outline-2 dark:text-blue-300">More messages</summary>
-                          {(selectedPartner.status === "CONFIRMED"
-                            ? ["I’m ready to start. Are you available?", "Could we reschedule our session?", "Thanks for taking the time to connect!"]
-                            : ["Can we review our session plan?", "Thanks for taking the time to connect!"]
-                          ).map(content => <Button key={content} type="button" variant="outline"
-                            disabled={!online || !messages || sending.includes(threadId)}
-                            className="mt-1 h-auto min-h-10 w-full justify-start whitespace-normal py-1.5 text-left"
-                            onClick={() => void sendMessage(content, true)}>{content}</Button>)}
-                        </details>
-                      </div>
-                    </details>
+                  </div> : <form onSubmit={handleSendMessage} className="space-y-1">
+                    <QuickMessageChips key={threadId} confirmed={selectedPartner.status === "CONFIRMED"}
+                      disabled={!online || !messages || sending.includes(threadId)}
+                      onSend={content => void sendMessage(content, true)} />
                     {quickNotices[threadId] && <p role="status" className="text-xs">{quickNotices[threadId]}</p>}
                     {!online && <p role="status" className="text-xs">You’re offline. Reconnect to send messages.</p>}
                     {sendError && <div id="chat-send-error" role="alert"
@@ -754,4 +743,44 @@ export default function ChatPage() {
       </div>
     </div>
   );
+}
+
+const schedulingSuggestions = [
+  "Hi! When are you available for our skill swap?",
+  "What day are you free for the skill exchange?",
+  "Do you prefer face-to-face or online sessions?",
+];
+const sessionSuggestions = [
+  "What should I prepare for our session?",
+  "Can we review our session plan?",
+  "I'm ready to start. Are you available?",
+  "Could we reschedule our session?",
+];
+
+function QuickMessageChips({ confirmed, disabled, onSend }: {
+  confirmed: boolean;
+  disabled: boolean;
+  onSend: (message: string) => void;
+}) {
+  const rail = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const node = rail.current;
+    if (!node) return;
+    function scrollWithWheel(event: WheelEvent) {
+      if (!node || event.ctrlKey || event.shiftKey || event.deltaX || !event.deltaY) return;
+      const max = node.scrollWidth - node.clientWidth;
+      if (event.deltaY < 0 ? node.scrollLeft <= 0 : node.scrollLeft >= max - 1) return;
+      event.preventDefault();
+      node.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? node.clientWidth : 1);
+    }
+    node.addEventListener("wheel", scrollWithWheel, { passive: false });
+    return () => node.removeEventListener("wheel", scrollWithWheel);
+  }, []);
+
+  const suggestions = confirmed ? [...sessionSuggestions, ...schedulingSuggestions] : [...schedulingSuggestions, ...sessionSuggestions.slice(0, 2)];
+  return <div ref={rail} role="group" aria-label="Quick messages. Activate a suggestion to send it." className="flex min-w-0 gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:thin] [scroll-padding-inline:0.25rem]">
+    {suggestions.map(message => <Button key={message} type="button" variant="outline" disabled={disabled}
+      className="h-auto min-h-10 w-max max-w-[min(10.5rem,72%)] shrink-0 rounded-full border-slate-200 bg-slate-50 px-3 py-1 text-left text-xs leading-snug whitespace-normal text-slate-700 focus-visible:ring-inset dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+      onClick={() => onSend(message)}>{message}</Button>)}
+  </div>;
 }

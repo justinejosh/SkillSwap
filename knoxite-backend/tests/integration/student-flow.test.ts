@@ -16,7 +16,7 @@ test("registered student journey and authorization review on isolated MySQL", as
   const db = new PrismaClient({ datasources: { db: { url } } });
   const prefix = `journey-${randomUUID().slice(0, 8)}`;
   const domain = "journey.fixture.example";
-  const password = "synthetic-journey-password";
+  const password = "Synthetic-journey-1!";
   const config = loadConfig({
     ADVANCED_ASSESSMENTS_ENABLED: "true", // Authorized synthetic fixture only.
     JWT_SECRET: "synthetic-journey-signing-key-".repeat(3),

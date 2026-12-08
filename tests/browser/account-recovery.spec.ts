@@ -228,7 +228,7 @@ test("reset requires matching passwords, removes the URL token and preserves ver
   await expect(confirmation).toHaveAttribute("type", "password");
   await page
     .getByLabel("New password", { exact: true })
-    .fill("synthetic-next-password");
+    .fill("Synthetic-next-1!");
   await page
     .getByLabel("Confirm new password", { exact: true })
     .fill("synthetic-wrong-password");
@@ -242,7 +242,7 @@ test("reset requires matching passwords, removes the URL token and preserves ver
   await expect(confirmation).toHaveAttribute("type", "text");
   await page.getByRole("button", { name: "Hide confirm new password", exact: true }).click();
   await expect(confirmation).toHaveAttribute("type", "password");
-  await expect(password).toHaveValue("synthetic-next-password");
+  await expect(password).toHaveValue("Synthetic-next-1!");
   await expect(confirmation).toHaveValue("synthetic-wrong-password");
   expect(calls).toHaveLength(0);
   await page
@@ -252,7 +252,7 @@ test("reset requires matching passwords, removes the URL token and preserves ver
   expect(calls).toHaveLength(0);
   await page
     .getByLabel("Confirm new password", { exact: true })
-    .fill("synthetic-next-password");
+    .fill("Synthetic-next-1!");
   await page
     .getByRole("button", { name: "Reset password", exact: true })
     .click();
@@ -265,7 +265,8 @@ test("reset requires matching passwords, removes the URL token and preserves ver
       path: "/api/auth/reset-password",
       body: {
         token: "synthetic-reset-token",
-        newPassword: "synthetic-next-password",
+        newPassword: "Synthetic-next-1!",
+        confirmPassword: "Synthetic-next-1!",
       },
     },
   ]);
@@ -291,7 +292,7 @@ test("expired reset links offer a retry path and recovery pages fit both themes"
   }));
   await page.goto("/reset-password#token=synthetic-expired-token");
   for (const label of ["New password", "Confirm new password"]) {
-    await page.getByLabel(label, { exact: true }).fill("synthetic-123-password");
+    await page.getByLabel(label, { exact: true }).fill("Synthetic-123!");
   }
   await page.getByRole("button", { name: "Reset password", exact: true }).click();
   await expect(page.getByRole("alert")).toContainText("invalid or expired");
