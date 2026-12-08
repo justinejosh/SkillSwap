@@ -693,7 +693,7 @@ test("student activity updates an open detail view and remains separate from acc
   });
   await page.goto("/admin-dashboard?section=students");
   const directory = page.getByRole("region", { name: "Account directory" });
-  await expect(directory.getByRole("cell", { name: "Online", exact: true })).toBeVisible();
+  await expect(directory.getByRole("cell", { name: /^(?:Activity\s*)?Online$/ })).toBeVisible();
   await directory.getByRole("button", { name: "View details for Synthetic Account 1" }).click();
   const panel = page.getByRole("dialog", { name: "Synthetic Account 1" });
   await expect(panel.getByText("Active", { exact: true })).toBeVisible();
@@ -718,7 +718,7 @@ test("student activity updates an open detail view and remains separate from acc
   activity = "ONLINE";
   lastSeenAt = new Date(now.getTime() + 90_000).toISOString();
   await page.clock.fastForward(30_000);
-  await expect(directory.getByRole("cell", { name: "Online", exact: true })).toBeVisible();
+  await expect(directory.getByRole("cell", { name: /^(?:Activity\s*)?Online$/ })).toBeVisible();
   await expect(directory.getByRole("combobox", { name: "Activity", exact: true })).toHaveValue("ONLINE");
   const trigger = directory.getByRole("button", { name: "View details for Synthetic Account 1" });
   await trigger.click();
