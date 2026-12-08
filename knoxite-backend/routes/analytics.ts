@@ -6,6 +6,7 @@ import { actor, requireAdmin } from "../middleware/authMiddleware";
 import { aggregateMetrics, loadUserMetrics } from "../services/userMetrics";
 import { existingPresetSkill, presetSkills } from "../services/skillCatalog";
 import { HttpError } from "../lib/http";
+import { ONGOING_EXCHANGE_STATUS } from "../services/ongoingExchanges";
 export function analyticsRouter(db: PrismaClient) {
   const router = express.Router();
   router.get("/me", async (req, res) => {
@@ -141,7 +142,7 @@ export function analyticsRouter(db: PrismaClient) {
       },
       swapMetrics: {
         completedSwaps,
-        activeSwaps: swaps.filter((s) => s.status === "CONFIRMED").length,
+        activeSwaps: swaps.filter((s) => s.status === ONGOING_EXCHANGE_STATUS).length,
         pendingSwaps: swaps.filter((s) => s.status === "PENDING_AGREEMENT")
           .length,
         completionRate,

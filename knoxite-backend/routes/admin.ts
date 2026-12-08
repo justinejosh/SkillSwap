@@ -24,6 +24,7 @@ import { integrityRouter } from "./integrity";
 import { INTEGRITY_REVIEW_REASON } from "../services/exchangeIntegrity";
 import { excludeDeletedAccounts, isDeletedAccountEmail } from "../services/deletedAccounts";
 import { isInternalAdministrator } from "../lib/adminLogin";
+import { ONGOING_EXCHANGE_STATUS, ongoingExchangeSelect, summarizeOngoingExchange } from "../services/ongoingExchanges";
 
 const directorySelect = {
   id: true, name: true, email: true, role: true, isSuspended: true, createdAt: true, activeSuspensionId: true,
@@ -53,6 +54,32 @@ async function administratorNames(db: PrismaClient, ids: (string | null)[]) {
 export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, config?: AppConfig) {
   const router = express.Router();
   router.use(requireAdmin);
+  router.get("/ongoing-exchanges", async (req, res) => {
+    const requestedPage = integer(Number(req.query.page ?? 1), "Page", 1, 100000);
+    const search = text(req.query.search ?? "", "Participant or skill", 100, true);
+    const contains = search.replace(/[\\%_]/g, "\\$&");
+    const pageSize = 10;
+    const scope = { status: ONGOING_EXCHANGE_STATUS };
+    const where: Prisma.SwapWhereInput = search ? { ...scope, OR: [
+      { requester: { name: { contains } } }, { receiver: { name: { contains } } },
+      { offeredSkill: { name: { contains } } }, { wantedSkill: { name: { contains } } },
+    ] } : scope;
+    const snapshot = await transaction(db, async tx => {
+      const ongoingTotal = await tx.swap.count({ where: scope });
+      const total = search ? await tx.swap.count({ where }) : ongoingTotal;
+      const page = Math.min(requestedPage, Math.max(1, Math.ceil(total / pageSize)));
+      const rows = await tx.swap.findMany({
+        where, orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: pageSize, skip: (page - 1) * pageSize, select: ongoingExchangeSelect,
+      });
+      return { ongoingTotal, total, page, rows };
+    }, Prisma.TransactionIsolationLevel.RepeatableRead);
+    const now = new Date();
+    res.json({
+      ongoingTotal: snapshot.ongoingTotal, total: snapshot.total, page: snapshot.page, pageSize,
+      exchanges: snapshot.rows.map(row => summarizeOngoingExchange(row, now)),
+    });
+  });
   router.get("/peer-evaluations", async (req, res) => {
     const page = integer(Number(req.query.page ?? 1), "Page", 1, 100000);
     const pageSize = integer(Number(req.query.pageSize ?? 20), "Page size", 1, 50);

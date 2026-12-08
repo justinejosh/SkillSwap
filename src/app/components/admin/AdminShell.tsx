@@ -1,7 +1,7 @@
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { type KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
-import { Menu, Moon, Sun, LogOut, LayoutDashboard, ChartNoAxesCombined, Star, Users, BookOpenCheck, MessagesSquare, Flag, Trophy, ShieldCheck, GraduationCap } from "lucide-react";
+import { Menu, Moon, Sun, LogOut, LayoutDashboard, ChartNoAxesCombined, Star, Users, ArrowLeftRight, BookOpenCheck, MessagesSquare, Flag, Trophy, ShieldCheck, GraduationCap } from "lucide-react";
 import { useAccountTheme } from "@/app/lib/theme";
 import { SignOutDialog } from "@/app/components/SignOutDialog";
 import { Button } from "@/app/components/ui/button";
@@ -9,14 +9,14 @@ import { useVerifiedUser } from "@/app/components/AuthGuard";
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from "@/app/components/ui/sheet";
 
 export const adminNavigation = [
-  ["Overview", "/admin-dashboard"], ["Analytics & Trends", "/admin-dashboard?section=analytics"],
+  ["Overview", "/admin-dashboard"], ["Ongoing Exchanges", "/admin-dashboard?section=ongoing"], ["Analytics & Trends", "/admin-dashboard?section=analytics"],
   ["Student Evaluations", "/admin-dashboard?section=evaluations"],
   ["Student Management", "/admin-dashboard?section=students"], ["Assessment Management", "/admin/assessments"],
   ["Forum Moderation", "/admin-dashboard?section=forum"], ["Reports", "/admin/assessments?section=reports"],
   ["Leaderboard Audit", "/admin-dashboard?section=leaderboard"], ["Integrity Review", "/admin/integrity"],
   ["Academic Configuration", "/admin/assessments?section=academic"],
 ] as const;
-const navigationIcons = [LayoutDashboard, ChartNoAxesCombined, Star, Users, BookOpenCheck, MessagesSquare, Flag, Trophy, ShieldCheck, GraduationCap];
+const navigationIcons = [LayoutDashboard, ArrowLeftRight, ChartNoAxesCombined, Star, Users, BookOpenCheck, MessagesSquare, Flag, Trophy, ShieldCheck, GraduationCap];
 export function AdminShell({title,children}:{title:string;children:ReactNode}) {
   const administrator = useVerifiedUser();
   const [open,setOpen]=useState(false);

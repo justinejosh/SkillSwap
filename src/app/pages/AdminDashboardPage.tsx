@@ -7,6 +7,7 @@ import { Link, useSearchParams } from "react-router";
 import { api } from "@/app/lib/api";
 import { Button } from "@/app/components/ui/button";
 import { AdminShell } from "@/app/components/admin/AdminShell";
+import { OngoingExchanges } from "@/app/components/admin/OngoingExchanges";
 import { AdminAnalytics } from "@/app/components/admin/AdminAnalytics";
 import { StudentManagement } from "@/app/components/admin/StudentManagement";
 import { ForumModeration, LeaderboardAudit } from "@/app/components/admin/AdminWorkspaces";
@@ -15,7 +16,7 @@ import { AdminDate, AdminDetailPanel, countLabel, useAdminDetail } from "@/app/c
 export default function AdminDashboardPage() {
   const [params] = useSearchParams();
   const section = resolveSection(params, adminDashboardSections, "overview");
-  const titles:Record<string,string>={overview:"Overview",evaluations:"Student Evaluations",analytics:"Analytics & Trends",students:"Student Management",forum:"Forum Moderation",leaderboard:"Leaderboard Audit"};
+  const titles:Record<string,string>={overview:"Overview",ongoing:"Ongoing Exchanges",evaluations:"Student Evaluations",analytics:"Analytics & Trends",students:"Student Management",forum:"Forum Moderation",leaderboard:"Leaderboard Audit"};
   const [data,setData]=useState<any>(null),[dashboard,setDashboard]=useState<any>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[refresh,setRefresh]=useState(0);
   const [scopeError,setScopeError]=useState(false),[updated,setUpdated]=useState<string>();
   const [registrationsError, setRegistrationsError] = useState(false);
@@ -42,14 +43,17 @@ export default function AdminDashboardPage() {
     });
     return()=>{live=false;};
   },[section,refresh]);
-  const cards=[{title:"Registered Students",icon:Users,summary:"Includes suspended students.",value:data?.systemHealth?.totalUsers,description:"Registered STUDENT accounts, including suspended accounts; administrators excluded."},{title:"Ongoing swaps",icon:ArrowLeftRight,summary:"Confirmed exchanges.",value:data?.swapMetrics?.activeSwaps,description:"CONFIRMED exchanges only. Pending agreements are shown separately."},{title:"Completed Swaps",icon:CircleCheck,summary:"Validated outcomes.",value:data?.swapMetrics?.completedSwaps,description:"Validated completed outcomes using the existing exchange-integrity gate."},{title:"Student Evaluations",icon:MessageSquareText,summary:"Validated review submissions.",value:data?.systemHealth?.totalReviews,description:"Validated review submissions on completed, integrity-marked exchanges; not unique reviewers."}];
+  const cards=[{title:"Registered Students",icon:Users,summary:"Includes suspended students.",value:data?.systemHealth?.totalUsers,description:"Registered STUDENT accounts, including suspended accounts; administrators excluded."},{title:"Ongoing swaps",icon:ArrowLeftRight,summary:"Confirmed exchanges.",value:data?.swapMetrics?.activeSwaps,description:"Confirmed exchanges that are still open. This counts agreements, regardless of whether a session is scheduled."},{title:"Completed Swaps",icon:CircleCheck,summary:"Validated outcomes.",value:data?.swapMetrics?.completedSwaps,description:"Validated completed outcomes using the existing exchange-integrity gate."},{title:"Student Evaluations",icon:MessageSquareText,summary:"Validated review submissions.",value:data?.systemHealth?.totalReviews,description:"Validated review submissions on completed, integrity-marked exchanges; not unique reviewers."}];
+  if (section === "ongoing") return <AdminShell title={titles[section]}><OngoingExchanges /></AdminShell>;
   return <AdminShell title={titles[section]}><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600 dark:text-slate-300">{section==="overview" ? "Administrative summary and recent registrations." : section==="analytics" ? "Skill supply, demand and exchange outcomes." : ""} {["overview","analytics"].includes(section) && updated && <>Last updated <AdminDate value={updated}/>.</>}</p><Button variant="outline" disabled={loading} onClick={()=>setRefresh(n=>n+1)}><RefreshCw className="size-4" aria-hidden="true"/>Refresh</Button></div>
     {error&&<p role="alert" className="admin-error">{data && "Showing previously loaded analytics. Refresh failed. "}{error}</p>}{loading&&!data?<LoadingContent layout={section === "analytics" ? "admin-analytics" : "admin-overview"} label="Loading administrator data..." />:<>
       {section==="overview"&&<>
         <div className="admin-metrics grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {cards.map(c=><section key={c.title} className="admin-panel admin-metric">
             <div className="admin-metric-icon"><c.icon size={21} strokeWidth={1.8} aria-hidden="true"/></div>
-            <h2>{c.title==="Student Evaluations"?<Link to="/admin-dashboard?section=evaluations" className="rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300 after:absolute after:inset-0 after:rounded-2xl">{c.title}</Link>:c.title}</h2>
+            <h2>{c.title==="Ongoing swaps"?<Link to="/admin-dashboard?section=ongoing" className="admin-ongoing-link inline-flex items-center gap-1 rounded text-blue-700 dark:text-blue-300 after:absolute after:inset-0 after:rounded-2xl">
+              {c.title}<ArrowUpRight size={14} aria-hidden="true" className="shrink-0" />
+            </Link>:c.title==="Student Evaluations"?<Link to="/admin-dashboard?section=evaluations" className="rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300 after:absolute after:inset-0 after:rounded-2xl">{c.title}</Link>:c.title}</h2>
             <p className="admin-metric-value">{countLabel(c.value)}</p>
             <p className="admin-metric-description">{c.summary}</p>
           </section>)}

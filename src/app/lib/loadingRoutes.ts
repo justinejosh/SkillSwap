@@ -9,7 +9,7 @@ export type RouteLoading = {
   tight?: boolean;
 };
 
-export const adminDashboardSections = ["overview", "analytics", "students", "forum", "leaderboard", "evaluations"] as const;
+export const adminDashboardSections = ["overview", "ongoing", "analytics", "students", "forum", "leaderboard", "evaluations"] as const;
 export const adminAssessmentSections = ["directory", "academic", "reports", "import"] as const;
 
 export function resolveSection<T extends string>(search: URLSearchParams, sections: readonly T[], fallback: T): T {
@@ -18,6 +18,7 @@ export function resolveSection<T extends string>(search: URLSearchParams, sectio
 
 const dashboardLayouts = {
   overview: "admin-overview",
+  ongoing: "admin-exchanges",
   analytics: "admin-analytics",
   students: "table",
   forum: "table",
