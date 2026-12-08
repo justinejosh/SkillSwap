@@ -124,10 +124,15 @@ export default function ChatPage() {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [sendErrors, setSendErrors] = useState<Record<string, string>>({});
   const [sending, setSending] = useState<string[]>([]);
+  const [quickNotices, setQuickNotices] = useState<Record<string, string>>({});
+  const [online, setOnline] = useState(() => navigator.onLine);
   const [newMessages, setNewMessages] = useState(false);
   const inFlight = useRef(new Set<string>());
-  const attempts = useRef(new Map<string, { id: string; content: string }>());
+  const attempts = useRef(new Map<string, string>());
   const threadId: string = selectedPartner?.swapId || "";
+  const sessionToken = localStorage.getItem("knoxite_token");
+  const activeThread = useRef(threadId);
+  activeThread.current = threadId;
   const messages = unavailable ? undefined : threads[threadId];
   const messageInput = drafts[threadId] || "";
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -143,6 +148,15 @@ export default function ChatPage() {
 
   const currentUser = JSON.parse(localStorage.getItem("knoxite_user") || "{}");
   const { setOpenChat, refreshNotices } = useStudentNotices();
+  useEffect(() => {
+    const sync = () => setOnline(navigator.onLine);
+    window.addEventListener("online", sync);
+    window.addEventListener("offline", sync);
+    return () => {
+      window.removeEventListener("online", sync);
+      window.removeEventListener("offline", sync);
+    };
+  }, []);
   useEffect(() => {
     setOpenChat(threadId);
     return () => setOpenChat("");
@@ -378,35 +392,69 @@ export default function ChatPage() {
   const sendError = sendErrors[threadId];
   const invalidMessage = !!sendError && sendError.startsWith("Please revise your message");
 
-  const handleSendMessage = async (e: React.SyntheticEvent) => {
-    e.preventDefault();
-    if (!messageInput.trim() || messageInput.length > MESSAGE_LIMIT || !selectedPartner || selectedPartner.closed || unavailable || inFlight.current.has(threadId)) return;
+  const sendMessage = async (content: string, quick = false) => {
+    if (!content.trim() || content.length > MESSAGE_LIMIT || !selectedPartner || selectedPartner.closed ||
+        unavailable || !navigator.onLine || !sessionToken || sessionToken !== localStorage.getItem("knoxite_token") ||
+        threadId !== activeThread.current || inFlight.current.has(threadId)) return;
 
+    const partnerId = selectedPartner.id;
+    const senderId = currentUser.id;
+    const sameAccount = () => localStorage.getItem("knoxite_token") === sessionToken;
+    const attemptKey = JSON.stringify([threadId, quick, content]);
     inFlight.current.add(threadId);
-    const priorAttempt = attempts.current.get(threadId);
-    const submissionId = priorAttempt?.content === messageInput ? priorAttempt.id : crypto.randomUUID();
-    attempts.current.set(threadId, { id: submissionId, content: messageInput });
+    const submissionId = attempts.current.get(attemptKey) ?? crypto.randomUUID();
+    attempts.current.set(attemptKey, submissionId);
     setSending(prev => [...prev, threadId]);
     setSendErrors(prev => ({ ...prev, [threadId]: "" }));
+    if (quick) setQuickNotices(prev => ({ ...prev, [threadId]: "Sending quick message…" }));
+    const acknowledge = (result: Message) => {
+      attempts.current.delete(attemptKey);
+      forceLatest.current.add(threadId);
+      setThreads(prev => ({ ...prev, [threadId]: [...(prev[threadId] || []).filter(message => message.id !== result.id), result] }));
+      if (quick) setQuickNotices(prev => ({ ...prev, [threadId]: "Quick message sent." }));
+      else setDrafts(prev => prev[threadId] === content ? { ...prev, [threadId]: "" } : prev);
+    };
+    const reconcile = async () => {
+      if (!sameAccount()) return false;
+      try {
+        const read = await authenticatedFetch(`${API_BASE_URL}/chat/conversation/${encodeURIComponent(partnerId)}?swapId=${encodeURIComponent(threadId)}`, { signal: AbortSignal.timeout(10000) });
+        const rows: Message[] = read.ok ? await read.json() : [];
+        const delivered = Array.isArray(rows) && rows.find(message => message.id === submissionId && message.senderId === senderId && message.content === content);
+        if (delivered && sameAccount()) { acknowledge(delivered); return true; }
+      } catch { /* The next explicit retry uses the same submission ID. */ }
+      return false;
+    };
     try {
       const res = await authenticatedFetch(`${API_BASE_URL}/chat/send`, {
         method: "POST",
+        signal: AbortSignal.timeout(15000),
         headers: { "Content-Type": "application/json", "bypass-tunnel-reminder": "true" },
-        body: JSON.stringify({ receiverId: selectedPartner.id, content: messageInput, swapId: threadId, submissionId }),
+        body: JSON.stringify({ receiverId: partnerId, content, swapId: threadId, submissionId }),
       });
+      if (!sameAccount()) return;
+      if (res.status >= 500) throw new Error("The server did not confirm delivery.");
       const result = await res.json();
-      if (!res.ok) throw new Error(result.error || "Unable to send your message. Try again.");
-      attempts.current.delete(threadId);
-      forceLatest.current.add(threadId);
-      setThreads(prev => ({ ...prev, [threadId]: [...(prev[threadId] || []).filter(message => message.id !== result.id), result] }));
-      setDrafts(prev => prev[threadId] === messageInput ? { ...prev, [threadId]: "" } : prev);
-    } catch (err) {
-      setSendErrors(prev => ({ ...prev, [threadId]: err instanceof Error ? err.message : "Unable to send your message. Try again." }));
+      if (!res.ok) {
+        attempts.current.delete(attemptKey);
+        if (quick) setQuickNotices(prev => ({ ...prev, [threadId]: "" }));
+        setSendErrors(prev => ({ ...prev, [threadId]: result.error || "Unable to send your message. Try again." }));
+        return;
+      }
+      if (!result.id) throw new Error("The server returned an incomplete acknowledgement.");
+      if (sameAccount()) acknowledge(result);
+    } catch {
+      if (await reconcile() || !sameAccount()) return;
+      if (quick) setQuickNotices(prev => ({ ...prev, [threadId]: "" }));
+      setSendErrors(prev => ({ ...prev, [threadId]: "Delivery unconfirmed. Retry the same message to check or send it safely." }));
     } finally {
       inFlight.current.delete(threadId);
       setSending(prev => prev.filter(id => id !== threadId));
     }
   };
+  function handleSendMessage(event: React.SyntheticEvent) {
+    event.preventDefault();
+    void sendMessage(messageInput);
+  }
 
   const header = (
     <div className="flex-none pt-4 px-4 sm:px-6 z-30">
@@ -458,7 +506,7 @@ export default function ChatPage() {
     <div className="knoxite-chat-viewport knoxite-surface text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden font-sans relative transition-colors duration-200">
       {header}
 
-      <div className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 overflow-hidden min-h-0 relative z-10">
+      <div className="flex-1 max-w-7xl w-full mx-auto px-4 py-[var(--chat-vertical-gutter)] md:px-6 overflow-hidden min-h-0 relative z-10">
         <div className="grid grid-cols-12 grid-rows-[minmax(0,1fr)] gap-4 h-full min-h-0">
           <Card
             className={`${
@@ -590,7 +638,7 @@ export default function ChatPage() {
                   </div>
                 </CardHeader>
 
-                {selectedPartner.status === "CONFIRMED" && <div className="min-h-0 max-h-[24%] shrink overflow-y-auto px-3 pt-2 [&>aside]:p-2 [&>aside]:text-xs [&>aside]:leading-4">
+                {selectedPartner.status === "CONFIRMED" && <div className="min-h-0 max-h-[17%] shrink overflow-y-auto px-3 pt-2 [&>aside]:p-2 [&>aside]:text-xs [&>aside]:leading-4">
                   <ExchangeGuide userId={currentUser.id} candidates={[{ id: "chat:" + threadId, text: "Plan sessions here. After each session, confirm in Swap Tracking. Your partner confirms independently.", href: "/swap-details/" + encodeURIComponent(threadId), action: "View Swap Tracking" }]} />
                 </div>}
                 <CardContent className="flex-1 overflow-hidden p-0 [&:last-child]:pb-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
@@ -628,11 +676,35 @@ export default function ChatPage() {
                       <Button variant="outline" className={secondaryButtonClass}
                         onClick={() => navigate(`/swap-details/${encodeURIComponent(threadId)}`)}>View Exchange</Button>
                     </div> : <form onSubmit={handleSendMessage} className="space-y-2">
+                      <details key={threadId} className="relative rounded-lg border border-slate-200 px-2 text-sm dark:border-slate-700">
+                        <summary className="min-h-8 cursor-pointer rounded py-1 font-medium text-blue-700 focus-visible:outline-2 dark:text-blue-300">Quick messages · Tap to send</summary>
+                        <div className="absolute inset-x-0 bottom-full z-10 mb-1 max-h-[min(12rem,calc(var(--visible-height,100dvh)*.30))] space-y-1 overflow-y-auto overscroll-contain rounded-xl border border-slate-200 bg-white p-2 shadow-md dark:border-slate-700 dark:bg-slate-900">
+                          {(selectedPartner.status === "CONFIRMED"
+                            ? ["What should I prepare for our session?", "Can we review our session plan?"]
+                            : ["Hi! When are you available for our skill swap?", "What days and times work for you?"]
+                          ).map(content => <Button key={content} type="button" variant="outline"
+                            disabled={!online || !messages || sending.includes(threadId)}
+                            className="h-auto min-h-10 w-full justify-start whitespace-normal py-1.5 text-left"
+                            onClick={() => void sendMessage(content, true)}>{content}</Button>)}
+                          <details>
+                            <summary className="min-h-8 cursor-pointer rounded py-1 text-blue-700 focus-visible:outline-2 dark:text-blue-300">More messages</summary>
+                            {(selectedPartner.status === "CONFIRMED"
+                              ? ["I’m ready to start. Are you available?", "Could we reschedule our session?", "Thanks for taking the time to connect!"]
+                              : ["Can we review our session plan?", "Thanks for taking the time to connect!"]
+                            ).map(content => <Button key={content} type="button" variant="outline"
+                              disabled={!online || !messages || sending.includes(threadId)}
+                              className="mt-1 h-auto min-h-10 w-full justify-start whitespace-normal py-1.5 text-left"
+                              onClick={() => void sendMessage(content, true)}>{content}</Button>)}
+                          </details>
+                        </div>
+                      </details>
+                      {quickNotices[threadId] && <p role="status" className="text-xs">{quickNotices[threadId]}</p>}
+                      {!online && <p role="status" className="text-xs">You’re offline. Reconnect to send messages.</p>}
                       {sendError && <div id="chat-send-error" role="alert"
                         className="flex gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-100">
                         <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                         <div>
-                          <p className="font-semibold">Message not sent</p>
+                          <p className="font-semibold">{sendError.startsWith("Delivery unconfirmed") ? "Delivery unconfirmed" : "Message not sent"}</p>
                           <p>{sendError}</p>
                         </div>
                       </div>}
@@ -661,7 +733,7 @@ export default function ChatPage() {
                           type="submit"
                           aria-label="Send message"
                           title={sending.includes(threadId) ? "Sending…" : "Send message"}
-                          disabled={sending.includes(threadId) || !messageInput.trim() || messageInput.length > MESSAGE_LIMIT}
+                          disabled={!online || sending.includes(threadId) || !messageInput.trim() || messageInput.length > MESSAGE_LIMIT}
                           size="icon"
                           className={`${primaryButtonClass} shrink-0 rounded-xl h-11 w-11 shadow-sm shadow-blue-600/20`}
                         >

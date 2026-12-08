@@ -108,7 +108,13 @@ for (const role of ["USER", "ADMIN"]) {
     page.on("dialog", async (d) => { if (d.type() === "alert") messages.push(d.message()); await d.accept(); });
     const clickLogout = async () => {
       if (role === "USER") { await page.getByTitle("Account Menu").click(); await page.getByRole("button", { name: "Log Out", exact: true }).click(); }
-      else { await page.getByRole("button", { name: "Administrator account" }).click(); await page.getByRole("button", { name: "Sign Out", exact: true }).click(); await page.getByRole("alertdialog").getByRole("button", { name: "Confirm", exact: true }).click(); }
+      else {
+        await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+        const menu = page.getByRole("button", { name: "Administrator navigation" });
+        if (await menu.isVisible()) await menu.click();
+        await page.getByRole("region", { name: "Administrator account" }).getByRole("button", { name: "Sign Out", exact: true }).click();
+        await page.getByRole("alertdialog", { name: "Sign out of Knoxite?" }).getByRole("button", { name: "Confirm", exact: true }).click();
+      }
     };
     await clickLogout();
     await expect(page.getByRole("alert").filter({ hasText: /sign out was not confirmed by the server/i })).toBeVisible();

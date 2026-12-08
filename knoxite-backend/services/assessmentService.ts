@@ -87,7 +87,7 @@ export async function assessmentAvailability(
     where: { offeringId },
     orderBy: { startedAt: "desc" },
     include: {
-      version: { select: { questionCount: true, learningOutcomes: true } },
+      version: { select: { questionCount: true, durationMinutes: true, learningOutcomes: true } },
     },
   });
   const versions = await db.assessmentVersion.findMany({
@@ -133,6 +133,7 @@ export async function assessmentAvailability(
       nextEligibleAt: rule.nextEligibleAt,
       attemptCount: attempts.length,
       passingPercent: active?.passingPercent ?? version?.passingPercent ?? null,
+      durationMinutes: active?.version.durationMinutes ?? version?.durationMinutes ?? null,
       questionCount:
         active?.version.questionCount ?? version?.questionCount ?? null,
       learningOutcomes:

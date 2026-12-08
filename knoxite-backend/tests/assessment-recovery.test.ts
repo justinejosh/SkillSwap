@@ -21,6 +21,14 @@ test("unpublished/missing Advanced content is unavailable, not merely locked beh
   assert.equal(advanced.supported, false); assert.equal(advanced.eligible, false);
   assert.match(advanced.reason, /unavailable/i);
 });
+test("assessment availability shows the published duration or the active attempt's pinned duration", async () => {
+  const bank = { bank: { level: "BASIC" }, questionCount: 10, durationMinutes: 20, passingPercent: 80, maxStarts: 3, windowHours: 168, cooldownHours: 24 };
+  const { db } = fixture(true, [bank]);
+  const durations = async () => (await assessmentAvailability(db, "offering", "owner")).levels.map(level => level.durationMinutes);
+  assert.deepEqual(await durations(), [20, null]);
+  db.assessmentAttempt.findMany = async () => [{ id: "active", level: "BASIC", status: "IN_PROGRESS", startedAt: new Date(), expiresAt: new Date(Date.now() + 60_000), version: { durationMinutes: 25, questionCount: 10 } }];
+  assert.deepEqual(await durations(), [25, null]);
+});
 test("removed owned skills retain readable eligibility/history without permitting an assessment", async () => {
   const { db } = fixture(false);
   db.assessmentAttempt.findMany = async () => [{ id: "past", level: "BASIC", status: "PASSED", startedAt: new Date(), expiresAt: new Date(), gradedAt: new Date(), earnedPoints: 10, possiblePoints: 10, attemptNumber: 1 }];

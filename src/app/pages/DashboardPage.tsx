@@ -7,7 +7,7 @@ import { useStudentNotices } from "@/app/components/StudentNotifications";
 import { ExchangeGuide } from "@/app/components/ExchangeGuide";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { useAccountTheme } from "@/app/lib/theme";
-import { authenticatedFetch } from "@/app/lib/api";
+import { api, authenticatedFetch } from "@/app/lib/api";
 import { studentMessage } from "@/app/lib/studentCopy";
 import { MatchResults } from "@/app/components/MatchResults";
 import { HelpGuideDialog, useLaunchPractice } from "@/app/components/HelpGuideDialog";
@@ -50,6 +50,9 @@ export default function DashboardPage() {
   const [currentUserEmail, setCurrentUserEmail] = useState<string>("");
   const [currentUserAvatar, setCurrentUserAvatar] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
+  const [loadErrors, setLoadErrors] = useState({ swaps: false, matches: false });
+  const [retrying, setRetrying] = useState(false);
+  const dashboardLoad = useRef<AbortController | null>(null);
   const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
   const profileMenuRef = useRef<HTMLDivElement>(null);
   const profileTriggerRef = useRef<HTMLButtonElement>(null);
@@ -83,33 +86,59 @@ export default function DashboardPage() {
   const [isRequesting, setIsRequesting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
 
+  const fetchDashboardData = useCallback(async () => {
+    dashboardLoad.current?.abort();
+    const controller = new AbortController();
+    dashboardLoad.current = controller;
+    const token = localStorage.getItem("knoxite_token");
+    setRetrying(true);
+    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
+    const loadRows = async (path: string) => {
+      const rows = await api<unknown>(path, { signal });
+      if (!Array.isArray(rows)) throw new Error("Unexpected dashboard data");
+      return rows;
+    };
+    const [nextSwaps, nextMatches] = await Promise.allSettled([loadRows("/swaps"), loadRows("/matches")]);
+    if (controller.signal.aborted || token !== localStorage.getItem("knoxite_token")) return;
+    if (nextSwaps.status === "fulfilled") setSwaps(nextSwaps.value);
+    if (nextMatches.status === "fulfilled") setMatches(nextMatches.value);
+    setLoadErrors({ swaps: nextSwaps.status === "rejected", matches: nextMatches.status === "rejected" });
+    dashboardLoad.current = null;
+    setRetrying(false);
+    setIsLoading(false);
+  }, []);
+
   useEffect(() => {
-    const user = JSON.parse(localStorage.getItem("knoxite_user") || "{}");
-
-    if (user.role === "ADMIN") {
-      navigate("/admin-dashboard", { replace: true });
-      return;
-    }
-
-    setCurrentUserId(user.id);
-    setCurrentUserName(user.name || "Student");
-    setCurrentUserEmail(user.email || "");
-    setCurrentUserAvatar(user.avatarUrl || "");
-    fetchDashboardData();
-  }, [navigate]);
+    if (!verified || verified.role !== "USER") return;
+    setCurrentUserId(verified.id);
+    let profile = verified;
+    try {
+      const cached = JSON.parse(localStorage.getItem("knoxite_user") || "null") as typeof verified | null;
+      if (cached?.id === verified.id) profile = cached;
+    } catch { /* Fall back to the profile returned by the server. */ }
+    setCurrentUserName(profile.name || "Student");
+    setCurrentUserEmail(profile.email || "");
+    setCurrentUserAvatar(profile.avatarUrl || "");
+    void fetchDashboardData();
+    return () => dashboardLoad.current?.abort();
+  }, [verified, fetchDashboardData]);
 
   useEffect(() => {
     if (!currentUserId || isLoading) return;
     const controller = new AbortController();
     let refreshing = false;
     const refreshSwaps = async () => {
-      if (refreshing || document.visibilityState === "hidden") return;
+      if (refreshing || dashboardLoad.current || document.visibilityState === "hidden") return;
       refreshing = true;
       try {
-        const res = await authenticatedFetch(`${API_BASE_URL}/swaps`, { signal: controller.signal });
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
+        const res = await authenticatedFetch(`${API_BASE_URL}/swaps`, { signal });
         if (res.ok) {
           const rows = await res.json();
-          if (!controller.signal.aborted && Array.isArray(rows)) setSwaps(rows);
+          if (!signal.aborted && !dashboardLoad.current && Array.isArray(rows)) {
+            setSwaps(rows);
+            setLoadErrors(previous => previous.swaps ? { ...previous, swaps: false } : previous);
+          }
         }
       } catch { /* Keep the last verified swap snapshot until the next refresh. */ }
       finally { refreshing = false; }
@@ -156,41 +185,6 @@ export default function DashboardPage() {
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
   }, [isProfileMenuOpen]);
-
-  const fetchDashboardData = async () => {
-    setDashboardError("");
-    try {
-      const token = localStorage.getItem("knoxite_token");
-      const headers = {
-        Authorization: `Bearer ${token}`,
-        "bypass-tunnel-reminder": "true",
-      };
-
-      const [sRes, mRes] = await Promise.all([
-        authenticatedFetch(`${API_BASE_URL}/swaps`, { headers }),
-        authenticatedFetch(`${API_BASE_URL}/matches`, { headers }),
-      ]);
-
-      if (sRes.ok) setSwaps(await sRes.json());
-      if (mRes.ok) {
-        setMatches(await mRes.json());
-      } else {
-        const data = await mRes.json();
-        throw new Error(data.error || "Unable to load matches.");
-      }
-
-
-    } catch (error) {
-      setDashboardError(
-        error instanceof Error
-          ? error.message
-          : "Unable to load dashboard data.",
-      );
-      console.error("Dashboard Sync Error:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const handleSignOut = async () => {
     if (confirm("Are you sure you want to sign out?")) {
@@ -268,7 +262,7 @@ export default function DashboardPage() {
           >
             <KnoxiteLogo className="size-9" />
             <div className="flex items-baseline gap-2">
-              <span className="hidden min-[360px]:inline text-xl font-black text-slate-900 dark:text-white tracking-tight">
+              <span className="hidden min-[400px]:inline text-xl font-black text-slate-900 dark:text-white tracking-tight">
                 Knoxite
               </span>
             </div>
@@ -481,8 +475,9 @@ export default function DashboardPage() {
                   </Button>
                 </div>
 
+                {loadErrors.swaps && <DashboardLoadError section="active swaps" retry={fetchDashboardData} retrying={retrying} />}
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                  {activeRotations.length === 0 ? (
+                  {activeRotations.length === 0 && !loadErrors.swaps ? (
                     <div className="col-span-full p-10 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-2">
                       <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
                         You don't have any active swaps yet
@@ -526,7 +521,8 @@ export default function DashboardPage() {
                     {dashboardError}
                   </p>
                 )}
-                {matches.length === 0 && !dashboardError ? (
+                {loadErrors.matches && <DashboardLoadError section="recommendations" retry={fetchDashboardData} retrying={retrying} />}
+                {matches.length === 0 && !loadErrors.matches ? (
                   <div className="p-10 text-center rounded-3xl border border-dashed border-slate-300 dark:border-slate-800 bg-white/70 dark:bg-slate-900/50 space-y-3">
                     <p className="text-sm font-bold text-slate-700 dark:text-slate-300">
                       No direct matches found right now
@@ -543,7 +539,7 @@ export default function DashboardPage() {
                       Update My Skills
                     </Button>
                   </div>
-                ) : (
+                ) : matches.length > 0 && (
                   <MatchResults
                     matches={matches}
                     onRequest={setSelectedMatch}
@@ -655,4 +651,13 @@ function ActiveSwapCard({ swap, currentUserId }: any) {
       )}
     </div>
   </article>;
+}
+
+function DashboardLoadError({ section, retry, retrying }: { section: string; retry: () => Promise<void>; retrying: boolean }) {
+  return <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-800">
+    <p role="alert" className="text-sm text-red-700 dark:text-red-300">Couldn’t load {section}.</p>
+    <Button variant="outline" size="sm" disabled={retrying} onClick={() => void retry()} aria-label={`Retry loading ${section}`}>
+      {retrying ? "Retrying…" : "Retry"}
+    </Button>
+  </div>;
 }

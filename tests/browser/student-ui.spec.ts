@@ -135,10 +135,10 @@ for(const theme of ["light","dark"] as const){
     test.setTimeout(45000);
     await fixture(page,"COMPLETED",theme);
     for(const route of ["/dashboard","/swap-agreement/swap-a","/swap-details/swap-a","/reputation?swapId=swap-a","/students/student-b","/profile","/notification"]){
-      await page.goto(route);await expect(page.locator("html")).toHaveAttribute("style",`color-scheme: ${theme};`);await page.reload();await expect(page.locator("html")).toHaveClass(theme==="dark"?/dark/:/^(?!.*dark)/);
+      await page.goto(route);await expect(page.locator("html")).toHaveCSS("color-scheme",theme);await page.reload();await expect(page.locator("html")).toHaveCSS("color-scheme",theme);await expect(page.locator("html")).toHaveClass(theme==="dark"?/dark/:/^(?!.*dark)/);
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth)).toBe(true);
     }
-    await page.goBack();await expect(page.locator("html")).toHaveClass(theme==="dark"?/dark/:/^(?!.*dark)/);await page.goForward();await expect(page.locator("html")).toHaveClass(theme==="dark"?/dark/:/^(?!.*dark)/);
+    await page.goBack();await expect(page.locator("html")).toHaveCSS("color-scheme",theme);await expect(page.locator("html")).toHaveClass(theme==="dark"?/dark/:/^(?!.*dark)/);await page.goForward();await expect(page.locator("html")).toHaveCSS("color-scheme",theme);await expect(page.locator("html")).toHaveClass(theme==="dark"?/dark/:/^(?!.*dark)/);
   });
 }
 
@@ -759,9 +759,9 @@ test("official Knoxite logo loads in public, student and administrator shells", 
     requester: state.activeUser, receiver: { id: "student-b", name: "Synthetic Partner" },
     offeredSkill: { name: "Python" }, wantedSkill: { name: "SQL" } }];
   const logo = page.locator("img[data-knoxite-logo]");
-  async function expectLogo(path: string) {
-    await expect(logo.first(), `Visible logo at ${path}`).toBeVisible();
-    await expect.poll(() => logo.evaluateAll(images => images.every(node => {
+  async function expectLogo(path: string, logos = logo) {
+    await expect(logos.first(), `Visible logo at ${path}`).toBeVisible();
+    await expect.poll(() => logos.evaluateAll(images => images.every(node => {
       if (!(node instanceof HTMLImageElement) || !node.complete || node.naturalWidth === 0) return false;
       const { width, height } = node.getBoundingClientRect();
       return width > 0 && width === height;
@@ -774,8 +774,14 @@ test("official Knoxite logo loads in public, student and administrator shells", 
   }
   state.activeUser.role = "ADMIN";
   await page.goto("/admin-dashboard");
-  await expect(page.getByRole("link", { name: "Knoxite administration" }).locator("img")).toHaveAttribute("src", "/knoxite.svg");
-  await expectLogo("/admin-dashboard");
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  const menu = page.getByRole("button", { name: "Administrator navigation" });
+  if (await menu.isVisible()) await menu.press("Enter");
+  const brand = page.getByRole("link", { name: "Knoxite administration", exact: true });
+  await expect(brand).toBeVisible();
+  const brandLogo = brand.locator("img[data-knoxite-logo]");
+  await expect(brandLogo).toHaveAttribute("src", "/knoxite.svg");
+  await expectLogo("/admin-dashboard", brandLogo);
 });
 
 for(const path of ["/dashboard","/knox-hub"]){

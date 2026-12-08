@@ -78,6 +78,22 @@ export function PageSkeleton({ layout = "neutral", label, width = "wide" }: {
     leaderboard: "max-w-5xl", discussion: "max-w-4xl",
   };
   const compact = width === "agreement" || width === "exchange";
+  if (layout === "dashboard") return <div className="knoxite-surface min-h-dvh">
+    <div className="px-4 pt-4 sm:px-6">
+      <header aria-hidden="true" className="knoxite-student-header mx-auto max-w-7xl">
+        <div className="flex items-center gap-2.5"><KnoxiteLogo className="size-9" /><Bar className="hidden h-6 w-24 min-[400px]:block" /></div>
+        <div className="flex gap-1 sm:gap-2.5">{[0, 1, 2, 3].map(item => <Bar key={item} className="size-9 rounded-xl" />)}</div>
+      </header>
+    </div>
+    <div className="mx-auto grid w-full max-w-7xl grid-cols-1 gap-4 px-4 pt-5 sm:px-6 lg:grid-cols-12 lg:gap-8 lg:pt-8">
+      <div aria-hidden="true" className="min-w-0 lg:col-span-3">
+        <div className="grid grid-cols-2 gap-1 rounded-2xl border border-slate-200 bg-white p-2 md:grid-cols-4 lg:grid-cols-1 lg:rounded-3xl lg:p-5 dark:border-slate-800 dark:bg-slate-900">
+          {[0, 1, 2, 3].map(item => <div key={item} className="flex h-10 items-center px-3"><Bar className="w-4/5" /></div>)}
+        </div>
+      </div>
+      <main className="min-w-0 lg:col-span-9"><LoadingContent layout={layout} label={label} /></main>
+    </div>
+  </div>;
   return <div className="min-h-dvh knoxite-surface">
     <div className="px-4 pt-4 sm:px-6">
       <header aria-hidden="true" className={cn("knoxite-student-header mx-auto", widths[width])}>

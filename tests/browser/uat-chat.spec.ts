@@ -277,3 +277,63 @@ test.describe("touch conversation", () => {
     await expect(page.getByRole("button", { name: "Send message" })).toBeInViewport();
   });
 });
+
+
+test("quick chat sends the visible text once to this exchange, reconciles delivery and preserves the draft", async ({ page }, info) => {
+  const { messages, log, input, posts } = await chat(page, false, []);
+  const payloads: { receiverId: string; content: string; swapId: string; submissionId: string }[] = [];
+  let release!: () => void;
+  const pending = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/chat/send", async route => {
+    const payload = route.request().postDataJSON();
+    payloads.push(payload);
+    await pending;
+    messages.push({ id: payload.submissionId, content: payload.content, senderId: "student", createdAt: new Date().toISOString() });
+    await route.fulfill({ status: 503, json: { error: "Synthetic lost acknowledgement" } });
+  });
+  try {
+    await input.fill("Keep this unsent draft");
+    await page.getByText("Quick messages · Tap to send", { exact: true }).click();
+    await page.getByText("More messages", { exact: true }).click();
+    const visibleText = "What should I prepare for our session?";
+    const suggestion = page.getByRole("button", { name: visibleText, exact: true });
+    await expect(page.getByRole("button", { name: "Could we reschedule our session?", exact: true })).toBeVisible();
+    expect(posts).toHaveLength(0);
+    expect(payloads).toHaveLength(0);
+    await page.screenshot({ path: info.outputPath("quick-messages.png") });
+    await suggestion.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+    await expect(suggestion).toBeDisabled();
+    await expect(page.getByText("Sending quick message…", { exact: true })).toBeVisible();
+    await expect.poll(() => payloads).toEqual([{ receiverId: "peer", content: visibleText, swapId: "exchange", submissionId: expect.stringMatching(/^[a-f0-9-]{36}$/) }]);
+    release();
+    await expect(log.getByText(visibleText, { exact: true })).toHaveCount(1);
+    await expect(page.getByText("Quick message sent.", { exact: true })).toBeVisible();
+    await expect(input).toHaveValue("Keep this unsent draft");
+    expect(payloads).toHaveLength(1);
+  } finally { release(); }
+});
+
+
+test("quick chat retries an unconfirmed message with the same submission ID", async ({ page }) => {
+  const { log, input } = await chat(page, false, []);
+  const ids: string[] = [];
+  await page.route("**/api/chat/send", route => {
+    const { submissionId, content } = route.request().postDataJSON();
+    ids.push(submissionId);
+    return ids.length === 1
+      ? route.fulfill({ status: 503, json: { error: "Synthetic server error" } })
+      : route.fulfill({ status: 201, json: { id: submissionId, content, senderId: "student", createdAt: new Date().toISOString() } });
+  });
+  await input.fill("Separate draft");
+  await page.getByText("Quick messages \u00b7 Tap to send", { exact: true }).click();
+  const text = "Can we review our session plan?";
+  const suggestion = page.getByRole("button", { name: text, exact: true });
+  await suggestion.click();
+  await expect(page.getByRole("alert")).toContainText("Delivery unconfirmed");
+  expect(ids).toHaveLength(1);
+  await expect(log.getByText(text, { exact: true })).toHaveCount(0);
+  await suggestion.click();
+  await expect(log.getByText(text, { exact: true })).toHaveCount(1);
+  expect(ids).toEqual([ids[0], ids[0]]);
+  await expect(input).toHaveValue("Separate draft");
+});

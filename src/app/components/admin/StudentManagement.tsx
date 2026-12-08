@@ -17,7 +17,7 @@ type Account = {
 type Directory = { users: Account[]; total: number; page: number; pageSize: number; suspensionCreationEnabled?: boolean };
 type Options = { programs: { id: string; label: string; code: string }[]; yearLevels: { id: string; name: string }[] };
 const defaults = { search: "", role: "USER", status: "", programId: "", yearLevelId: "" };
-const statusOf = (user: Account) => user.accountStatus ?? (user.isSuspended ? "Suspended" : "Not suspended");
+const statusOf = (user: Account) => user.accountStatus === "Not suspended" ? "Active" : user.accountStatus ?? (user.isSuspended ? "Suspended" : "Active");
 
 export function StudentManagement({ refreshKey }: { refreshKey: number }) {
   const [filters, setFilters] = useState(defaults);
@@ -81,7 +81,7 @@ export function StudentManagement({ refreshKey }: { refreshKey: number }) {
         <option value="">All programs</option>{options?.programs.map(p => <option key={p.id} value={p.id}>{p.label}</option>)}
       </select></label>
       <label>Account status<select value={filters.status} onChange={e => filter("status", e.target.value)}>
-        <option value="">All statuses</option><option value="ACTIVE">Not suspended</option><option value="SUSPENDED">Suspended</option>
+        <option value="">All statuses</option><option value="ACTIVE">Active</option><option value="SUSPENDED">Suspended</option>
       </select></label>
       <Button variant="ghost" onClick={() => { setFilters(defaults); setPage(1); }}>Clear filters</Button>
     </div>
@@ -116,7 +116,7 @@ export function StudentManagement({ refreshKey }: { refreshKey: number }) {
               <td data-label="Account status"><AdminStatus status={statusOf(row)} />
                 {row.activeSuspension?.expiresAt && <p className="admin-record-caption">Until <AdminDate value={row.activeSuspension.expiresAt} /></p>}
               </td>
-              <td data-label="Activity"><span className="admin-record-caption">Unavailable</span></td>
+              <td data-label="Activity"><span className="admin-record-caption"><span aria-hidden="true">—</span><span className="sr-only">Unavailable</span></span></td>
               <td><Button size="sm" variant="outline" onClick={e => { setTab("profile"); detail.inspect(row, e.currentTarget); }}>View details<span className="sr-only"> for {row.name}</span></Button></td>
             </tr>;
           })}</tbody>

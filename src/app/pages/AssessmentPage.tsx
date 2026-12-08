@@ -1,11 +1,13 @@
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
-import { ArrowLeft, Clock3 } from "lucide-react";
+import { ArrowLeft, Clock3, Info } from "lucide-react";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { AdvancedAssessmentScope } from "@/app/components/AdvancedAssessmentScope";
-import { FormEvent, useContext, useEffect, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router";
+import { FormEvent, useContext, useEffect, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { api, ApiError } from "@/app/lib/api";
 import { Button } from "@/app/components/ui/button";
+import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/app/components/ui/alert-dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/app/components/ui/dialog";
 import {
   AssessmentBadge,
   AssessmentLegend,
@@ -31,6 +33,7 @@ interface Availability {
     nextEligibleAt: string | null;
     passingPercent: number | null;
     questionCount: number | null;
+    durationMinutes?: number | null;
     learningOutcomes: string | null;
     attemptCount: number;
   }[];
@@ -77,6 +80,7 @@ export default function AssessmentPage() {
   const sessionPolicyActive = useContext(SessionTimeoutContext);
   const { offeringId, attemptId } = useParams();
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const [availability, setAvailability] = useState<Availability | null>(null);
   const [attempt, setAttempt] = useState<Attempt | null>(null);
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -84,6 +88,21 @@ export default function AssessmentPage() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
   const [now, setNow] = useState(Date.now());
+  const [submitOpen, setSubmitOpen] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [checkRequired, setCheckRequired] = useState(false);
+  const actionPending = useRef(false);
+  const currentRoute = useRef("");
+  const submitTrigger = useRef<HTMLButtonElement>(null);
+  const badgesTrigger = useRef<HTMLButtonElement>(null);
+  const history = useRef<HTMLElement>(null);
+  currentRoute.current = attemptId || offeringId || "";
+  useEffect(() => {
+    if (hash === "#attempt-history" && !loading && history.current) {
+      history.current.focus({ preventScroll: true });
+      history.current.scrollIntoView({ block: "start" });
+    }
+  }, [hash, loading]);
   useEffect(() => {
     if (sessionPolicyActive && attempt) saveAssessmentDraft(attempt, answers);
   }, [sessionPolicyActive, attempt, answers]);
@@ -98,6 +117,9 @@ export default function AssessmentPage() {
     setAttempt(null);
     setAvailability(null);
     setAnswers({});
+    setSubmitOpen(false);
+    setSubmitError("");
+    setCheckRequired(false);
     const load = async () => {
       if (attemptId) {
         const a = await api<Attempt>(`/assessments/attempts/${attemptId}`);
@@ -136,6 +158,8 @@ export default function AssessmentPage() {
     );
   }
   async function start(level: Level) {
+    if (actionPending.current) return;
+    actionPending.current = true;
     setBusy(true);
     setError("");
     try {
@@ -147,45 +171,70 @@ export default function AssessmentPage() {
     } catch (e) {
       showError(e);
     } finally {
+      actionPending.current = false;
       setBusy(false);
     }
   }
-  async function submit(event: FormEvent) {
+  function requestSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!attempt) return;
-    const missing = attempt.questions.length - Object.keys(answers).length;
-    if (
-      !window.confirm(
-        missing
-          ? `${missing} unanswered question(s) will receive zero points. Submit this attempt?`
-          : "Submit your assessment for final grading?",
-      )
-    )
-      return;
+    if (!canSubmit || actionPending.current) return;
+    setSubmitError("");
+    setSubmitOpen(true);
+  }
+  async function submit(checkOnly = false) {
+    if (!attempt || actionPending.current || (!checkOnly &&
+        (!canSubmit || checkRequired || Date.parse(attempt.expiresAt) <= Date.now()))) return;
+    const id = attempt.id;
+    const token = localStorage.getItem("knoxite_token");
+    const isCurrent = () => currentRoute.current === id && localStorage.getItem("knoxite_token") === token;
+    const path = `/assessments/attempts/${id}`;
+    actionPending.current = true;
     setBusy(true);
-    setError("");
+    setSubmitError("");
+    const reconcile = async () => {
+      try {
+        const current = await api<Attempt>(path, { signal: AbortSignal.timeout(10000) });
+        if (!isCurrent() || current.id !== id) throw new Error("Could not verify this attempt.");
+        setCheckRequired(false);
+        if (current.status === "IN_PROGRESS") {
+          setSubmitError("The server still shows this attempt in progress. Your answers are ready to submit again.");
+          return;
+        }
+        setAttempt(current);
+        saveAssessmentDraft(current, {});
+        setSubmitOpen(false);
+      } catch {
+        if (isCurrent()) {
+          setCheckRequired(true);
+          setSubmitError("Submission could not be confirmed. Check the attempt status before trying to submit again.");
+        }
+      }
+    };
     try {
+      if (checkOnly) { await reconcile(); return; }
       const result = await api<Attempt>(
-        `/assessments/attempts/${attempt.id}/submit`,
+        `${path}/submit`,
         {
           method: "POST",
+          signal: AbortSignal.timeout(15000),
           body: JSON.stringify({
-            answers: Object.entries(answers).map(([questionId, optionId]) => ({
-              questionId,
-              optionId,
-            })),
+            answers: attempt.questions.flatMap(question => question.options.some(option => option.id === answers[question.id])
+              ? [{ questionId: question.id, optionId: answers[question.id] }] : []),
           }),
         },
       );
+      if (!isCurrent()) return;
+      if (result.id !== id || result.status === "IN_PROGRESS" || !result.status) { await reconcile(); return; }
       setAttempt(result);
       saveAssessmentDraft(result, {});
-      const info = await api<Availability>(
-        `/assessments/offerings/${result.offeringId}`,
-      );
-      setAvailability(info);
+      setSubmitOpen(false);
     } catch (e) {
-      showError(e);
+      if (isCurrent()) {
+        if (!(e instanceof ApiError) || e.status >= 500 || e.status === 409) await reconcile();
+        else setSubmitError(e.message);
+      }
     } finally {
+      actionPending.current = false;
       setBusy(false);
     }
   }
@@ -196,6 +245,8 @@ export default function AssessmentPage() {
       )
     : 0;
   const answered = attempt?.questions.filter(q => q.options.some(o => o.id === answers[q.id])).length ?? 0;
+  const unanswered = (attempt?.questions.length ?? 0) - answered;
+  const canSubmit = attempt?.status === "IN_PROGRESS" && !attempt.assessmentRestricted && attempt.offeringActive !== false && remaining > 0;
   const synthetic = !!attempt && (attempt.learningOutcomes?.includes(syntheticAssessmentPrefix) || attempt.questions.some(q => q.prompt.startsWith(syntheticAssessmentPrefix)));
   const studyTopics = availability ? assessmentStudyTopics(availability.skillName) : [];
   return (
@@ -217,7 +268,7 @@ export default function AssessmentPage() {
               availability?.skillName ||
               "Skill assessment"}
           </h1>
-          {(attempt || availability) && <AssessmentBadge tier={attempt?.tier || availability!.tier} />}
+          {(!attempt || attempt.status === "IN_PROGRESS") && (attempt || availability) && <AssessmentBadge tier={attempt?.tier || availability!.tier} />}
           </div>
           {error && (
             <p
@@ -235,7 +286,7 @@ export default function AssessmentPage() {
           {attempt ? (
             attempt.status === "IN_PROGRESS" ? (
               attempt.assessmentRestricted ? <p role="status" aria-label="Assessment access restriction" className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100">{attempt.restrictionReason} Your saved attempt is retained. No questions or grading are available while access is restricted.</p> :
-              <form onSubmit={submit} className="space-y-7">
+              <form onSubmit={requestSubmit} className="space-y-7">
                 <div className="sticky top-0 z-10 -mx-2 space-y-3 border-b border-slate-200 bg-white px-2 py-3 dark:border-slate-700 dark:bg-slate-900" aria-label="Assessment progress">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="min-w-0 text-sm leading-relaxed text-slate-600 dark:text-slate-300">
@@ -295,7 +346,7 @@ export default function AssessmentPage() {
                 ))}
                 <footer className="flex flex-wrap items-center justify-between gap-4 border-t border-slate-200 pt-5 dark:border-slate-700">
                   <div className="text-sm"><p className="font-medium">{answered} of {attempt.questions.length} answered</p><p className="mt-1 text-slate-600 dark:text-slate-300">Review your answers before submitting.</p></div>
-                  <Button type="submit" className={`w-full rounded-lg sm:w-auto ${primaryButtonClass}`} disabled={busy || !remaining || attempt.offeringActive === false}>
+                  <Button ref={submitTrigger} type="submit" className={`w-full rounded-lg sm:w-auto ${primaryButtonClass}`} disabled={busy || !canSubmit}>
                     {busy ? "Submitting..." : "Submit Assessment"}
                   </Button>
                 </footer>
@@ -312,30 +363,25 @@ export default function AssessmentPage() {
                 {attempt.score !== null && (
                   <p>
                     {attempt.earnedPoints}/{attempt.possiblePoints} points (
-                    {attempt.score.toFixed(1)}%). Passing threshold:{" "}
+                    {attempt.score.toFixed(1)}%). Passing score{" "}
                     {attempt.passingPercent}%.
                   </p>
                 )}
-                {attempt.status === "PASSED" && attempt.level === "BASIC" && <p className="font-semibold text-blue-700 dark:text-blue-300">{attempt.tier === "VERIFIED" ? "Basic assessment passed. Your previously earned Verified badge is retained." : "Basic assessment complete. You earned the Amateur badge."}</p>}
-                <Button className={primaryButtonClass} onClick={() => navigate("/my-skills")}>Return to My Skills</Button>
-                <p>
-                  Your current skill tier is{" "}
-                  {attempt.tier === "NOT_ASSESSED"
-                    ? "Not Assessed"
-                    : attempt.tier === "AMATEUR"
-                      ? "Amateur"
-                      : "Verified"}
-                  .
-                </p>
+                {attempt.tier !== "NOT_ASSESSED" && <p className="flex flex-wrap items-center gap-2 text-sm">
+                  {attempt.status === "PASSED" && !(attempt.level === "BASIC" && attempt.tier === "VERIFIED") ? "Badge earned" : "Current badge"} <AssessmentBadge tier={attempt.tier} />
+                </p>}
+                <div className="flex flex-wrap gap-2">
+                <Button className={primaryButtonClass} onClick={() => navigate("/my-skills")}>Back to My Skills</Button>
                 <Button
                   variant="outline"
                   className={secondaryButtonClass}
                   onClick={() =>
-                    navigate(`/assessments/offerings/${attempt.offeringId}`)
+                    navigate(`/assessments/offerings/${attempt.offeringId}#attempt-history`)
                   }
                 >
-                  View assessment eligibility and history
+                  View attempt history
                 </Button>
+                </div>
               </div>
             )
           ) : (
@@ -364,10 +410,11 @@ export default function AssessmentPage() {
                             {studyTopics.map(topic => <li key={topic} className="rounded-md bg-blue-50 px-2 py-1 text-xs font-medium text-blue-800 dark:bg-blue-950/60 dark:text-blue-200">{topic}</li>)}
                           </ul>
                         </div>}
-                        <dl role="group" aria-label="Assessment format" className="grid grid-cols-3 gap-2 border-t border-slate-200 pt-3 text-sm dark:border-slate-700">
+                        <dl role="group" aria-label="Assessment format" className="grid grid-cols-2 gap-3 border-t border-slate-200 pt-3 text-sm sm:grid-cols-4 dark:border-slate-700">
                           {level.questionCount != null && <div><dt className="text-slate-600 dark:text-slate-300">Questions</dt><dd className="font-semibold">{level.questionCount}</dd></div>}
                           {level.passingPercent != null && <div><dt className="text-slate-600 dark:text-slate-300">Passing score</dt><dd className="font-semibold">{level.passingPercent}%</dd></div>}
                           <div><dt className="text-slate-600 dark:text-slate-300">Level</dt><dd className="font-semibold">Basic</dd></div>
+                          {level.durationMinutes != null && <div><dt className="text-slate-600 dark:text-slate-300">Duration</dt><dd className="font-semibold">{level.durationMinutes} min</dd></div>}
                         </dl>
                       </>}
                       <p className="text-sm text-slate-700 dark:text-slate-200">{level.reason}</p>
@@ -380,11 +427,11 @@ export default function AssessmentPage() {
                       {level.supported && <Button
                         className={`w-full ${primaryButtonClass}`}
                         disabled={!level.eligible || busy}
-                        onClick={() => void start("BASIC")}
+                        onClick={() => level.activeAttemptId ? navigate(`/assessments/${level.activeAttemptId}`) : void start("BASIC")}
                       >
                         {level.activeAttemptId
-                          ? "Resume Assessment"
-                          : "Take Basic Assessment"}
+                          ? "Resume assessment"
+                          : "Start assessment"}
                       </Button>}
                     </section>
                   ))}
@@ -394,7 +441,7 @@ export default function AssessmentPage() {
                     Removing a skill does not reset attempts.
                   </p>
                 )}
-                <section className="border-t border-slate-100 pt-5 dark:border-slate-800">
+                <section ref={history} id="attempt-history" tabIndex={-1} className="border-t border-slate-100 pt-5 dark:border-slate-800">
                   <h2 className="mb-3 text-lg font-bold">
                     Your assessment history
                   </h2>
@@ -422,9 +469,35 @@ export default function AssessmentPage() {
               </>
             )
           )}
-          {attempt?.status !== "IN_PROGRESS" && <details className="text-sm text-slate-600 dark:text-slate-300"><summary className="w-fit cursor-pointer rounded-lg py-1 font-medium text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-blue-300">About assessment badges</summary><div className="pt-2"><AssessmentLegend /></div></details>}
+          {attempt?.status !== "IN_PROGRESS" && <Dialog>
+            <DialogTrigger asChild><Button ref={badgesTrigger} type="button" variant="outline" className={secondaryButtonClass}><Info aria-hidden="true" />About badges</Button></DialogTrigger>
+            <DialogContent onCloseAutoFocus={event => { event.preventDefault(); badgesTrigger.current?.focus({ preventScroll: true }); }}>
+              <DialogHeader><DialogTitle>About badges</DialogTitle><DialogDescription>Assessment badges mark progress for a teaching skill.</DialogDescription></DialogHeader>
+              <AssessmentLegend />
+              <DialogFooter><DialogClose asChild><Button className={primaryButtonClass}>Done</Button></DialogClose></DialogFooter>
+            </DialogContent>
+          </Dialog>}
         </div>
       </div>
+      <AlertDialog open={submitOpen} onOpenChange={open => { if (!actionPending.current) setSubmitOpen(open); }}>
+        <AlertDialogContent onCloseAutoFocus={event => { event.preventDefault(); submitTrigger.current?.focus({ preventScroll: true }); }}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Submit assessment?</AlertDialogTitle>
+            <AlertDialogDescription>
+              You have answered {answered} of {attempt?.questions.length ?? 0} questions. Review your answers before submitting.
+              {unanswered > 0 && ` ${unanswered} unanswered ${unanswered === 1 ? "question will" : "questions will"} receive zero points.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {!remaining && <p role="status">This attempt has expired.</p>}
+          {submitError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{submitError}</p>}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={busy}>Review answers</AlertDialogCancel>
+            <Button type="button" className={primaryButtonClass} disabled={busy || (!checkRequired && !canSubmit)} onClick={() => void submit(checkRequired)}>
+              {busy ? checkRequired ? "Checking status…" : "Submitting…" : checkRequired ? "Check submission status" : "Submit assessment"}
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </main>
   );
 }

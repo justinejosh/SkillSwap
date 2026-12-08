@@ -105,6 +105,9 @@
 .admin-definition-list dt { color: var(--admin-muted); }
 .admin-definition-list dd { overflow-wrap: anywhere; }
 .admin-console .admin-table td:first-child { min-width: 170px; }
+.admin-console .admin-recent-table { min-width: 0; table-layout: fixed; }
+.admin-console .admin-recent-table td:first-child { min-width: 0; }
+.admin-console .admin-recent-table th:first-child { width: 60%; }
 .admin-console .admin-table strong { font-weight: 600; }
 .admin-console .admin-pagination { border-top: 1px solid var(--admin-line); padding-top: 1rem; color: var(--admin-muted); font-size: .8125rem; }
 .admin-console .admin-status { border: 1px solid color-mix(in srgb, currentColor 12%, transparent); border-radius: .45rem; font-size: .75rem; line-height: 1.4; letter-spacing: .015em; padding: .3rem .5rem; }

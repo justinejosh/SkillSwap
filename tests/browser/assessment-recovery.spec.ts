@@ -48,7 +48,7 @@ test("removed-skill attempt stays readable with history and disabled submission"
   await expect(page.getByRole("button", { name: "Submit Assessment" })).toBeDisabled();
   await page.goto("/assessments/offerings/offering");
   await expect(page.getByRole("heading", { name: "Your assessment history" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Resume Assessment", exact: true })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Resume assessment", exact: true })).toBeDisabled();
 });
 test("missing Advanced bank is clearly unavailable and wanted skills have no assessments", async ({ page }) => {
   await fixture(page, false, true); await page.goto("/assessments/offerings/offering");
@@ -99,14 +99,28 @@ for (const theme of ["light", "dark"]) {
     await expect(page.getByRole("timer")).toHaveClass(/text-amber-800/);
     await page.clock.fastForward(240_000);
     await expect(page.getByRole("timer")).toHaveClass(/text-red-800/);
-    page.once("dialog", async dialog => { expect(dialog.message()).toContain("9 unanswered"); await dialog.dismiss(); });
-    await page.getByRole("button", { name: "Submit Assessment", exact: true }).click();
+    let posts = 0;
+    await page.route("**/api/assessments/attempts/resume/submit", route => {
+      posts++;
+      return route.fulfill({ status: 503, json: { error: "Synthetic submission unavailable" } });
+    });
+    const launch = page.getByRole("button", { name: "Submit Assessment", exact: true });
+    const confirmation = page.getByRole("alertdialog", { name: "Submit assessment?" });
+    await launch.press("Enter");
+    await expect(confirmation).toContainText("9 unanswered");
+    expect(posts).toBe(0);
+    await confirmation.getByRole("button", { name: "Review answers" }).click();
+    await expect(launch).toBeFocused();
     await expect(first.getByRole("radio").nth(1)).toBeChecked();
-    await page.route("**/api/assessments/attempts/resume/submit", route => route.fulfill({ status: 503, json: { error: "Synthetic submission unavailable" } }));
+    expect(posts).toBe(0);
+    await launch.click();
     const submission = page.waitForRequest(request => request.url().endsWith("/attempts/resume/submit"));
-    page.once("dialog", dialog => dialog.accept());
-    await page.getByRole("button", { name: "Submit Assessment", exact: true }).click();
+    await confirmation.getByRole("button", { name: "Submit assessment", exact: true }).click();
     expect((await submission).postDataJSON()).toEqual({ answers: [{ questionId: "q0", optionId: "b0" }] });
+    await expect(confirmation.getByRole("alert")).toBeVisible();
+    await confirmation.getByRole("button", { name: "Review answers" }).click();
+    await expect(first.getByRole("radio").nth(1)).toBeChecked();
+    expect(posts).toBe(1);
 
   });
 }
@@ -137,7 +151,7 @@ test("Basic-only eligibility omits Advanced even when old metadata advertises it
   await page.route("**/api/assessments/offerings/offering",route=>route.fulfill({json:{offeringId:"offering",isActive:true,skillName:"Synthetic supported skill",tier:"NOT_ASSESSED",advancedAssessmentsEnabled:false,attempts:[],levels:[{level:"BASIC",supported:true,eligible:true,reason:"Assessment available",activeAttemptId:null,passingPercent:80,questionCount:10},{level:"ADVANCED",supported:true,eligible:true,reason:"Old advertised upgrade",activeAttemptId:"old-advanced",passingPercent:80,questionCount:6,learningOutcomes:"Hidden advanced preview"}]}}));
   await page.goto("/assessments/offerings/offering");
   await expect(page.getByRole("heading",{name:"Basic → Amateur",exact:true})).toBeVisible();
-  await expect(page.getByRole("button",{name:"Take Basic Assessment",exact:true})).toBeEnabled();
+  await expect(page.getByRole("button",{name:"Start assessment",exact:true})).toBeEnabled();
   await expect(page.getByRole("button",{name:/Advanced|Verified|Resume Assessment/})).toHaveCount(0);
   await expect(page.getByText("Hidden advanced preview",{exact:true})).toHaveCount(0);
   await expect(page.getByText("Advanced → Verified",{exact:true})).toHaveCount(0);
@@ -167,7 +181,7 @@ for (const { theme, skillName, outcome, topic } of [
     await expect(format).toContainText("80%");
     await expect(format).toContainText("Basic");
     await expect(page.getByText(/24-hour cooldown/)).toBeVisible();
-    await expect(page.getByRole("button", { name: "Take Basic Assessment" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Start assessment" })).toBeEnabled();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   });
 }
@@ -186,6 +200,77 @@ test("empty curriculum metadata and unavailable Basic assessments have accurate 
   supported = false;
   await page.reload();
   await expect(page.getByText("Assessment is unavailable for this skill and level.")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Take Basic Assessment" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Start assessment" })).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Assessment format" })).toHaveCount(0);
 });
+
+
+test("About badges preserves the assessment overview geometry, scroll and focus", async ({ page }, info) => {
+  await fixture(page);
+  await page.setViewportSize({ width: 390, height: 475 });
+  await page.goto("/assessments/offerings/offering");
+  const trigger = page.getByRole("button", { name: "About badges", exact: true });
+  const header = page.locator("header");
+  await trigger.focus();
+  const before = await header.boundingBox();
+  const scroll = await page.evaluate(() => scrollY);
+  await trigger.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "About badges", exact: true });
+  await expect(dialog).toBeInViewport({ ratio: 1 });
+  await expect(dialog).toContainText("Amateur");
+  await expect(dialog.getByText(/Verified/)).toHaveCount(0);
+  await expect.poll(async () => (await header.boundingBox())?.width).toBe(before?.width);
+  expect((await header.boundingBox())?.x).toBe(before?.x);
+  expect(await page.evaluate(() => scrollY)).toBe(scroll);
+  await page.screenshot({ path: info.outputPath("about-badges.png") });
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  expect(await page.evaluate(() => scrollY)).toBe(scroll);
+});
+
+for (const expiry of [false, true]) {
+  test(`assessment confirmation ${expiry ? "cannot submit after expiry" : "submits once and reconciles a lost acknowledgement"}`, async ({ page }, info) => {
+    const start = new Date("2026-12-08T08:00:00Z");
+    await page.clock.install({ time: start });
+    await fixture(page);
+    const attempt = { id: "resume", offeringId: "offering", skillName: "Synthetic assessment", level: "BASIC",
+      status: "IN_PROGRESS", tier: "NOT_ASSESSED", expiresAt: new Date(+start + 300_000).toISOString(),
+      passingPercent: 80, score: null, questions: [{ id: "q", prompt: "Synthetic question", options: [{ id: "a", text: "Synthetic answer" }] }] };
+    let posts = 0;
+    let release!: () => void;
+    const pending = new Promise<void>(resolve => { release = resolve; });
+    await page.route("**/api/assessments/attempts/resume", route => route.fulfill({ json: posts ? { ...attempt, status: "PASSED", tier: "AMATEUR", score: 100, earnedPoints: 1, possiblePoints: 1, questions: [] } : attempt }));
+    await page.route("**/api/assessments/attempts/resume/submit", async route => {
+      posts++;
+      expect(route.request().postDataJSON()).toEqual({ answers: [{ questionId: "q", optionId: "a" }] });
+      await pending;
+      await route.fulfill({ status: 503, json: { error: "Synthetic lost response" } });
+    });
+    try {
+      await page.goto("/assessments/resume");
+      await page.getByRole("radio", { name: "Synthetic answer" }).check();
+      await page.getByRole("button", { name: "Submit Assessment", exact: true }).press("Enter");
+      const dialog = page.getByRole("alertdialog", { name: "Submit assessment?" });
+      await expect(dialog).toContainText("answered 1 of 1 questions");
+      expect(posts).toBe(0);
+      const submit = dialog.getByRole("button", { name: "Submit assessment", exact: true });
+      await page.screenshot({ path: info.outputPath("confirm-assessment.png") });
+      if (expiry) {
+        await page.clock.fastForward(300_100);
+        await expect(dialog.getByRole("status")).toHaveText("This attempt has expired.");
+        await expect(submit).toBeDisabled();
+        await dialog.getByRole("button", { name: "Review answers" }).click();
+        await expect(page.getByRole("radio", { name: "Synthetic answer" })).toBeChecked();
+        expect(posts).toBe(0);
+      } else {
+        await submit.evaluate((button: HTMLButtonElement) => { button.click(); button.click(); });
+        await expect(dialog.getByRole("button", { name: "Submitting…" })).toBeDisabled();
+        await expect.poll(() => posts).toBe(1);
+        release();
+        await expect(page.getByRole("heading", { name: "Assessment Passed" })).toBeVisible();
+        await expect(dialog).toHaveCount(0);
+        expect(posts).toBe(1);
+      }
+    } finally { release(); }
+  });
+}

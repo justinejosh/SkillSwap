@@ -39,7 +39,7 @@ test("initial authentication is a neutral skeleton and an expired session never 
   const f = await fixture(page); const release = f.hold("/api/profile");
   await page.goto("/dashboard");
   const loading = page.getByRole("status", { name: "Checking your session...", exact: true });
-  await expect(loading).toHaveAttribute("data-loading-layout", "neutral");
+  await expect(loading).toHaveAttribute("data-loading-layout", "dashboard");
   await expect(loading.locator('[data-slot="skeleton"]').first()).toBeVisible();
   await expect(page.getByTitle("Account Menu")).toHaveCount(0);
   await expect(page.getByText(/Private (Cached|Synthetic) Name/)).toHaveCount(0);
@@ -115,4 +115,44 @@ test.describe("Android Chrome skeleton navigation", () => {
       await expect(page.getByTitle("Account Menu")).toBeVisible(); expect(f.counts.get("/api/auth/session-status")).toBe(1);
     } finally { release(); }
   });
+});
+
+
+test("dashboard keeps its verified shell and separates failed data from empty results", async ({ page }) => {
+  const f = await fixture(page);
+  const release = f.hold("/api/swaps");
+  try {
+    await page.goto("/dashboard");
+    await expect(page.getByRole("status", { name: "Loading dashboard..." })).toBeVisible();
+    f.state.failed = true;
+    release();
+    await expect(page.getByTitle("Account Menu")).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: "load active swaps" })).toBeVisible();
+    await expect(page.getByText("No direct matches found right now")).toBeVisible();
+    await expect(page.getByText("You don't have any active swaps yet")).toHaveCount(0);
+    f.state.failed = false;
+    await page.getByRole("button", { name: "Retry loading active swaps" }).click();
+    await expect(page.getByText("You don't have any active swaps yet")).toBeVisible();
+    await expect(page.locator("[data-loading-layout]")).toHaveCount(0);
+  } finally { release(); }
+});
+
+
+test("a hung session check becomes retryable without revealing the protected dashboard", async ({ page }) => {
+  await page.clock.install();
+  const f = await fixture(page);
+  const release = f.hold("/api/profile");
+  try {
+    await page.goto("/dashboard");
+    await expect.poll(() => f.counts.get("/api/profile")).toBe(1);
+    await expect(page.getByRole("status", { name: "Checking your session..." })).toBeVisible();
+    await page.clock.fastForward(16000);
+    await expect(page.getByRole("alert")).toHaveText("The session check timed out. Please retry.");
+    await expect(page.getByTitle("Account Menu")).toHaveCount(0);
+    expect(await page.evaluate(() => localStorage.getItem("knoxite_token"))).toBe("synthetic-loader-session");
+    release();
+    await page.getByRole("button", { name: "Retry session check" }).click();
+    await expect(page.getByTitle("Account Menu")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Active Swaps" })).toBeVisible();
+  } finally { release(); }
 });

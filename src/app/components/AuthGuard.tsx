@@ -1,6 +1,6 @@
 import { PageSkeleton } from "./PageSkeleton";
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import { api } from "@/app/lib/api";
 import { SessionGuardian } from "./SessionGuardian";
 import { clearAssessmentDrafts } from "@/app/lib/assessmentDraft";
@@ -22,6 +22,7 @@ export function AuthGuard({ children, role }: { children: ReactNode; role?: User
     : <AuthenticatedSession role={role}>{children}</AuthenticatedSession>;
 }
 function AuthenticatedSession({ children, role }: { children: ReactNode; role?: User["role"] }) {
+  const { pathname } = useLocation();
   const [token, setToken] = useState(() => localStorage.getItem("knoxite_token"));
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{ token?: string; user?: User; error?: string }>({});
@@ -45,6 +46,7 @@ function AuthenticatedSession({ children, role }: { children: ReactNode; role?: 
     if (!token) return;
     let live = true;
     const controller = new AbortController();
+    const deadline = window.setTimeout(() => controller.abort(), 15000);
     api<User>("/profile", { signal: controller.signal }).then(user => {
       if (!live || localStorage.getItem("knoxite_token") !== token) return;
       if (!user.id || !["USER", "ADMIN"].includes(user.role)) throw new Error("Unable to verify your account. Please sign in again.");
@@ -53,13 +55,13 @@ function AuthenticatedSession({ children, role }: { children: ReactNode; role?: 
       applyStoredTheme();
       setState({ token, user: identity });
     }).catch(error => {
-      if (live && localStorage.getItem("knoxite_token") === token) setState({ token, error: error.message });
-    });
-    return () => { live = false; controller.abort(); };
+      if (live && localStorage.getItem("knoxite_token") === token) setState({ token, error: controller.signal.aborted ? "The session check timed out. Please retry." : error.message });
+    }).finally(() => window.clearTimeout(deadline));
+    return () => { live = false; window.clearTimeout(deadline); controller.abort(); };
   }, [token, revision]);
   if (!token) return <Navigate to="/login" replace />;
   if (state.token !== token || (!state.user && !state.error))
-    return <PageSkeleton label="Checking your session..." />;
+    return <PageSkeleton layout={pathname === "/dashboard" ? "dashboard" : "neutral"} label="Checking your session..." />;
   if (state.error) return <div className="p-8 space-y-4">
     <p role="alert">{state.error}</p>
     <button type="button" className="rounded-xl bg-blue-700 px-4 py-2 text-white" onClick={() => { setState({}); setRevision(n => n + 1); }}>Retry session check</button>

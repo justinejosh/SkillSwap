@@ -45,6 +45,7 @@
   .sticky:has(> .knoxite-student-header) { position: relative; top: auto; }
 }
 .knoxite-chat-viewport {
+  --chat-vertical-gutter: clamp(4px, calc((var(--visible-height, var(--viewport-height)) - 360px) / 5), 24px);
   height: var(--visible-height, var(--viewport-height));
   top: var(--visible-top, 0px);
   padding-inline: env(safe-area-inset-left) env(safe-area-inset-right);

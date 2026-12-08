@@ -13,6 +13,7 @@ async function fixture(page:Page,{role="ADMIN",theme="light",empty=false}={}) {
   state.evaluations=empty?[]:Array.from({length:8},(_,i)=>({id:`evaluation-${i}`,reviewer:{name:`Synthetic Reviewer ${i}`},reviewee:{name:`Synthetic Partner ${i}`},rating:i%5+1,comment:i===0?null:`Synthetic feedback ${i}`,createdAt:`2026-11-${String(i+1).padStart(2,"0")}T12:00:00Z`,isValidated:true,countedInOverview:true,swap:{id:`exchange-${i}`,status:"COMPLETED",offeredSkill:{name:"Python Programming Fundamentals"},wantedSkill:{name:"SQL Fundamentals"}}}));
   state.evalQueries=[];
   state.adminEmail="private-admin@fixture.test";
+  state.recentUsers=[];
   state.users[1]={...state.users[1],program:state.programs[0],yearLevel:state.programs[0].yearLevels[0]};
   state.months=[{period:"2026-06",rate:null,completed:0,eligibleConcluded:0,excludedConcluded:0},{period:"2026-07",rate:null,completed:0,eligibleConcluded:0,excludedConcluded:2},{period:"2026-08",rate:0,completed:0,eligibleConcluded:1,excludedConcluded:0},{period:"2026-09",rate:null,completed:0,eligibleConcluded:0,excludedConcluded:0},{period:"2026-10",rate:null,completed:0,eligibleConcluded:0,excludedConcluded:0},{period:"2026-11",rate:80,completed:4,eligibleConcluded:5,excludedConcluded:0}];
   state.mentors=empty?[]:[{id:"ranked",name:"Synthetic Mentor",rating:4.5,reviews:4,uniqueCompletedPartners:2}];state.activity=empty?[]:[{id:"ranked",name:"Synthetic Mentor",uniqueCompletedPartners:2,completionRate:.8,totalSwaps:12}];
@@ -33,7 +34,7 @@ async function fixture(page:Page,{role="ADMIN",theme="light",empty=false}={}) {
       const rows=state.evaluations.filter((r:any)=>(mode==="COUNTED"?r.countedInOverview:mode==="VALIDATED"?r.isValidated:mode==="UNVALIDATED"?!r.isValidated:true)&&(!rating||r.rating===Number(rating))&&`${r.reviewer.name} ${r.reviewee.name}`.toLowerCase().includes(search)).sort((a:any,b:any)=>(u.searchParams.get("sort")==="oldest"?1:-1)*a.createdAt.localeCompare(b.createdAt));
       const page=Number(u.searchParams.get("page")),pageSize=Number(u.searchParams.get("pageSize"));return route.fulfill({json:{reviews:rows.slice((page-1)*pageSize,page*pageSize),page,pageSize,total:rows.length,validation:mode}});
     }
-    if(p==="/api/admin/dashboard-data")return route.fulfill({json:{stats:{totalUsers:3,reportedIssues:1},recentUsers:[]}});
+    if(p==="/api/admin/dashboard-data")return route.fulfill({json:{stats:{totalUsers:3,reportedIssues:1},recentUsers:state.recentUsers}});
     if(p==="/api/admin/user-directory-options")return route.fulfill({json:{programs:state.programs,yearLevels:academic.yearLevels.map((y:any)=>({...y,id:y.code}))}});
     if(p==="/api/admin/users"){let rows=state.users.filter((a:any)=>(!u.searchParams.get("role")||a.role===u.searchParams.get("role"))&&(!u.searchParams.get("programId")||a.program?.id===u.searchParams.get("programId"))&&(!u.searchParams.get("yearLevelId")||a.yearLevel?.id===u.searchParams.get("yearLevelId"))&&(!u.searchParams.get("status")||a.isSuspended===(u.searchParams.get("status")==="SUSPENDED"))&&`${a.name} ${a.email}`.toLowerCase().includes((u.searchParams.get("search")||"").toLowerCase()));const page=Number(u.searchParams.get("page"));return route.fulfill({json:{users:rows.slice((page-1)*20,page*20),page,pageSize:20,total:rows.length}});}
     if(p==="/api/admin/assessments")return route.fulfill({json:state.banks});
@@ -47,6 +48,12 @@ async function fixture(page:Page,{role="ADMIN",theme="light",empty=false}={}) {
     if(p==="/api/admin/integrity/signals")return route.fulfill({json:{signals:[],users:[]}});if(p==="/api/admin/integrity/reviews")return route.fulfill({json:[]});
     return route.fulfill({json:[]});
   });return state;
+}
+async function openAdministratorAccount(page: Page) {
+  await expect(page.locator("#admin-page-title")).toBeVisible();
+  const menu = page.getByRole("button", { name: "Administrator navigation", exact: true });
+  if (await menu.isVisible() && await menu.getAttribute("aria-expanded") === "false") await menu.press("Enter");
+  return page.getByRole("region", { name: "Administrator account", exact: true });
 }
 async function nav(page:Page,name:string){const toggle=page.getByRole("button",{name:"Administrator navigation",exact:true});if(await toggle.isVisible())await toggle.click();await page.getByRole("navigation",{name:"Admin navigation",exact:true}).getByRole("link",{name,exact:true}).click();}
 
@@ -80,8 +87,8 @@ for (const theme of ["light", "dark"]) {
     await expect(page.getByRole("alert")).toContainText("Showing previously loaded accounts");
     await expect(trigger).toBeVisible();
     expect(state.requests.some((entry: string) => entry.includes("session-activity"))).toBe(false);
-    await page.getByRole("button", { name: "Administrator account" }).click();
-    await page.getByRole("link", { name: "Account Security", exact: true }).click();
+    const account = await openAdministratorAccount(page);
+    await account.getByRole("link", { name: "Account Security", exact: true }).click();
     await expect(page.getByRole("heading", { name: "Account Security", exact: true })).toBeVisible();
     await expect(page.getByText("Admin login ID", { exact: true })).toBeVisible();
     await expect(page.getByText("synthetic@knoxite.admin", { exact: false })).toBeVisible();
@@ -398,8 +405,8 @@ for (const theme of ["light", "dark"]) {
     await page.reload();
     if (theme === "dark") await expect(page.locator("html")).toHaveClass(/dark/);
     else await expect(page.locator("html")).not.toHaveClass(/dark/);
-    await page.getByRole("button", {name:"Administrator account",exact:true}).click();
-    await page.getByRole("button", {name:"Dark Mode",exact:true}).click();
+    const account = await openAdministratorAccount(page);
+    await account.getByRole("button", {name:"Dark Mode",exact:true}).click();
     if(theme === "dark")await expect(page.locator("html")).not.toHaveClass(/dark/);
     else await expect(page.locator("html")).toHaveClass(/dark/);
     await page.reload();
@@ -441,39 +448,50 @@ test("narrow-screen admin UI review",async({page},info)=>{
 });
 
 
-test("admin header actions align on narrow screens and preserve theme and sign-out confirmation",async({page},info)=>{
-  const state=await fixture(page);
+for (const widths of [[320, 360, 390, 430], [768, 820, 1024, 1440]]) test(`admin navigation contains theme and sign-out controls at ${widths.join(", ")}px`, async ({ page }, info) => {
+  const state = await fixture(page);
   await page.goto("/admin-dashboard");
-  for(const width of [320,360,390,430,768,820,1024,1440]){
-    await page.setViewportSize({width,height:width===820?430:840});
-    const account=page.getByRole("button",{name:"Administrator account",exact:true});
-    const toggle=page.getByRole("button",{name:"Administrator navigation",exact:true});
-    if (width < 1024) {
+  await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: width === 820 ? 430 : 840 });
+    const toggle = page.getByRole("button", { name: "Administrator navigation", exact: true });
+    const mobile = width < 1024;
+    if (mobile) {
+      expect((await toggle.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await toggle.press("Enter");
-      const drawer=page.getByRole("dialog",{name:"Knoxite administration"});
-      await expect(drawer.getByRole("link",{name:"Overview"})).toHaveAttribute("aria-current","page");
+      const drawer = page.getByRole("dialog", { name: "Knoxite administration" });
+      await expect(drawer.getByRole("link", { name: "Overview" })).toHaveAttribute("aria-current", "page");
       await page.keyboard.press("Escape");
       await expect(drawer).toBeHidden();
       await expect(toggle).toBeFocused();
     } else await expect(toggle).toBeHidden();
-    expect((await account.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await account.press("Enter");
-    const theme=page.getByRole("button",{name:"Dark Mode",exact:true});
-    const signout=page.getByRole("button",{name:"Sign Out",exact:true});
-    for(const mode of ["light","dark"]){
-      if((await theme.getAttribute("aria-pressed"))===(mode==="dark"?"false":"true"))await theme.click();
-      if(width<768){
-        await expect.poll(async () => Math.abs((await theme.boundingBox())!.y - (await signout.boundingBox())!.y)).toBeLessThan(0.5);
-        await expect(theme).toHaveCSS("min-height","44px");
-        await expect(signout).toHaveCSS("min-height","44px");
-      }
-      expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
-      if(width===320)await page.screenshot({path:info.outputPath(`header-${mode}.png`)});
+    const account = await openAdministratorAccount(page);
+    const navigationArea = mobile ? page.getByRole("dialog", { name: "Knoxite administration" }) : page.locator("aside.admin-sidebar");
+    await expect(navigationArea.getByRole("region", { name: "Administrator account" })).toBeVisible();
+    const theme = account.getByRole("button", { name: "Dark Mode", exact: true });
+    const signout = account.getByRole("button", { name: "Sign Out", exact: true });
+    for (const mode of ["light", "dark"]) {
+      if ((await theme.getAttribute("aria-pressed")) !== (mode === "dark" ? "true" : "false")) await theme.click();
+      await expect(page.locator("html")).toHaveCSS("color-scheme", mode);
+      await expect(navigationArea).toHaveCSS("background-color", mode === "dark" ? "rgb(17, 30, 50)" : "rgb(255, 255, 255)");
+      await expect(theme).toHaveCSS("min-height", "44px");
+      await expect(signout).toHaveCSS("min-height", "44px");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      if (width === 320 || width === 1440) await page.screenshot({ path: info.outputPath(`navigation-${width}-${mode}.png`), animations: "disabled" });
     }
-    await signout.click();await expect(page.getByRole("alertdialog")).toBeVisible();await page.getByRole("button",{name:"Cancel",exact:true}).click();await expect(account).toBeFocused();
+    if (mobile) {
+      await signout.scrollIntoViewIfNeeded();
+      await expect(navigationArea.getByRole("button", { name: "Close", exact: true })).toBeInViewport();
+    }
+    await signout.click();
+    const confirm = page.getByRole("alertdialog", { name: "Sign out of Knoxite?" });
+    await expect(confirm).toContainText("Your current session will be revoked by the server.");
+    await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+    await expect(mobile ? toggle : signout).toBeFocused();
   }
   expect(state.mutations).toHaveLength(0);
 });
+
 
 test("larger text and a short tablet viewport keep admin navigation and form actions reachable", async ({ page, context, browserName }, info) => {
   await fixture(page, { theme: "dark" });
@@ -560,14 +578,23 @@ for (const theme of ["light", "dark"]) {
     state.users[3]={...state.users[3],isSuspended:true,activeSuspensionId:"synthetic-restriction"};
     state.programs[1].mappingValidatedAt=null;state.programs[2].mappingValidatedAt=null;state.programs[2].department=null;
     const originalViewport=page.viewportSize()!;
+    state.recentUsers = [state.users[1], state.users[2]];
     await page.goto("/admin-dashboard");
-    const header=page.locator(".admin-header"),account=header.getByRole("button",{name:"Administrator account"});
-    await expect(account).toBeVisible();
-    await account.click();
-    await expect(header.getByText("Administrator",{exact:true})).toHaveCount(0);
-    await expect(page.getByRole("link",{name:"Account Security"})).toBeVisible();await expect(page.getByText("Signed in as Synthetic Admin")).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(account).toBeFocused();
+    const header = page.locator(".admin-header");
+    const account = await openAdministratorAccount(page);
+    await expect(header.getByText("Administrator", { exact: true })).toHaveCount(0);
+    await expect(account.getByRole("link", { name: "Account Security" })).toBeVisible();
+    await expect(account.getByText("Signed in as Synthetic Admin")).toBeVisible();
+    const menu = page.getByRole("button", { name: "Administrator navigation", exact: true });
+    const drawer = page.getByRole("dialog", { name: "Knoxite administration", exact: true });
+    if (await drawer.isVisible()) {
+      await page.keyboard.press("Escape");
+      await expect(drawer).toBeHidden();
+      await expect(menu).toBeFocused();
+    }
+    const recent = page.locator(".admin-recent-table");
+    await expect(recent.getByRole("columnheader")).toHaveText(["Student", "Program / Year"]);
+    await expect(page.getByRole("link", { name: "Manage students", exact: true })).toHaveAttribute("href", "/admin-dashboard?section=students");
     await expect(page.locator(".admin-metric-value")).toHaveText(["2","0","4","8"]);
     for(const width of [320,768,1280]){
       await page.setViewportSize({width,height:900});
@@ -609,10 +636,13 @@ for (const theme of ["light", "dark"]) {
     await expect(evalTrigger).toBeFocused();
     await page.getByLabel("Validation status",{exact:true}).selectOption("UNVALIDATED");await expect(table.locator("tbody tr")).toHaveCount(1);await expect(table.locator(".admin-status-plain")).toHaveText("Not validated");await expect(table.locator(".admin-status-plain svg")).toHaveCount(0);
     await page.goto("/admin-dashboard?section=students");const accounts=page.getByRole("table",{name:"Registered account directory",exact:true});
-    for(const [index,status,disabled]of [[1,"Not suspended",false],[2,"Suspended",true],[3,"Suspended",true]] as const){
+    for(const [index,status,disabled]of [[1,"Active",false],[2,"Suspended",true],[3,"Suspended",true]] as const){
       const account=accounts.locator("tbody tr").filter({hasText:`synthetic-account-${index}-long-address@fixture.test`});
       await expect(account.locator(".admin-status")).toHaveText(status);
-      await expect(account.locator('td[data-label="Activity"]')).toHaveText("Unavailable");
+      const activity = account.locator('td[data-label="Activity"]');
+      await expect(activity.getByText("—", { exact: true })).toBeVisible();
+      await expect(activity.getByText("\u2014", { exact: true })).toHaveAttribute("aria-hidden", "true");
+      await expect(activity).toHaveAccessibleName(/^(?:Activity\s*)?Unavailable$/);
       const detail=account.getByRole("button",{name:/View details/});
       await detail.click();
       const suspend=page.getByRole("button",{name:"Suspend account",exact:true});

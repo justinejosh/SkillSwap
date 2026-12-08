@@ -9,7 +9,7 @@ import { AdminShell } from "@/app/components/admin/AdminShell";
 import { AdminAnalytics } from "@/app/components/admin/AdminAnalytics";
 import { StudentManagement } from "@/app/components/admin/StudentManagement";
 import { ForumModeration, LeaderboardAudit } from "@/app/components/admin/AdminWorkspaces";
-import { AdminDate, AdminStatus, countLabel } from "@/app/components/admin/AdminUI";
+import { AdminDate, countLabel } from "@/app/components/admin/AdminUI";
 
 export default function AdminDashboardPage() {
   const [params]=useSearchParams();const requested=params.get("section")||"overview";
@@ -49,11 +49,10 @@ export default function AdminDashboardPage() {
         </details>
         <section className="admin-panel space-y-3">
           <div className="admin-section-heading"><h2><Users size={18} aria-hidden="true"/>Recent registrations</h2><Link to="/admin-dashboard?section=students" className="text-sm text-blue-700 underline dark:text-blue-300">Manage students</Link></div>
-          {dashboard?.recentUsers?.length ? <div className="admin-scroll"><table className="admin-table admin-responsive-table">
-            <thead><tr><th scope="col">Student</th><th scope="col">Program / Year</th><th scope="col">Account status</th><th scope="col">Activity</th></tr></thead>
-            <tbody>{dashboard.recentUsers.map((user:any)=><tr key={user.id}><td className="[overflow-wrap:anywhere]"><strong>{user.name}</strong><p className="admin-record-caption">{user.email}</p></td>
-              <td data-label="Program / Year">{user.program?.code ?? "Not provided"} / {user.yearLevel?.name ?? "Not provided"}</td><td data-label="Account status"><AdminStatus status={user.isSuspended ? "Suspended" : "Not suspended"}/></td>
-              <td data-label="Activity">Activity unavailable</td></tr>)}</tbody>
+          {dashboard?.recentUsers?.length ? <div className="admin-scroll"><table className="admin-table admin-recent-table">
+            <thead><tr><th scope="col">Student</th><th scope="col">Program / Year</th></tr></thead>
+            <tbody>{dashboard.recentUsers.map((user:any)=><tr key={user.id}><td className="[overflow-wrap:anywhere]"><strong>{user.name}</strong></td>
+              <td data-label="Program / Year">{user.program?.code || user.yearLevel?.name ? `${user.program?.code ?? "Program not provided"} / ${user.yearLevel?.name ?? "Year not provided"}` : "Not provided"}</td></tr>)}</tbody>
           </table></div> : <p>{Array.isArray(dashboard?.recentUsers) ? "No recent student registrations." : "Recent registrations unavailable."}</p>}
         </section>
         <section className="admin-panel admin-scope">

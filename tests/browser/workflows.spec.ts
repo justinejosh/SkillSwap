@@ -65,6 +65,7 @@ async function fixture(page: Page, initialTier = "NOT_ASSESSED") {
             : "This tier has already been earned.",
         passingPercent: 80,
         questionCount: 10,
+        durationMinutes: 20,
         learningOutcomes: "Synthetic foundational reasoning outcomes.",
         attemptCount: 0,
         activeAttemptId: null,
@@ -248,21 +249,20 @@ async function addSkill(page: Page, name: string) {
   await page.getByRole("option", { name, exact: true }).click();
   await page.getByRole("button", { name: "Save Skill", exact: true }).click();
 }
-test("saving a supported offering precedes a persistent skip confirmation", async ({
+test("saving a supported offering allows postponing the optional assessment without a start", async ({
   page,
 }) => {
   const state = await fixture(page);
   await page.goto("/my-skills");
   await addSkill(page, "Python Programming Fundamentals");
   await expect(page.getByRole("dialog")).toContainText(
-    "Your teaching skill is saved",
+    "Skill saved",
   );
   expect(state.offered).toHaveLength(1);
-  await page.getByRole("button", { name: "Skip for Now" }).click();
-  await expect(page.getByRole("dialog")).toContainText(
-    'remain marked "Not Assessed"',
-  );
-  await page.getByRole("button", { name: "Confirm Skip" }).click();
+  const starts = [] as string[];
+  page.on("request", request => { if (request.method() === "POST" && request.url().includes("/assessments/")) starts.push(request.url()); });
+  await page.getByRole("dialog", { name: "Skill saved" }).getByRole("button", { name: "Maybe later" }).click();
+  expect(starts).toHaveLength(0);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(state.basicDismissed).toBe(true);
   await page.reload();
@@ -276,6 +276,30 @@ test("saving a supported offering precedes a persistent skip confirmation", asyn
     ),
   ).toBe(true);
 });
+for (const action of ["Close", "Escape", "View assessment"]) {
+  test(`optional assessment invitation ${action} preserves the skill without starting an attempt`, async ({ page }, info) => {
+    const state = await fixture(page);
+    const posts: string[] = [];
+    page.on("request", request => { if (request.method() === "POST" && request.url().includes("/assessments/")) posts.push(request.url()); });
+    await page.goto("/my-skills");
+    await addSkill(page, "Python Programming Fundamentals");
+    const invitation = page.getByRole("dialog", { name: "Skill saved" });
+    await expect(invitation).toBeVisible();
+    if (action === "View assessment") await page.screenshot({ path: info.outputPath("optional-assessment.png") });
+    if (action === "Escape") await page.keyboard.press("Escape");
+    else await invitation.getByRole("button", { name: action, exact: true }).click();
+    await expect(invitation).toHaveCount(0);
+    expect(state.offered).toHaveLength(1);
+    if (action === "View assessment") {
+      await expect(page.getByRole("button", { name: "Start assessment" })).toBeEnabled();
+      await expect(page.getByText("20 min", { exact: true })).toBeVisible();
+    } else {
+      expect(state.basicDismissed).toBe(true);
+      await expect(page.getByRole("link", { name: "Take Assessment", exact: true })).toBeVisible();
+    }
+    expect(posts).toHaveLength(0);
+  });
+}
 test("unsupported teaching skills remain available without invented assessments", async ({
   page,
 }) => {
@@ -304,18 +328,18 @@ test("Basic pass ends at Amateur while an authorized internal Advanced attempt r
   });
   await page.goto("/assessments/offerings/offering");
   await page
-    .getByRole("button", { name: "Take Basic Assessment", exact: true })
+    .getByRole("button", { name: "Start assessment", exact: true })
     .click();
   await expect(page.getByRole("radio")).toHaveCount(20);
   for (let i = 1; i <= 10; i++)
     await page
       .getByRole("radio", { name: `Choice A ${i}`, exact: true })
       .check();
-  page.once("dialog", (dialog) => dialog.accept());
-  await page
-    .getByRole("button", { name: "Submit Assessment", exact: true })
-    .click();
-  await expect(page.getByText("Basic assessment complete. You earned the Amateur badge.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Submit Assessment", exact: true }).press("Enter");
+  const confirmation = page.getByRole("alertdialog", { name: "Submit assessment?" });
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("button", { name: "Submit assessment", exact: true }).click();
+  await expect(page.getByRole("status").filter({ has: page.getByRole("heading", { name: "Assessment Passed" }) })).toContainText(/Badge earned.*Amateur/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Take Advanced Assessment", exact: true })).toHaveCount(0);
   expect(Object.keys(state.submits[0])).toEqual(["answers"]);
@@ -347,13 +371,13 @@ test("Basic pass ends at Amateur while an authorized internal Advanced attempt r
     await page
       .getByRole("radio", { name: `Choice A ${i}`, exact: true })
       .check();
-  page.once("dialog", (dialog) => dialog.accept());
-  await page
-    .getByRole("button", { name: "Submit Assessment", exact: true })
-    .click();
+  await page.getByRole("button", { name: "Submit Assessment", exact: true }).press("Enter");
+  await expect(confirmation).toBeVisible();
+  await confirmation.getByRole("button", { name: "Submit assessment", exact: true }).click();
   await expect(
-    page.getByText("Your current skill tier is Amateur.", { exact: false }),
+    page.getByRole("heading", { name: "Passing threshold not reached", exact: true }),
   ).toBeVisible();
+  await expect(page.getByRole("status").filter({ has: page.getByRole("heading", { name: "Passing threshold not reached" }) })).toContainText(/Current badge.*Amateur/);
   expect(state.tier).toBe("AMATEUR");
 });
 test("portfolio contains complete lists, truthful empty metrics and badge meanings", async ({
@@ -535,8 +559,12 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     await page.getByText("Recommendation details", { exact: true }).click();
     await expect(page.locator("[data-match-evidence]")).toContainText("You can still request or accept skill swaps.");
     await page.goBack();
-    if (path === "/knox-hub") await page.getByRole("button", { name: "Compatible Matches", exact: true }).click();
-    await group.getByRole("button", { name: "Why this recommendation?", exact: true }).click();
+    if (path === "/knox-hub") {
+      await expect(page.getByRole("button", { name: "Compatible Matches", exact: true })).toHaveAttribute("aria-pressed", "true");
+    } else {
+      await group.getByRole("button", { name: "Why this recommendation?", exact: true }).click();
+    }
+    await expect(group.getByRole("button", { name: "Hide recommendation details", exact: true })).toHaveAttribute("aria-expanded", "true");
     await expect(page.getByText("1 match found", { exact: true })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Match groups", exact: true })).toHaveCount(0);
     const request = group.getByRole("button", {
@@ -971,7 +999,7 @@ test("private administrator review records a neutral disposition without account
     .click();
   await expect(
     page.getByRole("heading", {
-      name: "Student A and Student B \u00b7 DISMISSED",
+      name: "Student A and Student B \u00b7 Dismissed",
       exact: true,
     }),
   ).toBeVisible();
