@@ -57,7 +57,20 @@ test("student presence uses authenticated sessions without renewing them", async
     assert.equal((await legacy(ids, operator)).data.presenceAvailable, false);
     assert.equal((await legacy("/auth/student-presence", first, {})).status, 503);
     const ledger = await db.$queryRaw`SELECT migration_name, checksum FROM _prisma_migrations ORDER BY migration_name`;
+    const legacySessions = () => db.$queryRaw`
+      SELECT id, userId, createdAt, expiresAt, revokedAt, lastInteractiveAt FROM AuthSession ORDER BY id`;
+    const beforeMigration = await legacySessions();
+    assert.equal(await db.authSession.count(), 3);
     await db.$executeRawUnsafe(readFileSync("prisma/additive/student-presence.sql", "utf8").trim().replace(/;$/, ""));
+    assert.deepEqual(await legacySessions(), beforeMigration);
+    const [column] = await db.$queryRaw<{ type: string; nullable: string }[]>`
+      SELECT COLUMN_TYPE AS type, IS_NULLABLE AS nullable FROM information_schema.columns
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'AuthSession' AND COLUMN_NAME = 'lastPresenceAt'`;
+    assert.deepEqual(column, { type: "datetime(3)", nullable: "YES" });
+    const index = await db.$queryRaw<{ columnName: string; nonUnique: bigint }[]>`
+      SELECT COLUMN_NAME AS columnName, NON_UNIQUE AS nonUnique FROM information_schema.statistics
+      WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'AuthSession' AND INDEX_NAME = 'AuthSession_lastPresenceAt_idx'`;
+    assert.deepEqual(index.map(row => [row.columnName, Number(row.nonUnique)]), [["lastPresenceAt", 1]]);
     const active = await instance(restartedDb);
     assert.equal((await active(ids, first)).status, 403);
     assert.equal((await active("/auth/student-presence", operator, {})).status, 403);
