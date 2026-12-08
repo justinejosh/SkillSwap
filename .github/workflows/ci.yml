@@ -1,5 +1,14 @@
 name: Knoxite validation
 on: [push, pull_request]
+concurrency:
+  # Keep release candidates independent, including queued runs.
+  group: >-
+    ${{ github.workflow }}-${{
+      (contains(fromJSON('["main","dev-justine","integration/defense-release"]'), github.head_ref || github.ref_name) ||
+       startsWith(github.head_ref || github.ref_name, 'release/')) && format('release-{0}', github.run_id) ||
+      (github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.ref)
+    }}
+  cancel-in-progress: ${{ !contains(fromJSON('["main","dev-justine","integration/defense-release"]'), github.head_ref || github.ref_name) && !startsWith(github.head_ref || github.ref_name, 'release/') }}
 permissions:
   contents: read
 jobs:
@@ -34,7 +43,8 @@ jobs:
       - name: Remove owned private QA inputs
         if: always()
         run: node development/ciAssessmentContent.cjs cleanup
-  frontend:
+  frontend_checks:
+    name: Frontend build and audits
     runs-on: ubuntu-latest
     env:
       VITE_API_BASE_URL: http://127.0.0.1:5009/api
@@ -44,23 +54,149 @@ jobs:
         with:
           node-version: 22
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            knoxite-backend/package-lock.json
       - run: npm ci --ignore-scripts
-      - name: Install backend dependencies for browser tests
+      - name: Install backend dependencies for browser fixtures
         working-directory: knoxite-backend
         run: npm ci --ignore-scripts
-      - name: Generate backend Prisma Client for browser tests
-        working-directory: knoxite-backend
-        run: npm run db:generate
-      - name: Build backend utilities for browser tests
+      - name: Build shared backend browser utilities
         working-directory: knoxite-backend
         run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: browser-utilities
+          path: knoxite-backend/dist/
+          if-no-files-found: error
+          retention-days: 7
       - run: npm run typecheck
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:browser
       - name: Audit production dependencies
         run: npm audit --omit=dev --audit-level=moderate
-
       - name: Report development dependency vulnerabilities
         run: npm audit --audit-level=moderate
         continue-on-error: true
+
+  browser:
+    name: Browser (${{ matrix.project }} ${{ matrix.shard }}/2)
+    needs: frontend_checks
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [desktop, mobile]
+        shard: [1, 2]
+    env:
+      VITE_API_BASE_URL: http://127.0.0.1:5009/api
+      PLAYWRIGHT_BLOB_OUTPUT_FILE: blob-report/${{ matrix.project }}-${{ matrix.shard }}.zip
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            knoxite-backend/package-lock.json
+      - run: npm ci --ignore-scripts
+      - name: Install backend dependencies for browser fixtures
+        working-directory: knoxite-backend
+        run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          name: browser-utilities
+          path: knoxite-backend/dist/
+      - run: npx playwright install --with-deps chromium
+      - name: Run assigned tests
+        run: npx playwright test --project=${{ matrix.project }} --shard=${{ matrix.shard }}/2 --workers=1 --reporter=list,blob
+      - name: Upload shard report
+        if: "!cancelled()"
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-blob-${{ matrix.project }}-${{ matrix.shard }}
+          path: ${{ env.PLAYWRIGHT_BLOB_OUTPUT_FILE }}
+          if-no-files-found: error
+          retention-days: 14
+      - name: Upload failure traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: browser-traces-${{ matrix.project }}-${{ matrix.shard }}
+          path: |
+            test-results/**/trace.zip
+            test-results/**/error-context.md
+          if-no-files-found: ignore
+          retention-days: 14
+
+  browser_report:
+    name: Merge browser reports
+    needs: browser
+    if: "!cancelled() && (needs.browser.result == 'success' || needs.browser.result == 'failure')"
+    runs-on: ubuntu-latest
+    env:
+      PLAYWRIGHT_HTML_OPEN: never
+      PLAYWRIGHT_JSON_OUTPUT_FILE: browser-summary.json
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: browser-blob-*
+          merge-multiple: true
+          path: all-browser-reports
+      - name: Combine reports and verify all shards arrived
+        run: |
+          missing=0
+          for shard in desktop-1 desktop-2 mobile-1 mobile-2; do
+            if [[ ! -s "all-browser-reports/$shard.zip" ]]; then
+              echo "::error::Missing browser report for $shard"
+              missing=1
+            fi
+          done
+          status=0
+          npx playwright merge-reports --reporter=html,json all-browser-reports || status=$?
+          test "$missing" -eq 0 && exit "$status"
+          exit 1
+      - name: Summarize results
+        if: "!cancelled()"
+        run: |
+          node <<'NODE'
+          const fs = require("node:fs");
+          const { stats: { expected, unexpected, flaky, skipped } } = require("./browser-summary.json");
+          const counts = [expected, unexpected, flaky, skipped, expected + unexpected + flaky + skipped];
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, [
+            "| Passed | Failed | Flaky | Skipped | Total |",
+            "| ---: | ---: | ---: | ---: | ---: |",
+            "| " + counts.join(" | ") + " |",
+            "",
+          ].join("\n"));
+          NODE
+      - name: Upload consolidated browser report
+        if: "!cancelled()"
+        uses: actions/upload-artifact@v4
+        with:
+          name: comprehensive-browser-report
+          path: |
+            playwright-report/
+            browser-summary.json
+          if-no-files-found: error
+          retention-days: 14
+
+  frontend:
+    # Keep the required check name while failing closed on missing jobs.
+    name: frontend
+    needs: [frontend_checks, browser, browser_report]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require frontend checks and all browser shards
+        env:
+          BUILD: ${{ needs.frontend_checks.result }}
+          SHARDS: ${{ needs.browser.result }}
+          REPORT: ${{ needs.browser_report.result }}
+        run: test "$BUILD" = success && test "$SHARDS" = success && test "$REPORT" = success
