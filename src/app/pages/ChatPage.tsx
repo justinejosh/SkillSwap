@@ -6,7 +6,7 @@ import { ExchangeGuide } from "@/app/components/ExchangeGuide";
 import { useStudentNotices } from "@/app/components/StudentNotifications";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
-import { Fragment, useState, useEffect, useLayoutEffect, useRef } from "react";
+import { Fragment, useState, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { chatDay, chatDayLabel, chatTime, chatTimestamp, timeUntilNextChatDay } from "@/app/lib/chatDates";
 import { useNavigate, useSearchParams } from "react-router";
 import { Button } from "@/app/components/ui/button";
@@ -511,13 +511,14 @@ export default function ChatPage() {
   }
 
   return (
-    <div className="knoxite-chat-viewport knoxite-surface text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden font-sans relative transition-colors duration-200">
+    <div className="knoxite-chat-viewport knoxite-surface text-slate-900 dark:text-slate-100 flex flex-col overflow-hidden font-sans relative transition-colors duration-200"
+      data-chat-composing={selectedPartner && !selectedPartner.closed && !unavailable ? "true" : undefined}>
       {header}
 
-      <div className="flex-1 max-w-7xl w-full mx-auto px-4 py-[var(--chat-vertical-gutter)] md:px-6 overflow-hidden min-h-0 relative z-10">
+      <div className="knoxite-chat-body flex-1 max-w-7xl w-full mx-auto px-4 py-[var(--chat-vertical-gutter)] md:px-6 overflow-hidden min-h-0 relative z-10">
         <div className="grid grid-cols-12 grid-rows-[minmax(0,1fr)] gap-4 h-full min-h-0">
           <Card
-            className={`${
+            className={`knoxite-chat-sidebar ${
               selectedPartner ? "hidden md:flex" : "flex"
             } col-span-12 md:col-span-4 bg-white/95 dark:bg-slate-900/95 border-slate-200/90 dark:border-slate-800 flex-col gap-0 overflow-hidden min-w-0 min-h-0 h-full rounded-3xl shadow-xs`}
           >
@@ -602,7 +603,7 @@ export default function ChatPage() {
           </Card>
 
           <Card
-            className={`${
+            className={`knoxite-chat-conversation ${
               !selectedPartner ? "hidden md:flex" : "flex"
             } col-span-12 md:col-span-8 bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 flex-col gap-0 overflow-hidden min-w-0 min-h-0 h-full rounded-3xl shadow-xs`}
           >
@@ -612,10 +613,10 @@ export default function ChatPage() {
                 <p>This exchange conversation could not be opened.</p>
                 <Button variant="outline" onClick={() => showList(activeTab)}>Back to conversations</Button>
               </div> : <>
-                <CardHeader className="block min-w-0 border-b border-slate-100 dark:border-slate-800 flex-none px-3 py-2.5 [.border-b]:pb-2.5 sm:px-5 bg-white dark:bg-slate-900">
+                <CardHeader className="knoxite-chat-partner block min-w-0 border-b border-slate-100 dark:border-slate-800 flex-none px-3 py-2.5 [.border-b]:pb-2.5 sm:px-5 bg-white dark:bg-slate-900">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-1 basis-44 items-center gap-2 min-w-0">
-                      <PersonAvatar className="size-10 shrink-0 ring-1 ring-slate-200 dark:ring-slate-700" name={selectedPartner.user} src={selectedPartner.avatarUrl} />
+                    <div className="knoxite-chat-partner-identity flex flex-1 basis-44 items-center gap-2 min-w-0">
+                      <PersonAvatar className="knoxite-chat-partner-avatar size-10 shrink-0 ring-1 ring-slate-200 dark:ring-slate-700" name={selectedPartner.user} src={selectedPartner.avatarUrl} />
                       <div className="min-w-0">
                         <CardTitle className="text-sm md:text-base text-slate-900 dark:text-white font-bold leading-tight [overflow-wrap:anywhere]">
                           {selectedPartner.user}
@@ -676,7 +677,7 @@ export default function ChatPage() {
                       })}
                     </div>
                   </div>
-                  {newMessages && <Button type="button" variant="ghost" className="self-center shrink-0" onClick={jumpToLatest}>Jump to latest messages</Button>}
+                  {newMessages && <Button type="button" variant="ghost" className="knoxite-chat-jump self-center shrink-0" onClick={jumpToLatest}>Jump to latest messages</Button>}
                 </CardContent>
 
                 <div className="knoxite-chat-composer border-t border-slate-200/80 dark:border-slate-800 p-3 md:p-4 bg-white dark:bg-slate-900 flex-none">
@@ -698,7 +699,7 @@ export default function ChatPage() {
                         <p>{sendError}</p>
                       </div>
                     </div>}
-                    <div className="flex gap-2">
+                    <div className="knoxite-chat-input-row flex gap-2">
                       <div className="flex-1 min-w-0">
                         <textarea
                           ref={composerRef}
@@ -722,6 +723,7 @@ export default function ChatPage() {
                       <Button
                         type="submit"
                         aria-label="Send message"
+                        onMouseDown={keepChatComposerFocus}
                         title={sending.includes(threadId) ? "Sending…" : "Send message"}
                         disabled={!online || sending.includes(threadId) || !messageInput.trim() || messageInput.length > MESSAGE_LIMIT}
                         size="icon"
@@ -757,6 +759,13 @@ const sessionSuggestions = [
   "Could we reschedule our session?",
 ];
 
+function keepChatComposerFocus(event: MouseEvent<HTMLButtonElement>) {
+  const focused = document.activeElement;
+  if (focused instanceof HTMLTextAreaElement && event.currentTarget.form?.contains(focused)) {
+    event.preventDefault();
+  }
+}
+
 function QuickMessageChips({ confirmed, disabled, onSend }: {
   confirmed: boolean;
   disabled: boolean;
@@ -778,9 +787,10 @@ function QuickMessageChips({ confirmed, disabled, onSend }: {
   }, []);
 
   const suggestions = confirmed ? [...sessionSuggestions, ...schedulingSuggestions] : [...schedulingSuggestions, ...sessionSuggestions.slice(0, 2)];
-  return <div ref={rail} role="group" aria-label="Quick messages. Activate a suggestion to send it." className="flex min-w-0 gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:thin] [scroll-padding-inline:0.25rem]">
+  return <div ref={rail} role="group" aria-label="Quick messages. Activate a suggestion to send it." className="knoxite-chat-quick-messages flex min-w-0 gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:thin] [scroll-padding-inline:0.25rem]">
     {suggestions.map(message => <Button key={message} type="button" variant="outline" disabled={disabled}
       className="h-auto min-h-10 w-max max-w-[min(10.5rem,72%)] shrink-0 rounded-full border-slate-200 bg-slate-50 px-3 py-1 text-left text-xs leading-snug whitespace-normal text-slate-700 focus-visible:ring-inset dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+      onMouseDown={keepChatComposerFocus}
       onClick={() => onSend(message)}>{message}</Button>)}
   </div>;
 }

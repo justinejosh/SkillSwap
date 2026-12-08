@@ -217,6 +217,46 @@ test("chat composer stays inside an offset visible viewport while retaining focu
   expect(posts).toHaveLength(0);
 });
 
+test("landscape keyboard leaves the composer and history reachable in a 70-pixel visual viewport", async ({ page }) => {
+  await page.setViewportSize({ width: 914, height: 331 });
+  const { input, log, posts } = await chat(page);
+  const send = page.getByRole("button", { name: "Send message" });
+  const header = page.locator(".knoxite-chat-header");
+  await expect(header).toBeVisible();
+  await expect(log.getByText("Synthetic message 31", { exact: true })).toBeVisible();
+  await input.fill("Landscape draft");
+  await input.focus();
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Object.defineProperties(viewport, { height: { configurable: true, value: 70 }, offsetTop: { configurable: true, value: 0 } });
+    viewport.dispatchEvent(new Event("resize"));
+  });
+  await expect(header).toBeHidden();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("Landscape draft");
+  await expect.poll(() => send.evaluate(button => {
+    const bounds = button.getBoundingClientRect();
+    return bounds.top >= 0 && bounds.bottom <= window.visualViewport!.height &&
+      document.elementFromPoint(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2)?.closest("button") === button;
+  })).toBe(true);
+  await expect.poll(() => log.evaluate(element => element.clientHeight)).toBeGreaterThanOrEqual(20);
+  const firstQuickMessage = page.getByRole("button", { name: "What should I prepare for our session?", exact: true });
+  await expect(firstQuickMessage).toBeInViewport();
+  expect(posts).toHaveLength(0);
+  await firstQuickMessage.click();
+  await expect.poll(() => posts).toEqual(["What should I prepare for our session?"]);
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue("Landscape draft");
+  await page.evaluate(() => {
+    const viewport = window.visualViewport!;
+    Reflect.deleteProperty(viewport, "height");
+    Reflect.deleteProperty(viewport, "offsetTop");
+    viewport.dispatchEvent(new Event("resize"));
+  });
+  await expect(header).toBeVisible();
+  await expect(input).toHaveValue("Landscape draft");
+});
+
 test("Chat polling preserves older-message scroll and offers a jump to latest", async ({ page, browserName, isMobile }) => {
   const { log, messages } = await chat(page);
   await expect(log.getByText("Synthetic message 31", { exact: true })).toBeInViewport();

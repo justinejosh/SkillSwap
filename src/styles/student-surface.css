@@ -45,6 +45,7 @@
   .sticky:has(> .knoxite-student-header) { position: relative; top: auto; }
 }
 .knoxite-chat-viewport {
+  container: knoxite-chat / size;
   --chat-height: var(--visible-height, var(--viewport-height));
   --chat-room: max(0px, calc(var(--chat-height) - 420px));
   --chat-vertical-gutter: clamp(4px, calc((var(--chat-height) - 400px) / 5), 24px);
@@ -69,4 +70,57 @@
 }
 @media (min-width: 48rem) {
   .knoxite-chat-viewport { --chat-composer-max-padding: 1rem; }
+}
+
+@container knoxite-chat (max-width: 24rem) and (max-height: 29rem) {
+  .knoxite-chat-partner > div { flex-wrap: nowrap; }
+  .knoxite-chat-partner-identity { flex-basis: auto; }
+  .knoxite-chat-partner-avatar { display: none; }
+}
+
+/* The landscape Android keyboard can leave less than 80 CSS pixels. */
+@container knoxite-chat (max-height: 12rem) {
+  [data-chat-composing] :is(.knoxite-chat-header, .knoxite-chat-sidebar, .knoxite-chat-partner, .knoxite-chat-guide) {
+    display: none;
+  }
+  [data-chat-composing] .knoxite-chat-body { padding-block: 0; }
+  [data-chat-composing] .knoxite-chat-conversation {
+    grid-column: 1 / -1;
+    border-radius: 0.5rem;
+  }
+  [data-chat-composing] .knoxite-chat-composer {
+    max-block-size: max(2.875rem, 65%);
+    overflow-y: auto;
+    padding-block: 0;
+  }
+  [data-chat-composing] .knoxite-chat-composer form {
+    display: grid;
+    align-items: start;
+    gap: 0 0.5rem;
+  }
+  [data-chat-composing] .knoxite-chat-composer form > * { margin-block: 0; }
+  [data-chat-composing] .knoxite-chat-input-row { grid-row: 1; }
+  [data-chat-composing] .knoxite-chat-input-row textarea { max-block-size: 2.75rem; }
+  [data-chat-composing] .knoxite-chat-quick-messages { padding-block: 0; }
+}
+
+@container knoxite-chat (max-height: 12rem) and (min-width: 40rem) {
+  [data-chat-composing] .knoxite-chat-composer form { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+  [data-chat-composing] .knoxite-chat-quick-messages { grid-area: 1 / 2; }
+  [data-chat-composing] .knoxite-chat-composer form > :is([role="alert"], [role="status"]) { grid-column: 1 / -1; }
+}
+
+/* Keep the controls above the keyboard while its suggestion strip changes height. */
+@container knoxite-chat (max-height: 7rem) {
+  [data-chat-composing] .knoxite-chat-history {
+    position: relative;
+    max-block-size: max(0px, calc(min(4.25rem, var(--chat-height)) - 2.875rem));
+  }
+  [data-chat-composing] .knoxite-chat-jump {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    block-size: 100%;
+    padding-block: 0;
+  }
 }
