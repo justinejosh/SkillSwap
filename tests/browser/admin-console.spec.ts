@@ -402,9 +402,16 @@ for (const theme of ["light", "dark"]) {
     await expect(page.getByRole("region", { name: "Assessment version details", exact: true })).toBeFocused();
     await page.getByRole("tab", { name: "Review & publication", exact: true }).click();
     await expect(page.getByText("b".repeat(64), { exact: false })).toBeHidden();
-    await page.getByRole("button", { name: "Technical record", exact: true }).press("Enter");
-    await expect(page.getByRole("dialog", { name: "Technical record" }).getByText("b".repeat(64), { exact: false })).toBeVisible();
-    await page.keyboard.press("Escape");
+    const technicalTrigger = page.getByRole("button", { name: "Technical record", exact: true });
+    await technicalTrigger.press("Enter");
+    const technical = page.getByRole("dialog", { name: "Technical record", exact: true });
+    await expect(technical.getByText("b".repeat(64), { exact: false })).toBeVisible();
+    // Wait for modal autofocus so Escape reaches the active dialog.
+    const copyVersionId = technical.getByRole("button", { name: "Copy Version ID", exact: true });
+    await expect(copyVersionId).toBeFocused();
+    await copyVersionId.press("Escape");
+    await expect(technical).toHaveCount(0);
+    await expect(technicalTrigger).toBeFocused();
     await page.screenshot({ path: info.outputPath(`assessment-${theme}.png`), fullPage: true });
     await page.getByRole("button", { name: "Retire Version", exact: true }).click();
     await expect(page.getByRole("alertdialog")).toHaveClass(/admin-dialog/);
