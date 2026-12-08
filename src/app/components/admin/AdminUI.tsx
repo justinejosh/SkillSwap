@@ -9,9 +9,9 @@ const adminDate = new Intl.DateTimeFormat("en-PH", {
   timeZone: "Asia/Manila", day: "numeric", month: "short", year: "numeric",
   hour: "numeric", minute: "2-digit", hour12: true,
 });
-export function AdminDate({ value }: { value?: string | null }) {
+export function AdminDate({ value, showTimestampTooltip = true }: { value?: string | null; showTimestampTooltip?: boolean }) {
   return value && Number.isFinite(Date.parse(value))
-    ? <time dateTime={value} title={value}>{adminDate.format(new Date(value))} PHT</time>
+    ? <time dateTime={value} title={showTimestampTooltip ? value : undefined}>{adminDate.format(new Date(value))} PHT</time>
     : <span>Not recorded</span>;
 }
 
