@@ -1,3 +1,4 @@
+import { LoadingContent } from "@/app/components/PageSkeleton";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { ArrowLeft, Bell, KeyRound, Link2, MonitorSmartphone, type LucideIcon } from "lucide-react";
@@ -247,7 +248,7 @@ export default function SecurityPage() {
           {methodsError ? <div className="space-y-2">
             <p role="alert" className={errorClass}>{methodsError}</p>
             <Button variant="outline" onClick={() => void loadMethods()}>Retry sign-in methods</Button>
-          </div> : !methods ? <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Checking your sign-in methods…</p> : (
+          </div> : !methods ? <LoadingContent layout="rows" label="Checking your sign-in methods…" /> : (
             <>
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 <MethodRow icon={KeyRound} label={administrator ? "Password" : "Email and password"} status={methods.hasPassword ? "Enabled" : "Not set up"} active={methods.hasPassword}>
@@ -362,7 +363,7 @@ export default function SecurityPage() {
             <MonitorSmartphone className="size-4 text-blue-600 dark:text-blue-400" aria-hidden="true" /> Active sessions
           </h2>
           {sessionsError ? <div className="space-y-2"><p role="alert" className={errorClass}>{sessionsError}</p><Button variant="outline" onClick={() => void loadSessions()}>Retry active sessions</Button></div> :
-            !sessions && <p role="status" className="text-sm text-slate-600 dark:text-slate-300">Loading active sessions...</p>}
+            !sessions && <LoadingContent layout="rows" label="Loading active sessions..." />}
           {sessions?.length === 0 && <p className="text-sm text-slate-600 dark:text-slate-300">No active sessions to display.</p>}
           {!!listedSessions?.length && (
             <ul className="divide-y divide-slate-100 dark:divide-slate-800">

@@ -1,5 +1,6 @@
 import { PeerEvaluations } from "@/app/components/admin/PeerEvaluations";
 import { LoadingContent } from "@/app/components/PageSkeleton";
+import { adminDashboardSections, resolveSection } from "@/app/lib/loadingRoutes";
 import { Users, ArrowLeftRight, CircleCheck, MessageSquareText, RefreshCw, Info, ArrowUpRight, ChartNoAxesCombined, UserCog, Flag } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
@@ -12,8 +13,8 @@ import { ForumModeration, LeaderboardAudit } from "@/app/components/admin/AdminW
 import { AdminDate, AdminDetailPanel, countLabel, useAdminDetail } from "@/app/components/admin/AdminUI";
 
 export default function AdminDashboardPage() {
-  const [params]=useSearchParams();const requested=params.get("section")||"overview";
-  const section=["overview","analytics","students","forum","leaderboard","evaluations"].includes(requested)?requested:"overview";
+  const [params] = useSearchParams();
+  const section = resolveSection(params, adminDashboardSections, "overview");
   const titles:Record<string,string>={overview:"Overview",evaluations:"Student Evaluations",analytics:"Analytics & Trends",students:"Student Management",forum:"Forum Moderation",leaderboard:"Leaderboard Audit"};
   const [data,setData]=useState<any>(null),[dashboard,setDashboard]=useState<any>(null),[loading,setLoading]=useState(true),[error,setError]=useState(""),[refresh,setRefresh]=useState(0);
   const [scopeError,setScopeError]=useState(false),[updated,setUpdated]=useState<string>();
@@ -43,7 +44,7 @@ export default function AdminDashboardPage() {
   },[section,refresh]);
   const cards=[{title:"Registered Students",icon:Users,summary:"Includes suspended students.",value:data?.systemHealth?.totalUsers,description:"Registered STUDENT accounts, including suspended accounts; administrators excluded."},{title:"Ongoing swaps",icon:ArrowLeftRight,summary:"Confirmed exchanges.",value:data?.swapMetrics?.activeSwaps,description:"CONFIRMED exchanges only. Pending agreements are shown separately."},{title:"Completed Swaps",icon:CircleCheck,summary:"Validated outcomes.",value:data?.swapMetrics?.completedSwaps,description:"Validated completed outcomes using the existing exchange-integrity gate."},{title:"Student Evaluations",icon:MessageSquareText,summary:"Validated review submissions.",value:data?.systemHealth?.totalReviews,description:"Validated review submissions on completed, integrity-marked exchanges; not unique reviewers."}];
   return <AdminShell title={titles[section]}><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600 dark:text-slate-300">{section==="overview" ? "Administrative summary and recent registrations." : section==="analytics" ? "Skill supply, demand and exchange outcomes." : ""} {["overview","analytics"].includes(section) && updated && <>Last updated <AdminDate value={updated}/>.</>}</p><Button variant="outline" disabled={loading} onClick={()=>setRefresh(n=>n+1)}><RefreshCw className="size-4" aria-hidden="true"/>Refresh</Button></div>
-    {error&&<p role="alert" className="admin-error">{data && "Showing previously loaded analytics. Refresh failed. "}{error}</p>}{loading&&!data?<LoadingContent layout="dashboard" label="Loading administrator data..." />:<>
+    {error&&<p role="alert" className="admin-error">{data && "Showing previously loaded analytics. Refresh failed. "}{error}</p>}{loading&&!data?<LoadingContent layout={section === "analytics" ? "admin-analytics" : "admin-overview"} label="Loading administrator data..." />:<>
       {section==="overview"&&<>
         <div className="admin-metrics grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {cards.map(c=><section key={c.title} className="admin-panel admin-metric">

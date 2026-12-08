@@ -1,7 +1,7 @@
 import { studentMessage } from "@/app/lib/studentCopy";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
-import { PageSkeleton } from "@/app/components/PageSkeleton";
+import { RoutePageSkeleton } from "@/app/components/PageSkeleton";
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
@@ -55,7 +55,7 @@ export default function LeaderboardPage() {
     return "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-100 dark:border-blue-900/40";
   };
 
-  if (isLoading) return <PageSkeleton layout="table" width="leaderboard" label="Loading leaderboard..." />;
+  if (isLoading) return <RoutePageSkeleton label="Loading leaderboard..." />;
 
   return (
     <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
@@ -154,7 +154,7 @@ export default function LeaderboardPage() {
                   Top Mentors
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
-                  Ranked by student ratings across completed swaps.
+                  Top Mentors ranks by the unrounded average, with each rating partner weighted equally. Ties favor students with more distinct validated rating partners, then use a stable internal ID. Raw review totals do not break ties.
                 </p>
               </div>
 

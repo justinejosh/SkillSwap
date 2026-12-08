@@ -1,5 +1,5 @@
 import { ReportImageInput, submitReportImage, useReportImage } from "@/app/components/ReportImageInput";
-import { PageSkeleton } from "@/app/components/PageSkeleton";
+import { RoutePageSkeleton } from "@/app/components/PageSkeleton";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { SessionHistoryLink } from "@/app/components/SessionHistoryLink";
 import { bothConfirmed, confirmationsBySession, exchangeNoticeClass, ExchangeSummary, pendingAgreementMessage, type Confirmation } from "@/app/components/ExchangeSummary";
@@ -117,7 +117,7 @@ export default function SwapDetailsPage() {
   };
 
   if (loading && !swap) {
-    return <PageSkeleton layout="exchange" width="exchange" label="Loading exchange..." />;
+    return <RoutePageSkeleton label="Loading exchange..." />;
   }
 
   if (!swap || !currentUser) {

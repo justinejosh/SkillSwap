@@ -3,6 +3,7 @@ import { Plus, BookOpen, ChevronDown } from "lucide-react";
 import { descendingAcademicYears } from "@/app/lib/academicDisplay";
 import { AssessmentSkillPicker } from "@/app/components/admin/AssessmentSkillPicker";
 import { LoadingContent } from "@/app/components/PageSkeleton";
+import { adminAssessmentSections, resolveSection } from "@/app/lib/loadingRoutes";
 import { AdminShell } from "@/app/components/admin/AdminShell";
 import { AssessmentDirectory } from "@/app/components/admin/AssessmentDirectory";
 import { AdminReports } from "@/app/components/admin/AdminReports";
@@ -33,7 +34,7 @@ export default function AssessmentAdminPage() {
   function panelButton(name:Panel,label:string,primary=false){return <Button type="button" size="sm" variant={primary?"default":"outline"} ref={node=>{panelRefs.current[name]=node;}} aria-expanded={panels[name]} aria-controls={`admin-${name}-panel`} className={`h-auto min-h-9 w-fit max-w-full whitespace-normal text-left ${primary?"bg-blue-600 text-white hover:bg-blue-700":""}`} onClick={()=>toggle(name)}>{name==="option"?<Plus className="size-4" aria-hidden="true"/>:name==="guide"?<BookOpen className="size-4" aria-hidden="true"/>:name==="advanced"?<ChevronDown className="size-4" aria-hidden="true"/>:null}{label}</Button>;}
   function closeButton(name:Panel,label:string){return <Button type="button" size="sm" variant="ghost" aria-label={`Close ${label}`} onClick={()=>close(name)}>{name === "mappings" ? "Close" : "Cancel"}</Button>;}
   const [params]=useSearchParams();
-  const section=["academic","reports","import"].includes(params.get("section")||"")?params.get("section")!:"directory";
+  const section = resolveSection(params, adminAssessmentSections, "directory");
   const [loading,setLoading]=useState(true),[ready,setReady]=useState(false),[importCandidate,setImportCandidate]=useState<any>(null),[programSearch,setProgramSearch]=useState("");
   const programDetail=useAdminDetail<string>();
   const selectedProgramId=programDetail.selected;

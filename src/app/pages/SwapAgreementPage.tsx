@@ -1,6 +1,6 @@
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { SessionHistoryLink } from "@/app/components/SessionHistoryLink";
-import { PageSkeleton } from "@/app/components/PageSkeleton";
+import { RoutePageSkeleton } from "@/app/components/PageSkeleton";
 import { bilateralApproval, exchangeNoticeClass, ExchangeSkills, ExchangeSummary, sessionLabel } from "@/app/components/ExchangeSummary";
 import { api } from "@/app/lib/api";
 import { useLiveSwap } from "@/app/lib/useLiveSwap";
@@ -269,7 +269,7 @@ export default function SwapAgreementPage() {
   };
 
   if (isLoading || (swap && swap.id !== swapId))
-    return <PageSkeleton layout={wantsSavedTerms ? "saved-agreement" : "agreement"} width="agreement" label="Loading swap agreement..." />;
+    return <RoutePageSkeleton label="Loading swap agreement..." />;
 
   if (confirmed && !syncError && !wantsSavedTerms && openedPending.current !== swap.id)
     return <Navigate replace to={`/swap-details/${encodeURIComponent(swap.id)}`} />;

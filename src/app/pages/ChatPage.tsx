@@ -502,7 +502,7 @@ export default function ChatPage() {
         {header}
         <main className="mx-auto w-full max-w-7xl p-4 sm:p-6">
           <LoadingContent
-            layout="messages"
+            layout={direct ? "conversation" : "messages"}
             label="Loading conversations..."
           />
         </main>

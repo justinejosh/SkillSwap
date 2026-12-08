@@ -1,4 +1,5 @@
 import { ReportImageInput, submitReportImage, useReportImage } from "@/app/components/ReportImageInput";
+import { LoadingContent } from "@/app/components/PageSkeleton";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { ArrowLeft } from "lucide-react";
 import { FormEvent, useEffect, useState } from "react";
@@ -163,12 +164,14 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
                 <p className="text-sm font-semibold">{target.name}</p>
                 {targetAcademic && <p className="text-xs text-slate-600 dark:text-slate-300">{targetAcademic}</p>}
               </div>
-            </div> : <p role="status" className="text-sm text-slate-600 dark:text-slate-300">
+            </div> : hasTarget && validTargetId && !isSelf && student?.role === "USER" && lookup.kind === "loading"
+              ? <LoadingContent layout="rows" label="Loading student profile…" />
+              : <p role="status" className="text-sm text-slate-600 dark:text-slate-300">
               {!hasTarget ? "Open the student's profile and select Report a concern to start a report." :
                 isSelf ? "You cannot report your own account. Your earlier reports remain available below." :
                 !validTargetId || lookup.kind === "invalid" ? "This report link does not identify a student you can report. Start again from the student's profile." :
                 student?.role !== "USER" ? "Only signed-in students can file a report." :
-                lookup.kind === "unavailable" ? "We couldn't load this student's profile." : "Loading student profile…"}
+                "We couldn't load this student's profile."}
             </p>}
             {lookup.kind === "unavailable" && (
               <Button type="button" variant="outline" size="sm" onClick={() => {

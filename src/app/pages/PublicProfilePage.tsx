@@ -340,7 +340,7 @@ export default function PublicProfilePage() {
             </>
           ) : (
             <LoadingContent
-              layout="profile"
+              layout="portfolio"
               label="Loading student portfolio..."
             />
           )}

@@ -1,6 +1,6 @@
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { DeleteReplyButton } from "@/app/components/DeleteReplyButton";
-import { PageSkeleton } from "@/app/components/PageSkeleton";
+import { RoutePageSkeleton } from "@/app/components/PageSkeleton";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
 import { AlertDialog, AlertDialogContent, AlertDialogHeader, AlertDialogTitle, AlertDialogDescription, AlertDialogFooter, AlertDialogCancel, AlertDialogAction } from "@/app/components/ui/alert-dialog";
 import { toast } from "sonner";
@@ -129,7 +129,7 @@ export default function PostDetailsPage() {
   const isAuthor = !!currentUser && currentUser.id === (post?.authorId || post?.author?.id);
   const canDelete = isAuthor || currentUser?.role === "ADMIN";
     
-  if (isLoading) return <PageSkeleton layout="list" width="discussion" label="Loading discussion..." />;
+  if (isLoading) return <RoutePageSkeleton label="Loading discussion..." />;
 
 
   if (!post) {

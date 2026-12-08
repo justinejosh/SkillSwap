@@ -124,3 +124,10 @@
     padding-block: 0;
   }
 }
+.knoxhub-scroll-target {
+  scroll-margin-block-start: calc(6rem + env(safe-area-inset-top));
+}
+
+@media (max-height: 560px) and (orientation: landscape) {
+  .knoxhub-scroll-target { scroll-margin-block-start: 1rem; }
+}

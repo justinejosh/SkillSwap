@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useRef, type RefObject } from "react";
 import { X } from "lucide-react";
 import { MatchCard, type PeerMatch, type RecommendationDisclosures, peerIsReciprocal } from "./MatchCard";
 import { MatchCardColumns } from "./MatchCardColumns";
@@ -11,6 +11,8 @@ export function MatchResults({
   skillFilter = null,
   onClearSkillFilter,
   disclosures,
+  headingRef,
+  onChangeSkill,
 }: {
   matches: PeerMatch[];
   onRequest: (peer: PeerMatch) => void;
@@ -19,8 +21,11 @@ export function MatchResults({
   skillFilter?: string | null;
   onClearSkillFilter?: () => void;
   disclosures?: Map<string, RecommendationDisclosures>;
+  headingRef?: RefObject<HTMLHeadingElement>;
+  onChangeSkill?: () => void;
 }) {
-  const heading = useRef<HTMLHeadingElement>(null);
+  const fallbackHeading = useRef<HTMLHeadingElement>(null);
+  const heading = headingRef ?? fallbackHeading;
   const awaitingEvidence = matches.filter((peer) => peerIsReciprocal(peer) && peer.matchScore === null);
   const scored = matches.filter((peer) => peerIsReciprocal(peer) && peer.matchScore !== null);
   const isHub = mode === "hub";
@@ -48,9 +53,12 @@ export function MatchResults({
   return (
     <section aria-labelledby={`${idPrefix}-results`} className="space-y-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-slate-200 pb-3 dark:border-slate-800">
-        <h3 id={`${idPrefix}-results`} ref={heading} tabIndex={onClearSkillFilter ? -1 : undefined} className="font-semibold text-slate-900 dark:text-slate-100">
-          {isHub ? "Active student profiles" : onClearSkillFilter ? "Recommended Skill Partners" : "Compatible Students"}
-        </h3>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <h3 id={`${idPrefix}-results`} ref={heading} tabIndex={onClearSkillFilter ? -1 : undefined} className="knoxhub-scroll-target font-semibold text-slate-900 dark:text-slate-100">
+            {isHub ? "Active student profiles" : onClearSkillFilter ? "Recommended Skill Partners" : "Compatible Students"}
+          </h3>
+          {onChangeSkill && skillFilter && <button type="button" onClick={onChangeSkill} className="min-h-11 rounded-lg px-2 text-sm font-semibold text-blue-700 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 dark:text-blue-300">Change skill</button>}
+        </div>
         <p role="status" className="text-sm text-slate-600 dark:text-slate-300">
           {isHub
             ? `${matches.length} ${matches.length === 1 ? "student found" : "students found"}`

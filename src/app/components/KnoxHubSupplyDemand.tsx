@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, type RefObject } from "react";
 import { peerIsReciprocal, type PeerMatch } from "./MatchCard";
 import {
   GraduationCap,
@@ -41,6 +41,7 @@ interface KnoxHubSupplyDemandProps {
   matches: PeerMatch[];
   activeSkillFilter: string | null;
   onSelectSkill: (skillName: string | null) => void;
+  headingRef: RefObject<HTMLHeadingElement>;
   viewMode: "all" | "matches";
   onViewModeChange: (mode: "all" | "matches") => void;
   filters: URLSearchParams;
@@ -142,6 +143,7 @@ export function KnoxHubSupplyDemand({
   matches,
   activeSkillFilter,
   onSelectSkill,
+  headingRef,
   viewMode,
   onViewModeChange,
   filters,
@@ -247,7 +249,7 @@ export function KnoxHubSupplyDemand({
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+          <h2 ref={headingRef} tabIndex={-1} className="knoxhub-scroll-target text-lg font-bold text-slate-900 dark:text-white">
             Skill Supply & Demand
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -425,7 +427,7 @@ export function KnoxHubSupplyDemand({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => onSelectSkill(isSelected ? null : item.name)}
-                className={`flex min-w-0 cursor-pointer flex-col items-start justify-between gap-1.5 rounded-xl border p-2.5 text-left shadow-2xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300 ${
+                className={`flex min-w-0 cursor-pointer flex-col items-start justify-between gap-1 rounded-xl border px-3 py-2 text-left sm:gap-1.5 sm:p-2.5 shadow-2xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300 ${
                   isSelected
                     ? "bg-[#D1E8FC]/80 dark:bg-blue-950/50 border-blue-500 dark:border-blue-400 ring-2 ring-blue-500/25"
                     : status.cardClassName

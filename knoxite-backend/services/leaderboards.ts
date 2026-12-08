@@ -4,6 +4,7 @@ export const LEADERBOARD_POLICY = Object.freeze({
   id: "distinct-partner-leaderboards-v1",
   metricPolicy: METRIC_POLICY,
   minimumCompletedPartners: 2,
+  mentorOrder: "unrounded partner-balanced rating, then distinct validated rating partners, then stable ID",
   activityOrder:
     "distinct completed partners, then partner-balanced completion rate, then stable ID",
 });
@@ -22,6 +23,14 @@ export function leaderboardEligibility(metrics: UserMetrics) {
       "Complete exchanges with at least two distinct partners for leaderboard eligibility.",
     );
   return { eligible: reasons.length === 0, reasons };
+}
+
+type MentorRank = { id: string; rating: number | null; uniqueRatingPartners: number };
+
+export function compareMentors(a: MentorRank, b: MentorRank) {
+  return (b.rating ?? -1) - (a.rating ?? -1) ||
+    b.uniqueRatingPartners - a.uniqueRatingPartners ||
+    a.id.localeCompare(b.id);
 }
 
 export function compareActivity(

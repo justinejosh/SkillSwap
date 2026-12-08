@@ -33,6 +33,15 @@ interface RawSkillTrend {
 
 let previousVisit: { account: string | null; query: string; top: number; cards: Map<string, RecommendationDisclosures> } | undefined;
 
+function scrollToHubHeading(heading: HTMLElement | null) {
+  if (!heading) return;
+  heading.focus({ preventScroll: true });
+  heading.scrollIntoView({
+    block: "start",
+    behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+  });
+}
+
 function normalizeSkillTrends(rawTrends: unknown): SkillTrendItem[] {
   if (!Array.isArray(rawTrends)) return [];
 
@@ -76,6 +85,11 @@ export default function KnoxHubPage() {
   const [matches, setMatches] = useState<PeerMatch[]>([]);
   const [skillTrends, setSkillTrends] = useState<SkillTrendItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const selectedSkillScroll = useRef<string | undefined>(undefined);
+  const skillHeading = useRef<HTMLHeadingElement>(null);
+  const resultsHeading = useRef<HTMLHeadingElement>(null);
+  const errorHeading = useRef<HTMLHeadingElement>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [urlParams, setUrlParams] = useSearchParams();
@@ -89,7 +103,7 @@ export default function KnoxHubPage() {
   const disclosures = useRef(visit?.cards ?? new Map<string, RecommendationDisclosures>());
   const viewMode = params.get("view") === "matches" ? "matches" : "all";
   const activeSkillFilter = params.get("skill");
-  const setFilters = (values: Record<string, string | null>) => {
+  const setFilters = (values: Record<string, string | null>, replace = true) => {
     const next = new URLSearchParams(currentParams.current);
     for (const [key, value] of Object.entries(values)) {
       if (value) next.set(key, value);
@@ -97,11 +111,12 @@ export default function KnoxHubPage() {
     }
     currentParams.current = next;
     setParams(next);
-    setUrlParams(next, { replace: true, preventScrollReset: true });
+    setUrlParams(next, { replace, preventScrollReset: true });
   };
 
   useEffect(() => {
     if (navigationType === "POP") {
+      selectedSkillScroll.current = undefined;
       currentParams.current = urlParams;
       setParams(urlParams);
     }
@@ -118,6 +133,22 @@ export default function KnoxHubPage() {
     return () => cancelAnimationFrame(frame);
   }, [isLoading, error]);
 
+  useEffect(() => {
+    const skill = selectedSkillScroll.current;
+    if (isLoading || skill === undefined || skill !== activeSkillFilter) return;
+    const frame = requestAnimationFrame(() => {
+      selectedSkillScroll.current = undefined;
+      scrollToHubHeading(error ? errorHeading.current : resultsHeading.current);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [activeSkillFilter, error, isLoading]);
+
+  function selectSkill(skill: string | null) {
+    pendingScroll.current = undefined;
+    selectedSkillScroll.current = skill ?? undefined;
+    setFilters({ skill }, false);
+  }
+
   const [selectedMatch, setSelectedMatch] = useState<PeerMatch | null>(null);
   const [swapMessage, setSwapMessage] = useState(
     "Hi! I saw your listing on KnoxHub. Would you be interested in a skill swap?",
@@ -127,6 +158,8 @@ export default function KnoxHubPage() {
   const [requestError, setRequestError] = useState("");
 
   const fetchHubListings = useCallback(async () => {
+    const controller = new AbortController();
+    const deadline = window.setTimeout(() => controller.abort(), 15000);
     setIsLoading(true);
     try {
       const token = localStorage.getItem("knoxite_token");
@@ -136,6 +169,7 @@ export default function KnoxHubPage() {
       }
 
       const response = await authenticatedFetch(`${API_BASE_URL}/matches/hub?format=discovery-v1`, {
+        signal: controller.signal,
         headers: {
           Authorization: `Bearer ${token}`,
           "bypass-tunnel-reminder": "true",
@@ -156,12 +190,15 @@ export default function KnoxHubPage() {
         setMatches(Array.isArray(data?.listings) ? data.listings : []);
         setSkillTrends(normalizeSkillTrends(data?.skillTrends));
       }
+      setHasLoaded(true);
       setError(null);
     } catch (err: unknown) {
       setError(
-        err instanceof Error ? err.message : "Failed to fetch hub listings.",
+        controller.signal.aborted ? "Loading listings timed out. Please retry." :
+          err instanceof Error ? err.message : "Failed to fetch hub listings.",
       );
     } finally {
+      window.clearTimeout(deadline);
       setIsLoading(false);
     }
   }, [navigate]);
@@ -224,7 +261,7 @@ export default function KnoxHubPage() {
   };
 
   return (
-    <div data-recommendation-page className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
+    <div data-recommendation-page className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative transition-colors duration-200">
       <div className="sticky top-4 z-30 px-4 sm:px-6">
         <header className="knoxite-student-header max-w-7xl mx-auto">
           <div className="flex items-center gap-2.5">
@@ -269,8 +306,8 @@ export default function KnoxHubPage() {
         if (event.target instanceof Element && event.target.closest('a[href^="/students/"]'))
           previousVisit = { account: currentAccountId(), query, top: window.scrollY, cards: new Map(disclosures.current) };
       }}>
-        {isLoading ? (
-          <KnoxHubSkeleton />
+        {isLoading && !hasLoaded ? (
+          <LoadingContent layout="hub" label="Loading matches..." />
         ) : (
           <>
             <h1 className="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white tracking-tight">
@@ -283,7 +320,8 @@ export default function KnoxHubPage() {
                 skillTrends={skillTrends}
                 matches={matches}
                 activeSkillFilter={activeSkillFilter}
-                onSelectSkill={value => setFilters({ skill: value })}
+                onSelectSkill={selectSkill}
+                headingRef={skillHeading}
                 viewMode={viewMode}
                 onViewModeChange={value => setFilters({ view: value === "all" ? null : value })}
                 filters={params}
@@ -293,16 +331,17 @@ export default function KnoxHubPage() {
 
             {/* DIRECTORY LISTINGS GRID */}
             {error ? (
-              <div className="max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-3xl border border-amber-200 dark:border-amber-900/50 p-8 text-center space-y-4 shadow-xs">
+              <div role="alert" className="max-w-lg mx-auto bg-white dark:bg-slate-900 rounded-3xl border border-amber-200 dark:border-amber-900/50 p-8 text-center space-y-4 shadow-xs">
                 <span className="text-[11px] font-bold uppercase tracking-widest px-2.5 py-1 rounded-md bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60 inline-block">
                   Listings unavailable
                 </span>
-                <h3 className="text-xl font-black text-slate-900 dark:text-white">
+                <h3 ref={errorHeading} tabIndex={-1} className="knoxhub-scroll-target text-xl font-black text-slate-900 dark:text-white">
                   Unable to load KnoxHub
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
                   {error}
                 </p>
+                {activeSkillFilter && <p className="text-sm [overflow-wrap:anywhere]">Student skill filter: {activeSkillFilter}</p>}
                 <Button
                   onClick={() => void fetchHubListings()}
                   className="bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs h-11 px-6 shadow-sm shadow-blue-600/20"
@@ -317,7 +356,12 @@ export default function KnoxHubPage() {
                 idPrefix="hub-matches"
                 mode={viewMode === "matches" ? "matches" : "hub"}
                 skillFilter={activeSkillFilter || ""}
-                onClearSkillFilter={() => setFilters({ skill: null })}
+                onClearSkillFilter={() => {
+                  selectedSkillScroll.current = undefined;
+                  setFilters({ skill: null });
+                }}
+                headingRef={resultsHeading}
+                onChangeSkill={() => scrollToHubHeading(skillHeading.current)}
                 disclosures={disclosures.current}
               />
             )}
@@ -340,8 +384,4 @@ export default function KnoxHubPage() {
       </main>
     </div>
   );
-}
-
-function KnoxHubSkeleton() {
-  return <LoadingContent layout="cards" twoColumns label="Loading matches..." />;
 }

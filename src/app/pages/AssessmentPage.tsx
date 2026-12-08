@@ -278,7 +278,7 @@ export default function AssessmentPage() {
               {error}
             </p>
           )}
-          {loading && <LoadingContent layout="form" label="Loading assessment..." />}
+          {loading && <LoadingContent layout={attemptId ? "questions" : "assessment"} label="Loading assessment..." />}
           {(attempt?.offeringActive === false || availability?.isActive === false) && (
             <p role="status">This teaching skill was removed. Your history and earned tier are retained. Restore the skill in My Skills before continuing an assessment.</p>
           )}

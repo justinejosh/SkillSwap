@@ -34,6 +34,7 @@ import {
   LEADERBOARD_POLICY,
   leaderboardEligibility,
   compareActivity,
+  compareMentors,
 } from "./services/leaderboards";
 import { configuredMailer, VerificationMailer } from "./services/email";
 export function createApp(
@@ -134,10 +135,7 @@ export function createApp(
             isCurrentUser: u.id === actor(req),
           };
         })
-        .sort(
-          (a, b) =>
-            (b.rating ?? -1) - (a.rating ?? -1) || a.id.localeCompare(b.id),
-        ),
+        .sort(compareMentors),
     });
   });
   app.get("/api/leaderboard/swaps", async (_req, res) => {

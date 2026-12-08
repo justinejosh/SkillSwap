@@ -172,7 +172,7 @@ function HelpTopics({ openSteps, canPractice, onPractice, onAssistant }: {
           <AccordionTrigger className={trigger}><span className="flex items-center gap-2"><Award aria-hidden="true" className="size-4 text-blue-600 dark:text-blue-300" />Ratings and leaderboards</span></AccordionTrigger>
           <AccordionContent className={answer}>
             <p>{partnerAveraging} Repeat exchanges can change that partner’s average. Giving each partner equal weight reduces the effect of repeated swaps on rankings.</p>
-            <p>{leaderboardEligibility} Top Mentors compares ratings. Most Active counts different swap partners first, then compares completion rates. You can swap even if you do not qualify for a leaderboard.</p>
+            <p>{leaderboardEligibility} Top Mentors compares unrounded averages, with each rating partner weighted equally. More distinct validated rating partners break ties, followed by a stable internal ID. Most Active counts different swap partners first, then compares completion rates. You can swap even if you do not qualify for a leaderboard.</p>
           </AccordionContent>
         </AccordionItem>
         <AccordionItem value="steps" className="border-none">

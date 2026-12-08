@@ -25,7 +25,7 @@ Example: ten five-star ratings from one partner and one one-star rating from ano
 ## Leaderboards
 
 - Both boards require reliable metrics and validated completed exchanges with at least two distinct partners. Failed/unvalidated exchanges cannot manufacture qualifying diversity.
-- Top Mentors sorts the partner-balanced rating, then stable ID for exact ties. Review volume does not break ties.
+- Top Mentors sorts the unrounded partner-balanced rating, then the number of distinct validated rating partners, then stable internal user ID. Review volume does not break ties.
 - Most Active sorts distinct completed partners, then partner-balanced completion rate, then stable ID. Raw swap count is displayed as history and is not a ranking factor or tie-breaker.
 - APIs enforce eligibility and ordering. The client preserves server ordering and explains the distinction from matching eligibility.
 

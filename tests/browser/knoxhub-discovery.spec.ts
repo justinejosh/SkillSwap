@@ -43,7 +43,7 @@ const scoreExamples = [
   unranked,
 ];
 
-async function mockDiscovery(page: Page, theme: string, listings: MockListing[] = [ranked, unranked, general], withTrends = true) {
+async function mockDiscovery(page: Page, theme: string, listings: MockListing[] = [ranked, unranked, general], withTrends = true, beforeListings?: (request: number) => Promise<string | undefined>) {
   await page.addInitScript((theme) => {
     localStorage.setItem("knoxite_token", "synthetic-directory-session");
     localStorage.setItem("knoxite_user", JSON.stringify({ id: "viewer", role: "USER" }));
@@ -56,6 +56,8 @@ async function mockDiscovery(page: Page, theme: string, listings: MockListing[] 
     if (path === "/api/auth/session-status") return route.fulfill({ json: { enabled: false } });
     if (path === "/api/matches/hub") {
       requests++;
+      const error = await beforeListings?.(requests);
+      if (error) return route.fulfill({ status: 503, json: { error } });
       const skillTrends = withTrends ? [
         { key: python.id, name: python.name, category: python.category, offered: 9, wanted: 3, total: 12 },
         { key: sql.id, name: sql.name, category: sql.category, offered: 4, wanted: 6, total: 10 },
@@ -171,10 +173,12 @@ for (const theme of ["light", "dark"]) {
     await skill.focus();
     const scrollBefore = await page.evaluate(() => scrollY);
     await page.keyboard.press("Enter");
-    await expect(skill).toBeFocused();
+    const resultsHeading = directory.getByRole("heading", { name: "Active student profiles" });
+    await expect(resultsHeading).toBeFocused();
     await expect(skill).toHaveAttribute("aria-pressed", "true");
     await expect(directory.getByRole("status")).toHaveText("2 students found");
-    expect(await page.evaluate(() => scrollY)).toBe(scrollBefore);
+    await expect(resultsHeading).toBeInViewport();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(scrollBefore);
     await page.screenshot({ fullPage: true, path: info.outputPath("selected.png") });
     await skill.press("Enter");
     await expect(directory.getByRole("article")).toHaveCount(3);
@@ -228,6 +232,7 @@ for (const theme of ["light", "dark"]) {
 }
 
 test("KnoxHub restores filters and directory scroll after opening a student profile", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await mockDiscovery(page, "light");
   await page.route("**/api/users/ranked/profile", route => route.fulfill({
     json: { ...ranked, metrics: { averageRating: 4.7, ratingCount: 3, completedSwaps: 5 } },
@@ -244,7 +249,11 @@ test("KnoxHub restores filters and directory scroll after opening a student prof
   await card.getByRole("button", { name: "Why this recommendation?" }).click();
   await card.getByRole("button", { name: "How is the score calculated?" }).click();
   const profile = card.getByRole("link", { name: "View Profile" });
-  await profile.scrollIntoViewIfNeeded();
+  // Center the action below the sticky header before measuring the departure position.
+  await profile.evaluate(link => link.scrollIntoView({ block: "center", behavior: "instant" }));
+  await expect.poll(() => profile.evaluate(link =>
+    link.getBoundingClientRect().top > document.querySelector("header")!.getBoundingClientRect().bottom,
+  )).toBe(true);
   const top = await page.evaluate(() => scrollY);
   expect(top).toBeGreaterThan(0);
   await profile.click();
@@ -343,4 +352,102 @@ test("KnoxHub renders the four supplied academic similarity contributions and re
   });
   await expect(page).toHaveURL(/\/login$/);
   await expect(page.getByRole("article")).toHaveCount(0);
+});
+
+async function observeHubScrolling(page: Page) {
+  await page.addInitScript(() => {
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (options) {
+      if (this.classList.contains("knoxhub-scroll-target")) {
+        document.body.dataset.skillScroll = String(Number(document.body.dataset.skillScroll || 0) + 1);
+        document.body.dataset.skillScrollMode = typeof options === "object" ? options.behavior : "";
+      }
+      original.call(this, options);
+    };
+  });
+  return () => page.locator("body").evaluate(body => Number(body.dataset.skillScroll || 0));
+}
+
+for (const theme of ["light", "dark"]) {
+  test(`intentional skill selection scrolls once and preserves history in ${theme}`, async ({ page }, info) => {
+    await page.emulateMedia({ reducedMotion: theme === "dark" ? "reduce" : "no-preference" });
+    const countScrolls = await observeHubScrolling(page);
+    const requests = await mockDiscovery(page, theme);
+    await page.goto("/knox-hub?category=technology");
+    const supply = page.getByRole("region", { name: "Skill Supply and Demand" });
+    const supplyHeading = supply.getByRole("heading", { name: "Skill Supply & Demand" });
+    const results = page.getByRole("region", { name: "Active student profiles" });
+    const heading = results.getByRole("heading", { name: "Active student profiles" });
+    const filter = results.getByRole("button", { name: "Clear student skill filter" });
+    await supply.getByRole("button", { name: /Python Foundations/ }).click();
+    await expect(heading).toBeFocused();
+    await expect(filter).toContainText(python.name);
+    await expect(filter).toBeInViewport();
+    await expect(page.locator("body")).toHaveAttribute("data-skill-scroll-mode", theme === "dark" ? "instant" : "smooth");
+    expect(await countScrolls()).toBe(1);
+    await expect.poll(() => heading.evaluate(element => {
+      const header = document.querySelector("header")!.getBoundingClientRect();
+      return element.getBoundingClientRect().top >= header.bottom;
+    })).toBe(true);
+    await results.getByRole("button", { name: "Change skill" }).click();
+    await expect(supplyHeading).toBeFocused();
+    await expect(supplyHeading).toBeInViewport();
+    await expect(filter).toContainText(python.name);
+    const next = supply.getByRole("button", { name: "Next page" });
+    await next.click();
+    expect(await countScrolls()).toBe(2);
+    await supply.getByRole("button", { name: /Synthetic topic/ }).first().click();
+    await expect(heading).toBeFocused();
+    await expect(results.getByRole("heading", { name: "No hub listings match your filter" })).toBeInViewport();
+    await expect(page).toHaveURL(/[?&]category=technology/);
+    await expect(page).toHaveURL(/[?&]page=2/);
+    expect(await countScrolls()).toBe(3);
+    await page.goBack();
+    await expect(filter).toContainText(python.name);
+    await page.goForward();
+    await expect(filter).toContainText("Synthetic topic");
+    expect(await countScrolls()).toBe(3);
+    expect(requests()).toBe(1);
+    await page.reload();
+    await expect(filter).toContainText("Synthetic topic");
+    expect(await countScrolls()).toBe(0);
+    await filter.click();
+    await expect(filter).toHaveCount(0);
+    expect(await countScrolls()).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    if (info.project.name === "desktop") {
+      await page.setViewportSize({ width: 820, height: 880 });
+      await next.click();
+      await supply.getByRole("button", { name: /Synthetic topic/ }).first().click();
+      await expect(heading).toBeFocused();
+      await expect(filter).toBeInViewport();
+      expect(await countScrolls()).toBe(1);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
+  });
+}
+
+test("skill selection during a listings refresh waits and reaches the error state", async ({ page }) => {
+  const countScrolls = await observeHubScrolling(page);
+  const hold = Promise.withResolvers<string>();
+  const requests = await mockDiscovery(page, "light", undefined, true, count => count === 2 ? hold.promise : Promise.resolve(undefined));
+  await page.goto("/knox-hub");
+  const directory = page.getByRole("region", { name: "Active student profiles" });
+  const skill = page.getByRole("button", { name: /Python Foundations/ });
+  try {
+    await directory.getByRole("button", { name: "Request Swap" }).first().click();
+    await page.getByRole("dialog").getByRole("button", { name: "Send Swap Request", exact: true }).click();
+    await expect.poll(requests).toBe(2);
+    await skill.click();
+    await expect(directory.getByRole("button", { name: "Clear student skill filter" })).toContainText(python.name);
+    expect(await countScrolls()).toBe(0);
+    hold.resolve("Synthetic listings unavailable");
+    const error = page.getByRole("heading", { name: "Unable to load KnoxHub" });
+    await expect(error).toBeFocused();
+    await expect(error).toBeInViewport();
+    expect(await countScrolls()).toBe(1);
+    await page.getByRole("button", { name: "Retry listings" }).click();
+    await expect(directory.getByRole("button", { name: "Clear student skill filter" })).toBeVisible();
+    expect(await countScrolls()).toBe(1);
+  } finally { hold.resolve("Synthetic listings unavailable"); }
 });

@@ -1,6 +1,6 @@
-import { PageSkeleton } from "./PageSkeleton";
+import { RoutePageSkeleton } from "./PageSkeleton";
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { Link, Navigate, useLocation } from "react-router";
+import { Link, Navigate } from "react-router";
 import { api } from "@/app/lib/api";
 import { SessionGuardian } from "./SessionGuardian";
 import { clearAssessmentDrafts } from "@/app/lib/assessmentDraft";
@@ -22,7 +22,6 @@ export function AuthGuard({ children, role }: { children: ReactNode; role?: User
     : <AuthenticatedSession role={role}>{children}</AuthenticatedSession>;
 }
 function AuthenticatedSession({ children, role }: { children: ReactNode; role?: User["role"] }) {
-  const { pathname } = useLocation();
   const [token, setToken] = useState(() => localStorage.getItem("knoxite_token"));
   const [revision, setRevision] = useState(0);
   const [state, setState] = useState<{ token?: string; user?: User; error?: string }>({});
@@ -61,7 +60,7 @@ function AuthenticatedSession({ children, role }: { children: ReactNode; role?: 
   }, [token, revision]);
   if (!token) return <Navigate to="/login" replace />;
   if (state.token !== token || (!state.user && !state.error))
-    return <PageSkeleton layout={pathname === "/dashboard" ? "dashboard" : "neutral"} label="Checking your session..." />;
+    return <RoutePageSkeleton label="Checking your session..." phase="session" />;
   if (state.error) return <div className="p-8 space-y-4">
     <p role="alert">{state.error}</p>
     <button type="button" className="rounded-xl bg-blue-700 px-4 py-2 text-white" onClick={() => { setState({}); setRevision(n => n + 1); }}>Retry session check</button>
