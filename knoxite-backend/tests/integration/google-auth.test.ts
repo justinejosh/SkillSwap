@@ -286,17 +286,10 @@ test("isolated Google authentication and account preservation", async (t) => {
           const after = await db.user.findUniqueOrThrow({ where: { id: user.id } });
           assert.deepEqual({ ...after, passwordHash: null, tokenVersion: user.tokenVersion }, user);
           assert.equal(await db.externalIdentity.count({ where: { userId: user.id } }), 1);
-          assert.equal(
-            (
-              await f.call(
-                "/auth/google/link",
-                { currentPassword: password },
-                google.data.token,
-                "DELETE",
-              )
-            ).status,
-            200,
-          );
+          const unlink = (currentPassword: string) =>
+            f.call("/auth/google/link", { currentPassword }, google.data.token, "DELETE");
+          assert.equal((await unlink(password)).status, 403);
+          assert.equal((await unlink(compliantPassword)).status, 200);
           assert.equal(
             await db.externalIdentity.count({ where: { userId: user.id } }),
             0,
