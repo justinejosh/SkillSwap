@@ -33,8 +33,13 @@ interface RawSkillTrend {
 
 let previousVisit: { account: string | null; query: string; top: number; cards: Map<string, RecommendationDisclosures> } | undefined;
 
-function scrollToHubHeading(heading: HTMLElement | null) {
+function scrollToHubHeading(heading: HTMLElement | null, header: HTMLElement | null) {
   if (!heading) return;
+  const headerStyle = header?.parentElement && getComputedStyle(header.parentElement);
+  const inset = header && headerStyle?.position === "sticky"
+    ? header.getBoundingClientRect().height + (Number.parseFloat(headerStyle.top) || 0) + 16
+    : 16;
+  heading.style.scrollMarginBlockStart = `${inset}px`;
   heading.focus({ preventScroll: true });
   heading.scrollIntoView({
     block: "start",
@@ -90,6 +95,7 @@ export default function KnoxHubPage() {
   const skillHeading = useRef<HTMLHeadingElement>(null);
   const resultsHeading = useRef<HTMLHeadingElement>(null);
   const errorHeading = useRef<HTMLHeadingElement>(null);
+  const header = useRef<HTMLElement>(null);
   const [error, setError] = useState<string | null>(null);
 
   const [urlParams, setUrlParams] = useSearchParams();
@@ -138,7 +144,7 @@ export default function KnoxHubPage() {
     if (isLoading || skill === undefined || skill !== activeSkillFilter) return;
     const frame = requestAnimationFrame(() => {
       selectedSkillScroll.current = undefined;
-      scrollToHubHeading(error ? errorHeading.current : resultsHeading.current);
+      scrollToHubHeading(error ? errorHeading.current : resultsHeading.current, header.current);
     });
     return () => cancelAnimationFrame(frame);
   }, [activeSkillFilter, error, isLoading]);
@@ -263,7 +269,7 @@ export default function KnoxHubPage() {
   return (
     <div data-recommendation-page className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative transition-colors duration-200">
       <div className="sticky top-4 z-30 px-4 sm:px-6">
-        <header className="knoxite-student-header max-w-7xl mx-auto">
+        <header ref={header} className="knoxite-student-header max-w-7xl mx-auto flex-wrap">
           <div className="flex items-center gap-2.5">
             <Button
               variant="ghost"
@@ -291,14 +297,14 @@ export default function KnoxHubPage() {
             </Link>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2.5">
+          <div className="ml-auto flex shrink-0 items-center">
             <HelpGuideDialog />
-            {successMessage && (
-              <Badge className="bg-emerald-600 text-white font-semibold px-3 py-1 rounded-lg">
-                {successMessage}
-              </Badge>
-            )}
           </div>
+          {successMessage && (
+            <Badge role="status" className="max-w-full whitespace-normal rounded-lg bg-emerald-600 px-3 py-1 font-semibold text-white [overflow-wrap:anywhere]">
+              {successMessage}
+            </Badge>
+          )}
         </header>
       </div>
 
@@ -361,7 +367,7 @@ export default function KnoxHubPage() {
                   setFilters({ skill: null });
                 }}
                 headingRef={resultsHeading}
-                onChangeSkill={() => scrollToHubHeading(skillHeading.current)}
+                onChangeSkill={() => scrollToHubHeading(skillHeading.current, header.current)}
                 disclosures={disclosures.current}
               />
             )}

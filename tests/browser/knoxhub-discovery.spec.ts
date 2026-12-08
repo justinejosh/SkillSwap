@@ -430,7 +430,9 @@ for (const theme of ["light", "dark"]) {
 test("skill selection during a listings refresh waits and reaches the error state", async ({ page }) => {
   const countScrolls = await observeHubScrolling(page);
   const hold = Promise.withResolvers<string>();
-  const requests = await mockDiscovery(page, "light", undefined, true, count => count === 2 ? hold.promise : Promise.resolve(undefined));
+  const longName = "Synthetic Student With A Long Display Name For A Narrow Header";
+  const requests = await mockDiscovery(page, "light", [{ ...ranked, name: longName }], true,
+    count => count === 2 ? hold.promise : Promise.resolve(undefined));
   await page.goto("/knox-hub");
   const directory = page.getByRole("region", { name: "Active student profiles" });
   const skill = page.getByRole("button", { name: /Python Foundations/ });
@@ -438,6 +440,8 @@ test("skill selection during a listings refresh waits and reaches the error stat
     await directory.getByRole("button", { name: "Request Swap" }).first().click();
     await page.getByRole("dialog").getByRole("button", { name: "Send Swap Request", exact: true }).click();
     await expect.poll(requests).toBe(2);
+    await expect(page.locator("header").getByRole("status")).toHaveText(`Swap request sent to ${longName}!`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await skill.click();
     await expect(directory.getByRole("button", { name: "Clear student skill filter" })).toContainText(python.name);
     expect(await countScrolls()).toBe(0);
