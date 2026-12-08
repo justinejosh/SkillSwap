@@ -1,4 +1,4 @@
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { ArrowLeftRight, CalendarDays, RefreshCw, Search } from "lucide-react";
 import { useSearchParams } from "react-router";
 import { LoadingContent } from "@/app/components/PageSkeleton";
@@ -82,7 +82,9 @@ export function OngoingExchanges() {
   const [params, setParams] = useSearchParams();
   const search = params.get("q")?.trim().slice(0, 100) ?? "";
   const page = Math.max(1, Math.min(100000, Number.parseInt(params.get("page") || "", 10) || 1));
-  const [draft, setDraft] = useState(search);
+  const [editedSearch, setEditedSearch] = useState<{ query: string; value: string }>();
+  const draft = editedSearch?.query === search ? editedSearch.value : search;
+  const searchField = useRef<HTMLInputElement>(null);
   const [refresh, setRefresh] = useState(0);
   const [loaded, setLoaded] = useState<{ key: string; data: Directory }>();
   const [failure, setFailure] = useState<{ key: string }>();
@@ -92,7 +94,6 @@ export function OngoingExchanges() {
   const data = loaded?.key === key ? loaded.data : undefined;
   const failed = failure?.key === key;
 
-  useEffect(() => setDraft(search), [search]);
   useEffect(() => {
     const request = new AbortController();
     const deadline = window.setTimeout(() => request.abort(), 15000);
@@ -111,17 +112,25 @@ export function OngoingExchanges() {
   }, [page, search, key, refresh]);
 
   function apply(nextSearch: string, nextPage = 1) {
+    // Commit the URL before the next edit can be associated with the old search.
     setParams(previous => {
       const next = new URLSearchParams(previous);
       if (nextSearch) next.set("q", nextSearch); else next.delete("q");
       if (nextPage > 1) next.set("page", String(nextPage)); else next.delete("page");
       return next;
-    }, { replace: true, preventScrollReset: true });
+    }, { replace: true, preventScrollReset: true, flushSync: true });
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
+    setEditedSearch(undefined);
     apply(draft.trim());
+  }
+
+  function clearSearch() {
+    setEditedSearch(undefined);
+    apply("");
+    searchField.current?.focus();
   }
 
   return <section className="admin-ongoing min-w-0 space-y-4" aria-label="Ongoing exchange directory">
@@ -136,10 +145,10 @@ export function OngoingExchanges() {
     </div>
     <form onSubmit={submit} className="admin-exchange-search" role="search" aria-label="Search ongoing exchanges">
       <label className="min-w-0 text-sm font-medium text-[var(--admin-muted)]">Participant or skill
-        <input type="search" value={draft} onChange={event => setDraft(event.target.value)} maxLength={100} />
+        <input ref={searchField} type="search" value={draft} onChange={event => setEditedSearch({ query: search, value: event.target.value })} maxLength={100} />
       </label>
       <Button type="submit" variant="outline" className="min-h-11"><Search aria-hidden="true" />Search</Button>
-      {(search || draft) && <Button variant="ghost" className="col-span-full min-h-11 justify-self-start" onClick={() => { setDraft(""); apply(""); }}>Clear search</Button>}
+      {(search || draft) && <Button type="button" variant="ghost" className="col-span-full min-h-11 justify-self-start" onClick={clearSearch}>Clear search</Button>}
     </form>
     {failed && <div role="alert" className="admin-panel flex flex-wrap items-center justify-between gap-3">
       <p className="admin-error">{data ? "Refresh failed. Showing the last loaded exchanges." : "Couldn’t load ongoing exchanges."}</p>

@@ -627,6 +627,10 @@ for (const theme of ["light", "dark"]) {
     await expect(active).toHaveCSS("color",theme==="light"?"rgb(36, 88, 211)":"rgb(191, 219, 254)");
     await expect(page.locator(".admin-nav-dot")).toHaveCount(0);
     await active.focus();await page.keyboard.press("Shift+Tab");await page.keyboard.press("Tab");await expect(active).toBeFocused();await expect(active).toHaveCSS("outline-style","solid");await page.keyboard.press("Tab");
+    const ongoing = page.getByRole("navigation", { name: "Admin navigation", exact: true }).getByRole("link", { name: "Ongoing Exchanges", exact: true });
+    await expect(ongoing).toBeFocused();
+    await expect(ongoing).toHaveCSS("outline-style", "solid");
+    await page.keyboard.press("Tab");
     const inactive=page.getByRole("navigation",{name:"Admin navigation",exact:true}).getByRole("link",{name:"Analytics & Trends",exact:true});await expect(inactive).toBeFocused();await inactive.hover();await expect(inactive).toHaveCSS("background-color",theme==="light"?"rgb(244, 247, 252)":"rgb(21, 34, 57)");
     await page.goto("/admin-dashboard?section=analytics");
     const legend=page.locator(".admin-legend");await expect(legend.locator("span")).toHaveText(["■ Supply — active teaching links","■ Demand — wanted links"]);

@@ -84,6 +84,9 @@ async function mockDirectory(page: Page, theme: string, role = "ADMIN") {
 for (const theme of ["light", "dark"]) {
   test(`ongoing exchanges support oversight without edits in ${theme} mode`, async ({ page }, info) => {
     const desktop = info.project.name === "desktop";
+    const browserErrors: string[] = [];
+    page.on("pageerror", error => browserErrors.push(error.message));
+    page.on("console", message => { if (message.type() === "error") browserErrors.push(message.text()); });
     await page.setViewportSize(desktop ? { width: 1440, height: 960 } : { width: 390, height: 844 });
     const state = await mockDirectory(page, theme);
     const gate = Promise.withResolvers<void>();
@@ -119,8 +122,15 @@ for (const theme of ["light", "dark"]) {
     await page.getByRole("button", { name: "Clear search" }).click();
     await search.fill("Spreadsheet");
     await search.press("Enter");
+    await expect(page).toHaveURL(/q=Spreadsheet/);
     await expect(list.getByRole("listitem")).toHaveCount(10);
+    await expect(list.getByRole("heading", { name: "Sample Student 3 & Sample Partner 3" })).toBeVisible();
+    await expect(exchange).toHaveCount(0);
     await page.getByRole("button", { name: "Clear search" }).click();
+    await expect(page).not.toHaveURL(/q=/);
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue("");
+    await expect(exchange).toBeVisible();
     await page.getByRole("button", { name: "Next", exact: true }).click();
     await expect(page).toHaveURL(/page=2/);
     await expect(list.getByRole("listitem")).toHaveCount(2);
@@ -156,6 +166,7 @@ for (const theme of ["light", "dark"]) {
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     expect(state.mutations).toEqual([]);
     expect(state.profiles).toBe(1);
+    expect(browserErrors).toEqual([]);
   });
 }
 
