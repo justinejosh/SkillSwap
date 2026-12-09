@@ -263,7 +263,7 @@ export function MatchCard({
     ? expanded ? "Hide recommendation details" : "Why this recommendation?"
     : expanded ? "Hide details" : "View Details";
   const actions = (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex w-max max-w-full shrink-0 flex-wrap items-center gap-2">
       {onViewProfile ? (
         <button type="button" onClick={onViewProfile} className={profileStyle}>View Profile</button>
       ) : (
@@ -316,13 +316,13 @@ export function MatchCard({
         </div>
       </div>
       <div className={isReciprocal
-        ? "mt-3 grid gap-x-3 gap-y-0.5 @min-[28rem]:grid-cols-[1fr_auto] @min-[28rem]:items-center"
+        ? "mt-3 flex flex-wrap items-center gap-x-2 gap-y-1"
         : "mt-1"}>
         {isReciprocal && actions}
         <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => {
           setExpanded(!expanded);
           onDisclosureChange?.({ details: !expanded });
-        }} className={`flex min-h-10 w-fit items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200 ${isReciprocal ? "justify-self-end" : ""}`}>
+        }} className={`flex min-h-10 w-fit items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200 ${isReciprocal ? "ml-auto max-w-full" : ""}`}>
           <span>{disclosure}</span>
           <ChevronDown aria-hidden="true" className={`size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-200 ${expanded ? "rotate-180" : ""}`} />
         </button>

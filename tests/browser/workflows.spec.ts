@@ -1282,3 +1282,39 @@ for (const path of ["/dashboard", "/knox-hub"]) {
     }
   }
 }
+
+for (const path of ["/dashboard", "/knox-hub"]) test(`recommendation actions fit the actual two-column layout on ${path}`, async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const state = await fixture(page);
+  await page.addInitScript(() => localStorage.setItem("knoxite:onboarding:v1:owner", "true"));
+  state.matches.push(
+    { ...unrankedPeer("ranked-row", "Ranked Fixture"), matchScore: 93 },
+    { ...unrankedPeer("ranked-pair", "Other Ranked Fixture"), matchScore: 90 },
+    unrankedPeer("unranked-row", "Unranked Fixture"),
+    unrankedPeer("unranked-pair", "Other Unranked Fixture"),
+  );
+  await page.goto(path);
+  if (path === "/knox-hub") await page.getByRole("button", { name: "Compatible Matches", exact: true }).click();
+  for (const name of ["Ranked Fixture", "Unranked Fixture"]) {
+    const card = page.getByRole("article", { name: `${name} compatible match`, exact: true });
+    const profile = card.getByRole("link", { name: "View Profile" });
+    const swap = card.getByRole("button", { name: "Request Swap" });
+    const why = card.getByRole("button", { name: "Why this recommendation?" });
+    await expect(why).toBeVisible();
+    const bounds = (await card.boundingBox())!;
+    const [profileBox, swapBox, whyBox] = await Promise.all([profile.boundingBox(), swap.boundingBox(), why.boundingBox()]);
+    if (path === "/dashboard") expect(bounds.width - 34).toBeLessThan(448);
+    expect(profileBox!.width + swapBox!.width + whyBox!.width + 16).toBeLessThan(bounds.width - 34);
+    expect(Math.abs(profileBox!.y - swapBox!.y)).toBeLessThanOrEqual(2);
+    expect(Math.abs(whyBox!.y - swapBox!.y)).toBeLessThanOrEqual(2);
+    expect(bounds.x + bounds.width - whyBox!.x - whyBox!.width).toBeCloseTo(17, 0);
+    expect((await card.locator("xpath=../following-sibling::*[1]").boundingBox())!.x).toBeGreaterThan(bounds.x);
+  }
+  await page.getByRole("region", { name: "Ranked Skill Partners (2)", exact: true })
+    .screenshot({ path: info.outputPath(`actions-${path.slice(1)}.png`), animations: "disabled" });
+  await page.setViewportSize({ width: 320, height: 700 });
+  const card = page.getByRole("article", { name: "Ranked Fixture compatible match", exact: true });
+  const swap = await card.getByRole("button", { name: "Request Swap" }).boundingBox();
+  const why = await card.getByRole("button", { name: "Why this recommendation?" }).boundingBox();
+  expect(why!.y).toBeGreaterThanOrEqual(swap!.y + swap!.height);
+});
