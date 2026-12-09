@@ -1,3 +1,4 @@
+import { useChatWorkspace } from "@/app/components/ChatWorkspaceContext";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
 import { ChatBubble } from "@/app/components/ChatBubble";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
@@ -100,7 +101,8 @@ function MessageTimestamp({ timestamp, own }: { timestamp: string; own: boolean 
   </Popover>;
 }
 
-export default function ChatPage() {
+export default function ChatPage({ floating }: { floating?: { swapId: string; partnerId: string; heading: React.ReactNode } } = {}) {
+  const workspace = useChatWorkspace();
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -110,11 +112,11 @@ export default function ChatPage() {
   const [calendarNow, setCalendarNow] = useState(() => new Date());
   const [autoSelect, setAutoSelect] = useState(() => window.innerWidth >= 768);
   const [threadProblem, setThreadProblem] = useState<{ id: string; unavailable: boolean }>();
-  const urlPartnerId = searchParams.get("partnerId");
-  const urlSwapId = searchParams.get("swapId");
+  const urlPartnerId = floating?.partnerId ?? searchParams.get("partnerId");
+  const urlSwapId = floating?.swapId ?? searchParams.get("swapId");
   const direct = urlPartnerId !== null || urlSwapId !== null;
   const target = direct && urlSwapId
-    ? conversations.find(item => item.swapId === urlSwapId && (!urlPartnerId || item.id === urlPartnerId))
+    ? conversations.find(item => item.swapId === urlSwapId && (!urlPartnerId || item.id === urlPartnerId) && (!floating || !item.closed))
     : undefined;
   const activeTab = target ? (target.closed ? "past" : "active") : tab;
   const visibleConversations = conversations.filter(item =>
@@ -123,14 +125,18 @@ export default function ChatPage() {
   const selectedPartner = direct ? target : autoSelect ? conversations.find(item => !item.closed) : undefined;
   const unavailable = !!selectedPartner && threadProblem?.id === selectedPartner.swapId && threadProblem?.unavailable;
   const [threads, setThreads] = useState<Record<string, Message[]>>({});
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const fallbackDrafts = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = workspace ? [workspace.drafts, workspace.setDrafts] : fallbackDrafts;
   const [sendErrors, setSendErrors] = useState<Record<string, string>>({});
-  const [sending, setSending] = useState<string[]>([]);
+  const fallbackSending = useState<string[]>([]);
+  const [sending, setSending] = workspace ? [workspace.sending, workspace.setSending] : fallbackSending;
   const [quickNotices, setQuickNotices] = useState<Record<string, string>>({});
   const [online, setOnline] = useState(() => navigator.onLine);
   const [newMessages, setNewMessages] = useState(false);
-  const inFlight = useRef(new Set<string>());
-  const attempts = useRef(new Map<string, string>());
+  const fallbackInFlight = useRef(new Set<string>());
+  const inFlight = workspace?.inFlight ?? fallbackInFlight.current;
+  const fallbackAttempts = useRef(new Map<string, string>());
+  const attempts = workspace?.attempts ?? fallbackAttempts.current;
   const lastQuickDelivery = useRef<{ key: string; time: number } | null>(null);
   const threadId: string = selectedPartner?.swapId || "";
   const sessionToken = localStorage.getItem("knoxite_token");
@@ -152,7 +158,7 @@ export default function ChatPage() {
   const currentUserId = useVerifiedUser()?.id ?? null;
   const confirmed = selectedPartner?.status === "CONFIRMED";
   const suggestions = useMemo(() => quickSuggestions(messages ?? [], currentUserId, confirmed), [messages, currentUserId, confirmed]);
-  const { setOpenChat, refreshNotices } = useStudentNotices();
+  const { registerOpenChat, refreshNotices } = useStudentNotices();
   useEffect(() => {
     const sync = () => setOnline(navigator.onLine);
     window.addEventListener("online", sync);
@@ -162,10 +168,7 @@ export default function ChatPage() {
       window.removeEventListener("offline", sync);
     };
   }, []);
-  useEffect(() => {
-    setOpenChat(threadId);
-    return () => setOpenChat("");
-  }, [threadId, setOpenChat]);
+  useEffect(() => registerOpenChat(threadId), [threadId, registerOpenChat]);
 
   useEffect(() => {
     let timeout: number;
@@ -229,7 +232,7 @@ export default function ChatPage() {
         if (controller.signal.aborted) return;
         setConversations(data.flatMap((swap: any) => {
           if (!["PENDING_AGREEMENT", "CONFIRMED", "COMPLETED", "CANCELLED"].includes(swap.status) ||
-              swap.integrityVerified === false) return [];
+              swap.integrityVerified === false || (floating && swap.integrityVerified !== true)) return [];
           const partner = swap.requesterId === currentUserId ? swap.receiver :
             swap.receiverId === currentUserId ? swap.requester : undefined;
           if (!partner?.id) return [];
@@ -255,14 +258,14 @@ export default function ChatPage() {
     void fetchConversations();
     const timer = window.setInterval(() => void fetchConversations(true), 10000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [currentUserId, loadAttempt]);
+  }, [currentUserId, loadAttempt, !!floating]);
 
   useEffect(() => {
     if (!selectedPartner) return;
     const controller = new AbortController();
     let reading = false;
     const fetchMessages = async () => {
-      if (reading || inFlight.current.has(threadId)) return;
+      if (reading || inFlight.has(threadId) || (floating && document.visibilityState === "hidden")) return;
       reading = true;
       try {
         const res = await authenticatedFetch(
@@ -317,7 +320,9 @@ export default function ChatPage() {
     function acknowledge() {
       if (!watching || localStorage.getItem("knoxite_token") !== token) return;
       const viewport = scrollRef.current;
-      const seen = !!viewport?.clientHeight && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 64 &&
+      const bounds = floating && viewport?.getBoundingClientRect();
+      const visible = !bounds || viewport?.contains(document.elementFromPoint(bounds.left + bounds.width / 2, bounds.top + bounds.height / 2));
+      const seen = visible && !!viewport?.clientHeight && viewport.scrollHeight - viewport.scrollTop - viewport.clientHeight <= 64 &&
         document.visibilityState === "visible" && document.hasFocus();
       const known = receipts.current.get(threadId);
       const coincident = messages?.filter(message => message.id !== messageId &&
@@ -410,7 +415,7 @@ export default function ChatPage() {
   const sendMessage = async (content: string, quick = false) => {
     if (!currentUserId || !content.trim() || content.length > MESSAGE_LIMIT || !selectedPartner || selectedPartner.closed ||
         unavailable || !navigator.onLine || !sessionToken || sessionToken !== localStorage.getItem("knoxite_token") ||
-        threadId !== activeThread.current || inFlight.current.has(threadId)) return;
+        threadId !== activeThread.current || inFlight.has(threadId)) return;
 
     const partnerId = selectedPartner.id;
     const senderId = currentUserId;
@@ -421,14 +426,14 @@ export default function ChatPage() {
       const elapsed = Date.now() - lastQuick.time;
       if (elapsed >= 0 && elapsed < 500) return;
     }
-    inFlight.current.add(threadId);
-    const submissionId = attempts.current.get(attemptKey) ?? crypto.randomUUID();
-    attempts.current.set(attemptKey, submissionId);
+    inFlight.add(threadId);
+    const submissionId = attempts.get(attemptKey) ?? crypto.randomUUID();
+    attempts.set(attemptKey, submissionId);
     setSending(prev => [...prev, threadId]);
     setSendErrors(prev => ({ ...prev, [threadId]: "" }));
     if (quick) setQuickNotices(prev => ({ ...prev, [threadId]: "Sending quick message…" }));
     const acknowledge = (result: Message) => {
-      attempts.current.delete(attemptKey);
+      attempts.delete(attemptKey);
       forceLatest.current.add(threadId);
       setThreads(prev => ({ ...prev, [threadId]: [...(prev[threadId] || []).filter(message => message.id !== result.id), result] }));
       if (quick) {
@@ -457,7 +462,7 @@ export default function ChatPage() {
       if (res.status >= 500) throw new Error("The server did not confirm delivery.");
       const result = await res.json();
       if (!res.ok) {
-        attempts.current.delete(attemptKey);
+        attempts.delete(attemptKey);
         if (quick) setQuickNotices(prev => ({ ...prev, [threadId]: "" }));
         setSendErrors(prev => ({ ...prev, [threadId]: result.error || "Unable to send your message. Try again." }));
         return;
@@ -469,7 +474,7 @@ export default function ChatPage() {
       if (quick) setQuickNotices(prev => ({ ...prev, [threadId]: "" }));
       setSendErrors(prev => ({ ...prev, [threadId]: "Delivery unconfirmed. Retry the same message to check or send it safely." }));
     } finally {
-      inFlight.current.delete(threadId);
+      inFlight.delete(threadId);
       setSending(prev => prev.filter(id => id !== threadId));
     }
   };
@@ -507,6 +512,162 @@ export default function ChatPage() {
       </header>
     </div>
   );
+
+  const conversation = (
+    <Card
+      className={`knoxite-chat-conversation ${
+        !floating && !selectedPartner ? "hidden md:flex" : "flex"
+      } col-span-12 md:col-span-8 bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 flex-col gap-0 overflow-hidden min-w-0 min-h-0 h-full rounded-3xl shadow-xs`}
+    >
+      {selectedPartner ? (
+        unavailable ? <div role="status" className="space-y-3 p-5 text-sm">
+          <p className="font-semibold">Conversation unavailable</p>
+          <p>This exchange conversation could not be opened.</p>
+          {!floating && <Button variant="outline" onClick={() => showList(activeTab)}>Back to conversations</Button>}
+        </div> : <>
+          {!floating && <CardHeader className="knoxite-chat-partner block min-w-0 border-b border-slate-100 dark:border-slate-800 flex-none px-3 py-2.5 [.border-b]:pb-2.5 sm:px-5 bg-white dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="knoxite-chat-partner-identity flex flex-1 basis-44 items-center gap-2 min-w-0">
+                <PersonAvatar className="knoxite-chat-partner-avatar size-10 shrink-0 ring-1 ring-slate-200 dark:ring-slate-700" name={selectedPartner.user} src={selectedPartner.avatarUrl} />
+                <div className="min-w-0">
+                  <CardTitle className="text-sm md:text-base text-slate-900 dark:text-white font-bold leading-tight [overflow-wrap:anywhere]">
+                    {selectedPartner.user}
+                  </CardTitle>
+                  <p className="text-[10px] md:text-xs text-blue-600 dark:text-blue-400 font-semibold [overflow-wrap:anywhere]">
+                    {selectedPartner.fullSwapInfo || selectedPartner.swapInfo}
+                  </p>
+                </div>
+              </div>
+
+              {selectedPartner.closed ? <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold dark:bg-slate-800">
+                {exchangeStatusLabel(selectedPartner.status)}
+              </span> : <Button
+                variant="outline"
+                size="sm"
+                title="View Agreement"
+                onClick={() => {
+                  if (fromAgreement) navigate(-1);
+                  else navigate(
+                    `/swap-agreement/${selectedPartner.swapId}?from=chat&partnerId=${encodeURIComponent(selectedPartner.id)}`,
+                    { state: { savedAgreement: selectedPartner.status === "CONFIRMED" } },
+                  );
+                }}
+                className={`text-[10px] md:text-xs gap-1.5 rounded-xl min-h-9 px-2 min-[390px]:px-3.5 shrink-0 font-bold ${secondaryButtonClass}`}
+              >
+                <FileCheck className="size-3.5" aria-hidden="true" />
+                <span className="sr-only min-[390px]:not-sr-only">View Agreement</span>
+              </Button>}
+            </div>
+          </CardHeader>}
+
+          {!floating && selectedPartner.status === "CONFIRMED" && <div className="knoxite-chat-guide min-h-0 max-h-[17%] shrink overflow-y-auto px-3 pt-2 [&>aside]:p-2 [&>aside]:text-xs [&>aside]:leading-4">
+            <ExchangeGuide userId={currentUserId} candidates={[{ id: "chat:" + threadId, text: "Plan sessions here. After each session, confirm in Swap Tracking. Your partner confirms independently.", href: "/swap-details/" + encodeURIComponent(threadId), action: "View Swap Tracking" }]} />
+          </div>}
+          <CardContent className="knoxite-chat-history flex-1 overflow-hidden p-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
+            <div key={threadId} ref={scrollRef} role="region" aria-label="Conversation messages" tabIndex={0} onScroll={rememberScroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [overflow-anchor:none]">
+              <div className="p-4 sm:p-5 space-y-2.5">
+                {selectedPartner.closed && <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950/50 dark:text-blue-100">This exchange has ended. Previous messages are available to read.</p>}
+                {threadProblem?.id === threadId && !threadProblem.unavailable
+                  ? <p role="status" className="text-sm">Unable to update messages. Trying again automatically.</p>
+                  : !messages ? <p role="status" className="text-sm">Loading messages...</p>
+                    : !messages.length && <p className="text-sm">No messages in this exchange.</p>}
+                {(messages || []).map((m, index) => {
+                  const isOwn = m.senderId === currentUserId;
+                  const day = chatDay(m.createdAt);
+                  const firstOfDay = index === 0 || chatDay(messages![index - 1].createdAt) !== day;
+                  const receipt = m.seenAt ? "Seen" : m.deliveredAt ? "Delivered" : "Sent";
+                  return (
+                    <Fragment key={m.id}>
+                    {firstOfDay && <p className="py-1 text-center text-xs text-slate-600 dark:text-slate-300">{chatDayLabel(m.createdAt, calendarNow)}</p>}
+                    <ChatBubble own={isOwn} meta={<>
+                      <MessageTimestamp timestamp={m.createdAt} own={isOwn} />
+                      {isOwn && <> · {receipt}</>}
+                    </>}>
+                      <ChatMessageText content={m.content} />
+                    </ChatBubble>
+                    </Fragment>
+                  );
+                })}
+              </div>
+            </div>
+            {newMessages && <Button type="button" variant="ghost" className="knoxite-chat-jump self-center shrink-0" onClick={jumpToLatest}>Jump to latest messages</Button>}
+          </CardContent>
+
+          <div className="knoxite-chat-composer border-t border-slate-200/80 dark:border-slate-800 p-3 md:p-4 bg-white dark:bg-slate-900 flex-none">
+            {selectedPartner.closed ? <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex items-center gap-2 text-sm font-medium"><LockKeyhole className="size-4" aria-hidden="true" />Conversation closed</p>
+              <Button variant="outline" className={secondaryButtonClass}
+                onClick={() => navigate(`/swap-details/${encodeURIComponent(threadId)}`)}>View Exchange</Button>
+            </div> : <form onSubmit={handleSendMessage} className="space-y-1">
+              <QuickMessageChips key={threadId}
+                suggestions={suggestions}
+                disabled={!online || !messages || sending.includes(threadId)}
+                onSend={content => void sendMessage(content, true)} />
+              {quickNotices[threadId] && <p role="status" className="text-xs">{quickNotices[threadId]}</p>}
+              {!online && <p role="status" className="text-xs">You’re offline. Reconnect to send messages.</p>}
+              {sendError && <div id="chat-send-error" role="alert"
+                className="flex gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-100">
+                <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="font-semibold">{sendError.startsWith("Delivery unconfirmed") ? "Delivery unconfirmed" : "Message not sent"}</p>
+                  <p>{sendError}</p>
+                </div>
+              </div>}
+              <div className="knoxite-chat-input-row flex gap-2">
+                <div className="flex-1 min-w-0">
+                  <textarea
+                    ref={composerRef}
+                    rows={1}
+                    enterKeyHint="enter"
+                    aria-label="Message"
+                    aria-invalid={invalidMessage || undefined}
+                    aria-describedby={[sendError && "chat-send-error", messageInput.length >= MESSAGE_LIMIT - 200 && "chat-length"].filter(Boolean).join(" ") || undefined}
+                    value={messageInput}
+                    onChange={e => setDrafts(prev => ({ ...prev, [threadId]: e.target.value }))}
+                    onKeyDown={event => {
+                      if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing
+                        && event.keyCode !== 229 && !window.matchMedia("(pointer: coarse)").matches)
+                        void handleSendMessage(event);
+                    }}
+                    placeholder="Type a message..."
+                    className="block w-full min-h-11 max-h-28 resize-none overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-base sm:text-sm leading-6 text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white aria-invalid:border-rose-500 aria-invalid:focus-visible:outline-rose-600 dark:aria-invalid:border-rose-500"
+                  />
+                  {messageInput.length >= MESSAGE_LIMIT - 200 && <p id="chat-length" className="text-xs text-slate-600 dark:text-slate-300">{messageInput.length} / {MESSAGE_LIMIT} characters</p>}
+                </div>
+                <Button
+                  type="submit"
+                  aria-label="Send message"
+                  onMouseDown={keepChatComposerFocus}
+                  title={sending.includes(threadId) ? "Sending…" : "Send message"}
+                  disabled={!online || sending.includes(threadId) || !messageInput.trim() || messageInput.length > MESSAGE_LIMIT}
+                  size="icon"
+                  className={`${primaryButtonClass} shrink-0 rounded-xl h-11 w-11 shadow-sm shadow-blue-600/20`}
+                >
+                  {sending.includes(threadId) ? <LoaderCircle className="size-4 motion-safe:animate-spin" /> : <Send className="size-4" />}
+                </Button>
+              </div>
+            </form>}
+          </div>
+        </>
+      ) : (
+        <div className="hidden md:flex flex-1 flex-col items-center justify-center text-slate-400 dark:text-slate-500 p-4 text-center text-xs">
+          Select an exchange to view its conversation.
+        </div>
+      )}
+    </Card>
+  );
+
+  if (floating) return <div className="knoxite-chat-viewport knoxite-floating-content flex flex-col"
+    data-chat-composing={selectedPartner && !unavailable ? "true" : undefined}>
+    <header className="knoxite-floating-heading flex min-w-0 items-center gap-1 border-b px-2 py-1.5">
+      {floating.heading}
+    </header>
+    {selectedPartner ? <div className="min-h-0 flex-1">{conversation}</div> :
+      <div className="space-y-2 p-4 text-sm">
+        <p role="status">{loading ? "Loading conversation…" : loadError || "This ongoing exchange conversation is unavailable."}</p>
+        {loadError && <Button variant="outline" onClick={() => setLoadAttempt(n => n + 1)}>Try again</Button>}
+      </div>}
+  </div>;
 
   if (loading && conversations.length === 0) {
     return (
@@ -616,147 +777,7 @@ export default function ChatPage() {
             </CardContent>
           </Card>
 
-          <Card
-            className={`knoxite-chat-conversation ${
-              !selectedPartner ? "hidden md:flex" : "flex"
-            } col-span-12 md:col-span-8 bg-white dark:bg-slate-900 border-slate-200/90 dark:border-slate-800 flex-col gap-0 overflow-hidden min-w-0 min-h-0 h-full rounded-3xl shadow-xs`}
-          >
-            {selectedPartner ? (
-              unavailable ? <div role="status" className="space-y-3 p-5 text-sm">
-                <p className="font-semibold">Conversation unavailable</p>
-                <p>This exchange conversation could not be opened.</p>
-                <Button variant="outline" onClick={() => showList(activeTab)}>Back to conversations</Button>
-              </div> : <>
-                <CardHeader className="knoxite-chat-partner block min-w-0 border-b border-slate-100 dark:border-slate-800 flex-none px-3 py-2.5 [.border-b]:pb-2.5 sm:px-5 bg-white dark:bg-slate-900">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="knoxite-chat-partner-identity flex flex-1 basis-44 items-center gap-2 min-w-0">
-                      <PersonAvatar className="knoxite-chat-partner-avatar size-10 shrink-0 ring-1 ring-slate-200 dark:ring-slate-700" name={selectedPartner.user} src={selectedPartner.avatarUrl} />
-                      <div className="min-w-0">
-                        <CardTitle className="text-sm md:text-base text-slate-900 dark:text-white font-bold leading-tight [overflow-wrap:anywhere]">
-                          {selectedPartner.user}
-                        </CardTitle>
-                        <p className="text-[10px] md:text-xs text-blue-600 dark:text-blue-400 font-semibold [overflow-wrap:anywhere]">
-                          {selectedPartner.fullSwapInfo || selectedPartner.swapInfo}
-                        </p>
-                      </div>
-                    </div>
-
-                    {selectedPartner.closed ? <span className="rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold dark:bg-slate-800">
-                      {exchangeStatusLabel(selectedPartner.status)}
-                    </span> : <Button
-                      variant="outline"
-                      size="sm"
-                      title="View Agreement"
-                      onClick={() => {
-                        if (fromAgreement) navigate(-1);
-                        else navigate(
-                          `/swap-agreement/${selectedPartner.swapId}?from=chat&partnerId=${encodeURIComponent(selectedPartner.id)}`,
-                          { state: { savedAgreement: selectedPartner.status === "CONFIRMED" } },
-                        );
-                      }}
-                      className={`text-[10px] md:text-xs gap-1.5 rounded-xl min-h-9 px-2 min-[390px]:px-3.5 shrink-0 font-bold ${secondaryButtonClass}`}
-                    >
-                      <FileCheck className="size-3.5" aria-hidden="true" />
-                      <span className="sr-only min-[390px]:not-sr-only">View Agreement</span>
-                    </Button>}
-                  </div>
-                </CardHeader>
-
-                {selectedPartner.status === "CONFIRMED" && <div className="knoxite-chat-guide min-h-0 max-h-[17%] shrink overflow-y-auto px-3 pt-2 [&>aside]:p-2 [&>aside]:text-xs [&>aside]:leading-4">
-                  <ExchangeGuide userId={currentUserId} candidates={[{ id: "chat:" + threadId, text: "Plan sessions here. After each session, confirm in Swap Tracking. Your partner confirms independently.", href: "/swap-details/" + encodeURIComponent(threadId), action: "View Swap Tracking" }]} />
-                </div>}
-                <CardContent className="knoxite-chat-history flex-1 overflow-hidden p-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
-                  <div key={threadId} ref={scrollRef} role="region" aria-label="Conversation messages" tabIndex={0} onScroll={rememberScroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [overflow-anchor:none]">
-                    <div className="p-4 sm:p-5 space-y-2.5">
-                      {selectedPartner.closed && <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950/50 dark:text-blue-100">This exchange has ended. Previous messages are available to read.</p>}
-                      {threadProblem?.id === threadId && !threadProblem.unavailable
-                        ? <p role="status" className="text-sm">Unable to update messages. Trying again automatically.</p>
-                        : !messages ? <p role="status" className="text-sm">Loading messages...</p>
-                          : !messages.length && <p className="text-sm">No messages in this exchange.</p>}
-                      {(messages || []).map((m, index) => {
-                        const isOwn = m.senderId === currentUserId;
-                        const day = chatDay(m.createdAt);
-                        const firstOfDay = index === 0 || chatDay(messages![index - 1].createdAt) !== day;
-                        const receipt = m.seenAt ? "Seen" : m.deliveredAt ? "Delivered" : "Sent";
-                        return (
-                          <Fragment key={m.id}>
-                          {firstOfDay && <p className="py-1 text-center text-xs text-slate-600 dark:text-slate-300">{chatDayLabel(m.createdAt, calendarNow)}</p>}
-                          <ChatBubble own={isOwn} meta={<>
-                            <MessageTimestamp timestamp={m.createdAt} own={isOwn} />
-                            {isOwn && <> · {receipt}</>}
-                          </>}>
-                            <ChatMessageText content={m.content} />
-                          </ChatBubble>
-                          </Fragment>
-                        );
-                      })}
-                    </div>
-                  </div>
-                  {newMessages && <Button type="button" variant="ghost" className="knoxite-chat-jump self-center shrink-0" onClick={jumpToLatest}>Jump to latest messages</Button>}
-                </CardContent>
-
-                <div className="knoxite-chat-composer border-t border-slate-200/80 dark:border-slate-800 p-3 md:p-4 bg-white dark:bg-slate-900 flex-none">
-                  {selectedPartner.closed ? <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="flex items-center gap-2 text-sm font-medium"><LockKeyhole className="size-4" aria-hidden="true" />Conversation closed</p>
-                    <Button variant="outline" className={secondaryButtonClass}
-                      onClick={() => navigate(`/swap-details/${encodeURIComponent(threadId)}`)}>View Exchange</Button>
-                  </div> : <form onSubmit={handleSendMessage} className="space-y-1">
-                    <QuickMessageChips key={threadId}
-                      suggestions={suggestions}
-                      disabled={!online || !messages || sending.includes(threadId)}
-                      onSend={content => void sendMessage(content, true)} />
-                    {quickNotices[threadId] && <p role="status" className="text-xs">{quickNotices[threadId]}</p>}
-                    {!online && <p role="status" className="text-xs">You’re offline. Reconnect to send messages.</p>}
-                    {sendError && <div id="chat-send-error" role="alert"
-                      className="flex gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900 dark:border-rose-900 dark:bg-rose-950/50 dark:text-rose-100">
-                      <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-                      <div>
-                        <p className="font-semibold">{sendError.startsWith("Delivery unconfirmed") ? "Delivery unconfirmed" : "Message not sent"}</p>
-                        <p>{sendError}</p>
-                      </div>
-                    </div>}
-                    <div className="knoxite-chat-input-row flex gap-2">
-                      <div className="flex-1 min-w-0">
-                        <textarea
-                          ref={composerRef}
-                          rows={1}
-                          enterKeyHint="enter"
-                          aria-label="Message"
-                          aria-invalid={invalidMessage || undefined}
-                          aria-describedby={[sendError && "chat-send-error", messageInput.length >= MESSAGE_LIMIT - 200 && "chat-length"].filter(Boolean).join(" ") || undefined}
-                          value={messageInput}
-                          onChange={e => setDrafts(prev => ({ ...prev, [threadId]: e.target.value }))}
-                          onKeyDown={event => {
-                            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing
-                              && event.keyCode !== 229 && !window.matchMedia("(pointer: coarse)").matches)
-                              void handleSendMessage(event);
-                          }}
-                          placeholder="Type a message..."
-                          className="block w-full min-h-11 max-h-28 resize-none overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2.5 text-base sm:text-sm leading-6 text-slate-900 focus-visible:outline-2 focus-visible:outline-blue-600 dark:border-slate-700 dark:bg-slate-800 dark:text-white aria-invalid:border-rose-500 aria-invalid:focus-visible:outline-rose-600 dark:aria-invalid:border-rose-500"
-                        />
-                        {messageInput.length >= MESSAGE_LIMIT - 200 && <p id="chat-length" className="text-xs text-slate-600 dark:text-slate-300">{messageInput.length} / {MESSAGE_LIMIT} characters</p>}
-                      </div>
-                      <Button
-                        type="submit"
-                        aria-label="Send message"
-                        onMouseDown={keepChatComposerFocus}
-                        title={sending.includes(threadId) ? "Sending…" : "Send message"}
-                        disabled={!online || sending.includes(threadId) || !messageInput.trim() || messageInput.length > MESSAGE_LIMIT}
-                        size="icon"
-                        className={`${primaryButtonClass} shrink-0 rounded-xl h-11 w-11 shadow-sm shadow-blue-600/20`}
-                      >
-                        {sending.includes(threadId) ? <LoaderCircle className="size-4 motion-safe:animate-spin" /> : <Send className="size-4" />}
-                      </Button>
-                    </div>
-                  </form>}
-                </div>
-              </>
-            ) : (
-              <div className="hidden md:flex flex-1 flex-col items-center justify-center text-slate-400 dark:text-slate-500 p-4 text-center text-xs">
-                Select an exchange to view its conversation.
-              </div>
-            )}
-          </Card>
+          {conversation}
         </div>
       </div>
     </div>

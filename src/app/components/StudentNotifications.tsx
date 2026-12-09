@@ -9,7 +9,7 @@ type NoticeAction = "read" | "unread" | "dismiss";
 export type ChatSummary = { swapId: string; partner: { id: string; name: string; avatarUrl: string | null }; preview: string | null; at: string | null; unread: number };
 const Notices = createContext({ events: [] as Notice[], unread: 0, conversations: [] as ChatSummary[], chatUnread: 0,
   sound: false, loading: true, loadingChats: true, chatError: false,
-  manage: async (_action: NoticeAction, _ids: string[]) => {}, toggleSound: () => {}, error: false, refreshNotices: () => {}, setOpenChat: (_swapId: string) => {} });
+  manage: async (_action: NoticeAction, _ids: string[]) => {}, toggleSound: () => {}, error: false, refreshNotices: () => {}, registerOpenChat: (_swapId: string) => () => {}, setChatSummariesEnabled: (_enabled: boolean) => {} });
 export const useStudentNotices = () => useContext(Notices);
 
 function saved(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
@@ -37,10 +37,24 @@ function StudentFeed({ userId, children }: { userId: string; children: ReactNode
   const [chatError, setChatError] = useState(false);
   const [toast, setToast] = useState<Notice | null>(null);
   const observed = useRef<Set<string> | null>(null);
-  const openChat = useRef("");
-  const setOpenChat = useCallback((id: string) => { openChat.current = id; }, []);
+  const openChats = useRef(new Map<string, number>());
+  const registerOpenChat = useCallback((id: string) => {
+    if (!id) return () => {};
+    openChats.current.set(id, (openChats.current.get(id) ?? 0) + 1);
+    return () => {
+      const remaining = (openChats.current.get(id) ?? 1) - 1;
+      if (remaining) openChats.current.set(id, remaining);
+      else openChats.current.delete(id);
+    };
+  }, []);
   const pollNow = useRef<() => void>(() => {});
   const refreshNotices = useCallback(() => pollNow.current(), []);
+  const chatSummariesEnabled = useRef(false);
+  const setChatSummariesEnabled = useCallback((enabled: boolean) => {
+    if (chatSummariesEnabled.current === enabled) return;
+    chatSummariesEnabled.current = enabled;
+    if (enabled) refreshNotices();
+  }, [refreshNotices]);
   const audio = useRef<AudioContext | null>(null);
   const audioAttempt = useRef(false);
   const feedRevision = useRef(0);
@@ -96,7 +110,7 @@ function StudentFeed({ userId, children }: { userId: string; children: ReactNode
       running = true;
       const revision = feedRevision.current;
       try {
-        const summary = currentLocation.current.pathname === "/dashboard" ? api<{ conversations: ChatSummary[]; unread: number }>("/chat/summaries", { signal: controller.signal })
+        const summary = (currentLocation.current.pathname === "/dashboard" || chatSummariesEnabled.current) ? api<{ conversations: ChatSummary[]; unread: number }>("/chat/summaries", { signal: controller.signal })
           .then(result => {
             if (!isCurrent()) return;
             if (!Array.isArray(result.conversations)) { setChatError(true); return; }
@@ -116,7 +130,7 @@ function StudentFeed({ userId, children }: { userId: string; children: ReactNode
         const recentToasts = () => (saved(key + ":recent-toasts") || "").split(",");
         const offered = feed.events.find(event => !event.read && !previous.has(event.id)
           && Date.now() - Date.parse(event.at) < 60_000
-          && !(event.kind === "message" && currentLocation.current.pathname === "/chat" && event.swapId === openChat.current)
+          && !(event.kind === "message" && event.swapId && openChats.current.has(event.swapId))
           && !recentToasts().includes(event.id));
         if (!offered || currentLocation.current.pathname === "/notification") return;
         const deliver = () => {
@@ -174,7 +188,7 @@ function StudentFeed({ userId, children }: { userId: string; children: ReactNode
   }
   const Icon = toast?.kind === "message" ? MessageSquare : Bell;
   return <Notices.Provider value={{ events: activity, unread, conversations: chat.conversations, chatUnread: chat.unread,
-    sound, toggleSound, manage, error, loading, loadingChats, chatError, refreshNotices, setOpenChat }}>
+    sound, toggleSound, manage, error, loading, loadingChats, chatError, refreshNotices, registerOpenChat, setChatSummariesEnabled }}>
     {children}
     {toast && <aside className="fixed z-40 right-3 top-[calc(5rem+env(safe-area-inset-top))] w-[min(22rem,calc(100%-1.5rem))] rounded-xl border border-blue-200 bg-white p-3 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-white" aria-label="New notification">
       <div className="flex items-start gap-2">

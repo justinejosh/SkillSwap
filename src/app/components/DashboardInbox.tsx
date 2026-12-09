@@ -1,7 +1,8 @@
 import { Bell, MessageSquare } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "react-router";
 import { activityTime, NotificationActivity } from "./NotificationActivity";
+import { useChatWorkspace } from "./ChatWorkspaceContext";
 import { useStudentNotices } from "./StudentNotifications";
 import { Button } from "./ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
@@ -11,6 +12,8 @@ export type InboxPanel = "chat" | "activity" | null;
 
 export function DashboardInbox({ open, setOpen }: { open: InboxPanel; setOpen: (panel: InboxPanel) => void }) {
   const { unread, conversations, chatUnread, loadingChats, chatError } = useStudentNotices();
+  const workspace = useChatWorkspace();
+  const openedFloating = useRef(false);
   const [search, setSearch] = useState("");
   const [onlyUnread, setOnlyUnread] = useState(false);
   const shown = conversations.filter(entry => (!onlyUnread || entry.unread > 0) && entry.partner.name.toLowerCase().includes(search.trim().toLowerCase()));
@@ -20,7 +23,7 @@ export function DashboardInbox({ open, setOpen }: { open: InboxPanel; setOpen: (
   ];
 
   return items.map(({ kind, title, heading, count, icon: Icon }) => <Popover key={kind} open={open === kind} onOpenChange={next => {
-    if (next) setOpen(kind);
+    if (next) { openedFloating.current = false; setOpen(kind); }
     else if (open === kind) setOpen(null);
   }}>
     <PopoverTrigger asChild>
@@ -33,6 +36,7 @@ export function DashboardInbox({ open, setOpen }: { open: InboxPanel; setOpen: (
     </PopoverTrigger>
     <PopoverContent align="end" sideOffset={8} collisionPadding={12} aria-label={heading}
       className="w-[min(23rem,calc(100vw-1.5rem))] flex max-h-[min(var(--radix-popover-content-available-height),76dvh,38rem)] flex-col overflow-hidden rounded-2xl bg-white dark:bg-slate-900"
+      onCloseAutoFocus={event => { if (openedFloating.current) event.preventDefault(); }}
       onKeyDown={event => {
         if (event.key === "Escape" && !event.defaultPrevented && event.currentTarget.contains(event.target as Node)) {
           event.preventDefault(); setOpen(null);
@@ -55,7 +59,13 @@ export function DashboardInbox({ open, setOpen }: { open: InboxPanel; setOpen: (
           {shown.map(entry => <li key={entry.swapId}>
             <Link
               to={`/chat?partnerId=${encodeURIComponent(entry.partner.id)}&swapId=${encodeURIComponent(entry.swapId)}`}
-              onClick={() => setOpen(null)}
+              onClick={event => {
+                setOpen(null);
+                if (!workspace || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                event.preventDefault();
+                openedFloating.current = true;
+                workspace.openChat(entry);
+              }}
               className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-2 focus-visible:outline-2">
               <PersonAvatar className="size-9" name={entry.partner.name} src={entry.partner.avatarUrl} />
               <span className="min-w-0 flex-1">

@@ -7,6 +7,7 @@ import AccountRecoveryPage from "@/app/pages/AccountRecoveryPage";
 import ResetPasswordPage from "@/app/pages/ResetPasswordPage";
 import IntegrityAdminPage from "@/app/pages/IntegrityAdminPage";
 import { Outlet, createBrowserRouter } from "react-router";
+import { ChatWorkspace } from "./components/ChatWorkspace";
 import { StudentNotifications } from "./components/StudentNotifications";
 import { publicPaths, ThemeSync } from "./lib/theme";
 import { SkillSwapPractice } from "./components/SkillSwapPractice";
@@ -266,5 +267,5 @@ const routes = [
 // Existing child guards enforce their original roles using this verified context.
 export const router = createBrowserRouter([{ element: <><ThemeSync /><Outlet /></>, children: [
   ...routes.filter(route => publicPaths.has(route.path)),
-  { element: <AuthGuard><StudentNotifications><Outlet /></StudentNotifications></AuthGuard>, children: routes.filter(route => !publicPaths.has(route.path)) },
+  { element: <AuthGuard><StudentNotifications><ChatWorkspace><Outlet /></ChatWorkspace></StudentNotifications></AuthGuard>, children: routes.filter(route => !publicPaths.has(route.path)) },
 ] }]);
