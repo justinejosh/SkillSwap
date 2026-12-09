@@ -268,27 +268,64 @@ test("KnoxHub restores filters and directory scroll after opening a student prof
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(top);
 });
 
-test("KnoxHub skill cards wrap long titles and distinguish unavailable counts from zero", async ({ page }, info) => {
-  await mockDiscovery(page, "dark", [], false);
-  await page.route("**/api/matches/hub?**", route => route.fulfill({ json: {
-    listings: [],
-    skillTrends: [
-      { key: "long", name: longSkill.name, category: "technology", offered: null, wanted: 1, total: 1 },
-      { key: "sql", name: sql.name, category: "technology", offered: 0, wanted: 1, total: 1 },
-    ],
-  } }));
-  await page.goto("/knox-hub");
-  const unknown = page.getByRole("button", { name: new RegExp(longSkill.name) });
-  await expect(unknown).toContainText("Mentor count unavailable");
-  await expect(unknown).toContainText("Demand unavailable");
-  await expect(page.getByRole("button", { name: /SQL Fundamentals/ })).toContainText("0 mentors");
-  for (const width of [320, 430, 820, 1440]) {
-    await page.setViewportSize({ width, height: 740 });
-    await expect(unknown).toBeVisible();
-    expect(await unknown.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-    if (width === 320) await page.screenshot({ path: info.outputPath("skill-cards-320.png") });
-  }
-});
+for (const theme of ["light", "dark"]) {
+  test(`KnoxHub skill cards wrap long titles and distinguish unavailable counts from zero in ${theme}`, async ({ page }, info) => {
+    await mockDiscovery(page, theme, [], false);
+    const skills = [
+      { ...longSkill, id: "long", offered: null, wanted: 1 },
+      { ...sql, offered: 0, wanted: 1 },
+      { ...sql, id: "surplus", name: "Drawing", category: "arts", offered: 2, wanted: 1 },
+      { ...sql, id: "demand", name: "Web Design", offered: 1, wanted: 2 },
+      { ...sql, id: "balanced", name: "Music Theory", category: "arts", offered: 1, wanted: 1 },
+      { ...english, id: "unknown-demand", name: "Creative Writing", offered: 0, wanted: null },
+    ];
+    const listings = skills.flatMap(({ offered, wanted, ...skill }) => [
+      ...Array.from({ length: offered ?? 0 }, (_, index) => ({
+        ...general, id: `${skill.id}-mentor-${index}`, offeredSkills: [skill], wantedSkills: [],
+      })),
+      ...Array.from({ length: wanted ?? 0 }, (_, index) => ({
+        ...general, id: `${skill.id}-learner-${index}`, offeredSkills: [], wantedSkills: [skill],
+      })),
+    ]);
+    await page.route("**/api/matches/hub?**", route => route.fulfill({ json: {
+      listings,
+      skillTrends: skills.map(({ id, name, category, offered, wanted }) => ({
+        key: id, name, category, offered, wanted, total: (offered ?? 0) + (wanted ?? 0),
+      })),
+    } }));
+    await page.goto("/knox-hub");
+    const unknown = page.getByRole("button", { name: new RegExp(longSkill.name) });
+    const sqlCard = page.getByRole("button", { name: /SQL Fundamentals/ });
+    const balanced = page.getByRole("button", { name: /Music Theory/ });
+    const unknownDemand = page.getByRole("button", { name: /Creative Writing/ });
+    await expect(unknown).toContainText("Mentor count unavailable");
+    await expect(unknown).toContainText("Demand unavailable");
+    await expect(sqlCard).toContainText("0 mentors");
+    await expect(sqlCard).toContainText("Mentors needed");
+    await expect(balanced).toContainText("Balanced");
+    await expect(balanced).toContainText("1 learner");
+    await expect(balanced).toContainText("1 mentor");
+    await expect(unknownDemand).toContainText("Learner count unavailable");
+    await expect(unknownDemand).toContainText("0 mentors");
+    const drawing = page.getByRole("button", { name: /Drawing/ });
+    await expect(drawing).toContainText("Mentors available");
+    await expect(drawing).toContainText("2 mentors");
+    await expect(page.getByRole("button", { name: /Web Design/ })).toContainText("High Demand");
+    for (const width of [320, 430, 820, 1440]) {
+      await page.setViewportSize({ width, height: 740 });
+      await expect(unknown).toBeVisible();
+      expect(await unknown.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      if (width === 320 || width === 1440) {
+        await page.screenshot({ fullPage: true, path: info.outputPath(`skill-cards-${theme}-${width}.png`) });
+      }
+    }
+    await unknown.focus();
+    await expect(unknown).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(unknown).toHaveAttribute("aria-pressed", "true");
+  });
+}
 
 test("KnoxHub keeps viewport alignment as a recommendation adds a vertical scrollbar", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "Classic scrollbar measurement requires a desktop viewport");

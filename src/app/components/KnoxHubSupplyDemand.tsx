@@ -1,8 +1,6 @@
 import { useMemo, type RefObject } from "react";
 import { peerIsReciprocal, type PeerMatch } from "./MatchCard";
 import {
-  GraduationCap,
-  BookOpen,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -85,15 +83,15 @@ function peopleLabel(count: number | null, noun: "mentor" | "learner") {
 function getSupplyDemandStatus(offered: number | null, wanted: number | null) {
   if (offered === null || wanted === null) return {
     key: "unavailable", label: "Demand unavailable",
-    badgeClassName: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
+    statusClassName: "text-slate-700 dark:text-slate-200",
     cardClassName: "bg-slate-50 border-slate-200 dark:bg-slate-800 dark:border-slate-700",
   };
   if (offered === 0 && wanted > 0) {
     return {
       key: "needs_mentors" as SupplyStatusKey,
       label: "Mentors needed",
-      badgeClassName:
-        "bg-white/90 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-300/90 dark:border-amber-800/60",
+      statusClassName:
+        "text-amber-900 dark:text-amber-300",
       cardClassName:
         "bg-[#F4D7B8]/40 dark:bg-amber-950/25 border-amber-200/90 dark:border-amber-800/50 hover:bg-[#F4D7B8]/65 dark:hover:bg-amber-950/40",
     };
@@ -102,8 +100,8 @@ function getSupplyDemandStatus(offered: number | null, wanted: number | null) {
     return {
       key: "high_demand" as SupplyStatusKey,
       label: "High Demand",
-      badgeClassName:
-        "bg-white/90 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 border-[#B7D29A] dark:border-emerald-800/60",
+      statusClassName:
+        "text-emerald-900 dark:text-emerald-300",
       cardClassName:
         "bg-[#CFE8B6]/45 dark:bg-emerald-950/25 border-[#B7D29A] dark:border-emerald-800/50 hover:bg-[#CFE8B6]/70 dark:hover:bg-emerald-950/40",
     };
@@ -112,8 +110,8 @@ function getSupplyDemandStatus(offered: number | null, wanted: number | null) {
     return {
       key: "mentors_available" as SupplyStatusKey,
       label: "Mentors available",
-      badgeClassName:
-        "bg-white/90 dark:bg-blue-950/60 text-blue-800 dark:text-blue-300 border-[#BDE0FE] dark:border-blue-800/60",
+      statusClassName:
+        "text-blue-800 dark:text-blue-300",
       cardClassName:
         "bg-[#D1E8FC]/45 dark:bg-blue-950/25 border-[#BDE0FE] dark:border-blue-800/50 hover:bg-[#D1E8FC]/70 dark:hover:bg-blue-950/40",
     };
@@ -121,8 +119,8 @@ function getSupplyDemandStatus(offered: number | null, wanted: number | null) {
   return {
     key: "balanced" as SupplyStatusKey,
     label: "Balanced",
-    badgeClassName:
-      "bg-slate-100/90 dark:bg-slate-800/80 text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-700",
+    statusClassName:
+      "text-slate-700 dark:text-slate-300",
     cardClassName:
       "bg-slate-50/70 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-800 hover:bg-white dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700",
   };
@@ -427,42 +425,37 @@ export function KnoxHubSupplyDemand({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => onSelectSkill(isSelected ? null : item.name)}
-                className={`flex min-w-0 cursor-pointer flex-col items-start justify-between gap-1 rounded-xl border px-3 py-2 text-left sm:gap-1.5 sm:p-2.5 shadow-2xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300 ${
+                className={`flex min-w-0 cursor-pointer flex-col items-start justify-between gap-1 rounded-xl border px-3.5 py-3 text-left shadow-2xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300 ${
                   isSelected
                     ? "bg-[#D1E8FC]/80 dark:bg-blue-950/50 border-blue-500 dark:border-blue-400 ring-2 ring-blue-500/25"
                     : status.cardClassName
                 }`}
               >
-                <span className="text-sm font-bold leading-snug text-slate-900 [overflow-wrap:anywhere] dark:text-white">{item.name}</span>
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="text-xs font-semibold capitalize text-slate-700 dark:text-slate-300">{item.category}</span>
-                    <span
-                      className={`rounded-full border px-2 text-xs font-semibold ${status.badgeClassName}`}
-                    >
-                      {status.label}
-                    </span>
+                <span className="flex w-full min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs [overflow-wrap:anywhere]">
+                  <span className="font-medium capitalize text-slate-600 dark:text-slate-300">{item.category}</span>
+                  <span className={`font-medium ${status.statusClassName}`}>{status.label}</span>
                 </span>
-
-                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="text-sm font-bold leading-snug text-slate-900 [overflow-wrap:anywhere] dark:text-white">
+                  {item.name}
+                </span>
+                <span className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
                   <span
-                    className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                    className={`text-xs font-semibold ${
                       mentors !== null && mentors > 0
-                        ? "text-blue-800 dark:text-blue-300"
+                        ? "text-blue-700 dark:text-blue-300"
                         : "text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    <GraduationCap className="size-3.5 shrink-0" aria-hidden="true" />
                     {peopleLabel(mentors, "mentor")}
                   </span>
 
                   <span
-                    className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                    className={`text-xs font-semibold ${
                       learners !== null && learners > 0
-                        ? "text-emerald-800 dark:text-emerald-300"
+                        ? "text-emerald-700 dark:text-emerald-300"
                         : "text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />
                     {peopleLabel(learners, "learner")}
                   </span>
                 </span>
