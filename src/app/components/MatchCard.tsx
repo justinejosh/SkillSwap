@@ -286,7 +286,7 @@ export function MatchCard({
       <div className="flex min-w-0 items-start gap-3">
         <PersonAvatar name={peer.name} src={peer.avatarUrl} className="size-11 shrink-0 text-sm" />
         <div className="min-w-0 flex-1">
-          <h3 className="[overflow-wrap:anywhere] text-base font-semibold text-slate-900 dark:text-white">{peer.name}</h3>
+          <h3 className="[overflow-wrap:anywhere] text-base font-semibold text-slate-900 dark:text-white sm:min-h-[var(--match-name-height,0px)]"><span data-match-name={isReciprocal || undefined} className="block">{peer.name}</span></h3>
           {isReciprocal && (
             <p className="mt-0.5 text-xs font-medium text-slate-600 dark:text-slate-400">
               {peer.matchScore === null ? "Not yet ranked" : <>
@@ -294,21 +294,23 @@ export function MatchCard({
               </>}
             </p>
           )}
-          {skillLines.length > 0 && (
-            <div className="mt-1.5 space-y-1 text-xs">
-              {skillLines.map((line) => (
-                <p
-                  key={`${line.prefix}-${line.skillName}`}
-                  title={`${line.prefix}: ${line.skillName}`}
-                  className={`min-w-0 [overflow-wrap:anywhere] ${getSkillTextClass(line.prefix)}`}
-                >
-                  <span className="font-semibold">{line.prefix}: </span>
-                  <span className="font-medium">{line.skillName}</span>
-                  {line.extraCount > 0 && (
-                    <span className="ml-1">+{line.extraCount}</span>
-                  )}
-                </p>
-              ))}
+          {(skillLines.length > 0 || isReciprocal) && (
+            <div className="mt-1.5 sm:min-h-[var(--match-skills-height,0px)]">
+              <div data-match-skills={isReciprocal || undefined} className="space-y-1 text-xs">
+                {skillLines.map((line) => (
+                  <p
+                    key={`${line.prefix}-${line.skillName}`}
+                    title={`${line.prefix}: ${line.skillName}`}
+                    className={`min-w-0 [overflow-wrap:anywhere] ${getSkillTextClass(line.prefix)}`}
+                  >
+                    <span className="font-semibold">{line.prefix}: </span>
+                    <span className="font-medium">{line.skillName}</span>
+                    {line.extraCount > 0 && (
+                      <span className="ml-1">+{line.extraCount}</span>
+                    )}
+                  </p>
+                ))}
+              </div>
             </div>
           )}
         </div>

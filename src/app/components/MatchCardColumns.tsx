@@ -15,7 +15,16 @@ export function MatchCardColumns({
     if (!root || typeof ResizeObserver === "undefined") return;
     const cards = Array.from(root.children) as HTMLElement[];
 
+    const nameRows = cards.map(card => card.querySelector<HTMLElement>("[data-match-name]"));
+    const skillRows = cards.map(card => card.querySelector<HTMLElement>("[data-match-skills]"));
     const positionCards = () => {
+      for (const [rows, property] of [[nameRows, "--match-name-height"], [skillRows, "--match-skills-height"]] as const) {
+        const heights = rows.map(row => row?.getBoundingClientRect().height ?? 0);
+        cards.forEach((card, index) => {
+          const neighbor = index % 2 === 0 ? index + 1 : index - 1;
+          card.style.setProperty(property, `${Math.max(heights[index], heights[neighbor] ?? 0)}px`);
+        });
+      }
       const computedGap = Number.parseFloat(getComputedStyle(root).rowGap);
       const gap = Number.isFinite(computedGap) ? computedGap : 16;
       const bottoms = [0, 0];
@@ -47,7 +56,8 @@ export function MatchCardColumns({
     positionCards();
     root.dataset.packed = "true";
     const observer = new ResizeObserver(positionCards);
-    cards.forEach((card) => observer.observe(card));
+    cards.forEach(card => observer.observe(card));
+    for (const row of [...nameRows, ...skillRows]) if (row) observer.observe(row);
     return () => observer.disconnect();
   }, [children, preserveVisualOrder]);
 

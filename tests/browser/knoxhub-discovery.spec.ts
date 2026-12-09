@@ -513,3 +513,40 @@ test("skill selection during a listings refresh waits and reaches the error stat
     expect(await countScrolls()).toBe(1);
   } finally { hold.resolve("Synthetic listings unavailable"); }
 });
+
+for (const theme of ["light", "dark"]) test(`recommendation pairs align long and short records in ${theme}`, async ({ page }, info) => {
+  const long = {
+    ...ranked, id: "long-ranked",
+    name: "Synthetic Student With A Long Name That Wraps Across Several Words In The Recommendation Directory",
+    matchingOfferedSkills: [{ ...python, name: "Advanced Spreadsheet Cleaning, Comparative Reporting, Data Visualization, and Document Formatting" }],
+  };
+  const longUnranked = { ...unranked, id: "long-unranked", name: long.name + " Without Rating", matchingOfferedSkills: long.matchingOfferedSkills };
+  await mockDiscovery(page, theme, [ranked, long, unranked, longUnranked], false);
+  await page.goto("/knox-hub");
+  const card = (name: string) => page.getByRole("article", { name: `${name} compatible match`, exact: true });
+  for (const width of [1440, 820, 390, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const peers of [[ranked, long], [unranked, longUnranked]]) {
+      const first = card(peers[0].name), second = card(peers[1].name);
+      await expect(first.getByRole("link", { name: "View Profile" })).toBeVisible();
+      await expect(second.getByRole("button", { name: "Request Swap" })).toBeVisible();
+      if (width >= 820) {
+        const verticalOffset = async (target: typeof first, button = true) => {
+          const anchor = button ? target.getByRole("button", { name: "Request Swap" }) : target.getByText(/^(Recommendation Score:|Not yet ranked)/);
+          return (await anchor.boundingBox())!.y - (await target.boundingBox())!.y;
+        };
+        await expect.poll(async () => Math.abs(await verticalOffset(first) - await verticalOffset(second))).toBeLessThan(1);
+        await expect.poll(async () => Math.abs(await verticalOffset(first, false) - await verticalOffset(second, false))).toBeLessThan(1);
+        expect(Math.abs((await first.boundingBox())!.height - (await second.boundingBox())!.height)).toBeLessThan(1);
+      }
+      expect(await second.evaluate(element => element.scrollWidth <= element.clientWidth + 1)).toBe(true);
+    }
+    if (width === 1440 || width === 390) await page.screenshot({ fullPage: true, path: info.outputPath(`recommendation-pairs-${theme}-${width}.png`) });
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const partner = card(long.name);
+  const collapsedHeight = (await partner.boundingBox())!.height;
+  await card(ranked.name).getByRole("button", { name: "Why this recommendation?" }).click();
+  await expect(card(ranked.name).getByRole("button", { name: "Hide recommendation details" })).toHaveAttribute("aria-expanded", "true");
+  expect((await partner.boundingBox())!.height).toBeCloseTo(collapsedHeight, 0);
+});
