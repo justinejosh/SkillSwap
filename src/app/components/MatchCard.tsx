@@ -6,6 +6,7 @@ import { PersonAvatar } from "@/app/components/ui/avatar";
 import { AssessmentTier } from "./AssessmentBadge";
 import { studentMessage, unrankedExplanation } from "@/app/lib/studentCopy";
 import { useVerifiedUser } from "./AuthGuard";
+
 export interface PeerMatch {
   id: string;
   name: string;
@@ -27,9 +28,11 @@ export interface PeerMatch {
     missing: string[];
   } | null;
 }
+
 export function peerIsReciprocal(peer: PeerMatch) {
   return peer.isReciprocal ?? Boolean(peer.matchingOfferedSkills?.length && peer.matchingWantedSkills?.length);
 }
+
 function getSkillPills(
   peer: PeerMatch,
   rawQuery: string | null | undefined,
@@ -63,8 +66,6 @@ function getSkillPills(
           prefix: "Teaches",
           skillName: offeredMatches[0].name,
           extraCount: totalMatches - 1,
-          className:
-            "bg-blue-50/90 text-blue-700 border-blue-200/80 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/50",
         },
       ];
     }
@@ -74,8 +75,6 @@ function getSkillPills(
         prefix: "Wants to learn",
         skillName: wantedMatches[0].name,
         extraCount: totalMatches - 1,
-        className:
-          "bg-emerald-50/90 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50",
       },
     ];
   }
@@ -86,7 +85,6 @@ function getSkillPills(
       prefix: string;
       skillName: string;
       extraCount: number;
-      className: string;
     }[] = [];
 
     const mutualOffered = (mode === "matches" ? peer.matchingOfferedSkills : peer.offeredSkills) ?? [];
@@ -97,8 +95,6 @@ function getSkillPills(
         prefix: "Teaches",
         skillName: mutualOffered[0].name,
         extraCount: mutualOffered.length - 1,
-        className:
-          "bg-blue-50/90 text-blue-700 border-blue-200/80 dark:bg-blue-950/40 dark:text-blue-300 dark:border-blue-800/50",
       });
     }
 
@@ -107,14 +103,18 @@ function getSkillPills(
         prefix: "Wants to learn",
         skillName: mutualWanted[0].name,
         extraCount: mutualWanted.length - 1,
-        className:
-          "bg-emerald-50/90 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/40 dark:text-emerald-300 dark:border-emerald-800/50",
       });
     }
 
     return pills;
   }
+}
 
+function getSkillRowClass(prefix: string) {
+  const isLearning = prefix === "You learn" || prefix === "Wants to learn";
+  return isLearning
+    ? "border-l-2 border-blue-600 bg-[#D1E8FC]/45 text-blue-950 dark:border-blue-400 dark:bg-blue-950/45 dark:text-blue-200"
+    : "border-l-2 border-emerald-600 bg-[#CFE8B6]/50 text-emerald-950 dark:border-emerald-400 dark:bg-emerald-950/45 dark:text-emerald-200";
 }
 
 const formatPoints = new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format;
@@ -244,19 +244,24 @@ export function MatchCard({
 }) {
   const isReciprocal = peerIsReciprocal(peer);
   const viewer = useVerifiedUser();
-  const skillPills = isReciprocal
+  const skillRows = isReciprocal
     ? [
-      { prefix: "You learn", skills: peer.matchingOfferedSkills, className: "border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-300" },
-      { prefix: "You teach", skills: peer.matchingWantedSkills, className: "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" },
-    ].flatMap(({ prefix, skills, className }) => {
+      { prefix: "You learn", skills: peer.matchingOfferedSkills },
+      { prefix: "You teach", skills: peer.matchingWantedSkills },
+    ].flatMap(({ prefix, skills }) => {
       if (!skills?.length) return [];
       const query = skillFilter?.trim().toLowerCase();
       const first = (query && skills.find(skill => skill.name.toLowerCase().includes(query))) || skills[0];
-      return [{ prefix, className, skillName: first.name, extraCount: skills.length - 1 }];
+      return [{ prefix, skillName: first.name, extraCount: skills.length - 1 }];
     })
     : getSkillPills(peer, skillFilter, mode);
   const [expanded, setExpanded] = useState(initiallyExpanded);
-  const profileStyle = "inline-flex min-h-11 items-center rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/50";
+  const profileStyle =
+    "inline-flex min-h-11 items-center rounded-lg border border-blue-200 bg-white/85 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:bg-slate-900/80 dark:text-blue-300 dark:hover:bg-slate-900";
+  const rankLabel =
+    peer.matchScore === null
+      ? "Not yet ranked"
+      : `Recommendation Score: ${formatPoints(peer.matchScore)}/100`;
   const listId = useId();
   const disclosure = isReciprocal
     ? expanded ? "Hide recommendation details" : "Why this recommendation?"
@@ -280,25 +285,42 @@ export function MatchCard({
   return (
     <article
       aria-label={`${peer.name} ${isReciprocal ? "compatible match" : "student profile"}`}
-      className="@container rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm transition hover:border-blue-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-500/60"
+      className="@container rounded-2xl border border-[#BDE0FE]/80 bg-[#D1E8FC]/25 p-4 text-slate-900 shadow-2xs transition hover:border-blue-400/70 hover:bg-[#D1E8FC]/40 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-500/60"
     >
       <div className="flex min-w-0 items-start gap-3">
-          <PersonAvatar name={peer.name} src={peer.avatarUrl} className="size-11 text-sm" />
-          <div className="min-w-0">
-            <h3 className="[overflow-wrap:anywhere] text-base font-semibold text-slate-900 dark:text-white">{peer.name}</h3>
-            <div className="mt-1 flex flex-wrap items-center gap-1.5">
-              {isReciprocal && <span className="inline-flex max-w-full rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-blue-800 dark:bg-blue-950 dark:text-blue-200">
-                {peer.matchScore === null ? "Not yet ranked" : `Recommendation Score: ${formatPoints(peer.matchScore)}/100`}
-              </span>}
-              {skillPills.map(pill => (
-                <span key={`${pill.prefix}-${pill.skillName}`} title={`${pill.prefix}: ${pill.skillName}`} className={`inline-flex max-w-full flex-wrap items-center gap-x-1 rounded-xl border px-2.5 py-0.5 text-xs font-semibold ${pill.className}`}>
-                  <span className="opacity-80">{pill.prefix}:</span>
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{pill.skillName}</span>
-                  {pill.extraCount > 0 && <span className="shrink-0 opacity-75">+{pill.extraCount}</span>}
-                </span>
+        <PersonAvatar name={peer.name} src={peer.avatarUrl} className="size-11 shrink-0 text-sm" />
+        <div className="min-w-0 flex-1">
+          <h3 className="text-base font-semibold text-slate-900 [overflow-wrap:anywhere] dark:text-white">
+            {peer.name}
+          </h3>
+          {isReciprocal && (
+            <p className="mt-0.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+              {rankLabel}
+            </p>
+          )}
+
+          {skillRows.length > 0 && (
+            <div className="mt-2.5 space-y-1.5">
+              {skillRows.map((row) => (
+                <div
+                  key={`${row.prefix}-${row.skillName}`}
+                  title={`${row.prefix}: ${row.skillName}`}
+                  className={`flex min-w-0 items-baseline justify-between gap-2 rounded-r-lg px-2.5 py-1.5 text-xs ${getSkillRowClass(row.prefix)}`}
+                >
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
+                    <span className="font-semibold opacity-80">{row.prefix}: </span>
+                    <span className="font-semibold">{row.skillName}</span>
+                  </div>
+                  {row.extraCount > 0 && (
+                    <span className="shrink-0 text-[11px] font-semibold opacity-75">
+                      +{row.extraCount}
+                    </span>
+                  )}
+                </div>
               ))}
             </div>
-          </div>
+          )}
+        </div>
       </div>
       {isReciprocal && actions}
       <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => {
