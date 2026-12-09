@@ -1,8 +1,6 @@
 import { useMemo, type RefObject } from "react";
 import { peerIsReciprocal, type PeerMatch } from "./MatchCard";
 import {
-  GraduationCap,
-  BookOpen,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
@@ -427,42 +425,36 @@ export function KnoxHubSupplyDemand({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => onSelectSkill(isSelected ? null : item.name)}
-                className={`flex min-w-0 cursor-pointer flex-col items-start justify-between gap-1 rounded-xl border px-3 py-2 text-left sm:gap-1.5 sm:p-2.5 shadow-2xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300 ${
+                className={`flex min-w-0 cursor-pointer flex-col items-start justify-between gap-1 rounded-xl border px-3.5 py-3 text-left shadow-2xs transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300 ${
                   isSelected
                     ? "bg-[#D1E8FC]/80 dark:bg-blue-950/50 border-blue-500 dark:border-blue-400 ring-2 ring-blue-500/25"
                     : status.cardClassName
                 }`}
               >
-                <span className="text-sm font-bold leading-snug text-slate-900 [overflow-wrap:anywhere] dark:text-white">{item.name}</span>
-                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="text-xs font-semibold capitalize text-slate-700 dark:text-slate-300">{item.category}</span>
-                    <span
-                      className={`rounded-full border px-2 text-xs font-semibold ${status.badgeClassName}`}
-                    >
-                      {status.label}
-                    </span>
+                <span className="text-xs font-medium capitalize text-slate-600 dark:text-slate-300">
+                  {item.category}
                 </span>
-
-                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                <span className="text-sm font-bold leading-snug text-slate-900 [overflow-wrap:anywhere] dark:text-white">
+                  {item.name}
+                </span>
+                <span className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1">
                   <span
-                    className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                    className={`text-xs font-semibold ${
                       mentors !== null && mentors > 0
-                        ? "text-blue-800 dark:text-blue-300"
+                        ? "text-blue-700 dark:text-blue-300"
                         : "text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    <GraduationCap className="size-3.5 shrink-0" aria-hidden="true" />
                     {peopleLabel(mentors, "mentor")}
                   </span>
 
                   <span
-                    className={`inline-flex items-center gap-1 text-xs font-semibold ${
+                    className={`text-xs font-semibold ${
                       learners !== null && learners > 0
-                        ? "text-emerald-800 dark:text-emerald-300"
+                        ? "text-emerald-700 dark:text-emerald-300"
                         : "text-slate-600 dark:text-slate-300"
                     }`}
                   >
-                    <BookOpen className="size-3.5 shrink-0" aria-hidden="true" />
                     {peopleLabel(learners, "learner")}
                   </span>
                 </span>
