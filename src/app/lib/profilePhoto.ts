@@ -1,10 +1,11 @@
 const maxPhotoBytes = 5 * 1024 * 1024;
 const invalidPhoto = "Choose a valid JPG, PNG or WebP image.";
 
-export async function previewProfilePhoto(file: File): Promise<string> {
+export async function previewProfilePhoto(file: File): Promise<{ url: string; bytes: ArrayBuffer }> {
   if (file.size > maxPhotoBytes) throw new Error("Choose a photo no larger than 5 MB.");
 
-  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const bytes = await file.arrayBuffer();
+  const header = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 12));
   const startsWith = (signature: number[], offset = 0) =>
     signature.every((byte, index) => header[offset + index] === byte);
   const mime = startsWith([255, 216, 255]) ? "image/jpeg"
@@ -27,7 +28,7 @@ export async function previewProfilePhoto(file: File): Promise<string> {
     const context = canvas.getContext("2d");
     if (!context) throw new Error("This photo could not be previewed. Try another image.");
     context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    return canvas.toDataURL("image/webp", 0.82);
+    return { url: canvas.toDataURL("image/webp", 0.82), bytes };
   } finally {
     bitmap.close();
   }

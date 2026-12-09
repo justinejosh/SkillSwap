@@ -60,7 +60,7 @@ export default function ProfilePage() {
   const [profileNotice, setProfileNotice] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [photoOpen, setPhotoOpen] = useState(false);
-  const [photoDraft, setPhotoDraft] = useState<{ url: string; file?: File; save?: () => Promise<{ avatarUrl: string }> } | null>(null);
+  const [photoDraft, setPhotoDraft] = useState<{ url: string; bytes?: ArrayBuffer; save?: () => Promise<{ avatarUrl: string }> } | null>(null);
   const photoSaving = useRef(false);
 
   function changePhotoDialog(open: boolean) {
@@ -158,11 +158,11 @@ export default function ProfilePage() {
       if (photoDraft.save) {
         const result = await photoDraft.save();
         showSavedPhoto(result.avatarUrl);
-      } else if (photoDraft.file) {
+      } else if (photoDraft.bytes) {
         const result = await api<{ avatarUrl: string }>("/profile/photo", {
           method: "POST",
           headers: { "Content-Type": "application/octet-stream" },
-          body: photoDraft.file,
+          body: photoDraft.bytes,
         });
         showSavedPhoto(result.avatarUrl);
       } else {
@@ -189,7 +189,7 @@ export default function ProfilePage() {
     setPhotoNotice("");
     setPhotoDraft(null);
     try {
-      setPhotoDraft({ url: await previewProfilePhoto(file), file });
+      setPhotoDraft(await previewProfilePhoto(file));
     } catch (error) {
       setPhotoError(error instanceof Error ? error.message : "This photo could not be opened. Choose another image.");
     } finally {
