@@ -110,11 +110,11 @@ function getSkillLines(
   }
 }
 
-function getSkillPrefixClass(prefix: string) {
+function getSkillTextClass(prefix: string) {
   const isLearning = prefix === "You learn" || prefix === "Wants to learn";
   return isLearning
     ? "text-blue-700 dark:text-blue-300"
-    : "text-emerald-700 dark:text-emerald-400";
+    : "text-emerald-800 dark:text-emerald-300";
 }
 
 const formatPoints = new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format;
@@ -258,16 +258,12 @@ export function MatchCard({
   const [expanded, setExpanded] = useState(initiallyExpanded);
   const profileStyle =
     "inline-flex min-h-11 items-center rounded-lg border border-blue-200 bg-white/85 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:bg-slate-900/80 dark:text-blue-300 dark:hover:bg-slate-900";
-  const rankLabel =
-    peer.matchScore === null
-      ? "Not yet ranked"
-      : `Recommendation Score: ${formatPoints(peer.matchScore)}/100`;
   const listId = useId();
   const disclosure = isReciprocal
     ? expanded ? "Hide recommendation details" : "Why this recommendation?"
     : expanded ? "Hide details" : "View Details";
   const actions = (
-    <div className="mt-3 flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       {onViewProfile ? (
         <button type="button" onClick={onViewProfile} className={profileStyle}>View Profile</button>
       ) : (
@@ -293,7 +289,9 @@ export function MatchCard({
           <h3 className="[overflow-wrap:anywhere] text-base font-semibold text-slate-900 dark:text-white">{peer.name}</h3>
           {isReciprocal && (
             <p className="mt-0.5 text-xs font-medium text-slate-600 dark:text-slate-400">
-              {rankLabel}
+              {peer.matchScore === null ? "Not yet ranked" : <>
+                Recommendation Score: <span className="font-semibold text-blue-800 dark:text-blue-300">{formatPoints(peer.matchScore)}/100</span>
+              </>}
             </p>
           )}
           {skillLines.length > 0 && (
@@ -302,12 +300,12 @@ export function MatchCard({
                 <p
                   key={`${line.prefix}-${line.skillName}`}
                   title={`${line.prefix}: ${line.skillName}`}
-                  className="min-w-0 [overflow-wrap:anywhere] text-slate-700 dark:text-slate-300"
+                  className={`min-w-0 [overflow-wrap:anywhere] ${getSkillTextClass(line.prefix)}`}
                 >
-                  <span className={`font-semibold ${getSkillPrefixClass(line.prefix)}`}>{line.prefix}: </span>
-                  <span className="font-medium text-slate-800 dark:text-slate-200">{line.skillName}</span>
+                  <span className="font-semibold">{line.prefix}: </span>
+                  <span className="font-medium">{line.skillName}</span>
                   {line.extraCount > 0 && (
-                    <span className="ml-1 text-slate-600 dark:text-slate-400">+{line.extraCount}</span>
+                    <span className="ml-1">+{line.extraCount}</span>
                   )}
                 </p>
               ))}
@@ -315,14 +313,18 @@ export function MatchCard({
           )}
         </div>
       </div>
-      {isReciprocal && actions}
-      <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => {
-        setExpanded(!expanded);
-        onDisclosureChange?.({ details: !expanded });
-      }} className="mt-1 flex min-h-10 w-fit items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200">
-        <span>{disclosure}</span>
-        <ChevronDown aria-hidden="true" className={`size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-200 ${expanded ? "rotate-180" : ""}`} />
-      </button>
+      <div className={isReciprocal
+        ? "mt-3 grid gap-x-3 gap-y-0.5 @min-[28rem]:grid-cols-[1fr_auto] @min-[28rem]:items-center"
+        : "mt-1"}>
+        {isReciprocal && actions}
+        <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => {
+          setExpanded(!expanded);
+          onDisclosureChange?.({ details: !expanded });
+        }} className={`flex min-h-10 w-fit items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200 ${isReciprocal ? "justify-self-end" : ""}`}>
+          <span>{disclosure}</span>
+          <ChevronDown aria-hidden="true" className={`size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-200 ${expanded ? "rotate-180" : ""}`} />
+        </button>
+      </div>
       <div id={listId} hidden={!expanded} className="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
         {isReciprocal && <div className="flex gap-2 text-sm">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-emerald-700 dark:text-emerald-400" aria-hidden="true" />

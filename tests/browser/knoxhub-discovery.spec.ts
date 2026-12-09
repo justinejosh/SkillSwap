@@ -87,6 +87,20 @@ for (const theme of ["light", "dark"]) {
       const expand = card.getByRole("button", { name: "Why this recommendation?", exact: true });
       const calculation = card.getByRole("region", { name: "Score calculation", exact: true });
       await expect(expand).toHaveAttribute("aria-expanded", "false");
+      const learn = card.getByText(/^You learn:/);
+      const color = await learn.evaluate(line => getComputedStyle(line).color);
+      for (const segment of await learn.locator("span").all()) await expect(segment).toHaveCSS("color", color);
+      const teach = card.getByText(/^You teach:/);
+      const teachColor = await teach.evaluate(line => getComputedStyle(line).color);
+      expect(teachColor).not.toBe(color);
+      for (const segment of await teach.locator("span").all()) await expect(segment).toHaveCSS("color", teachColor);
+      const request = (await card.getByRole("button", { name: "Request Swap" }).boundingBox())!;
+      const why = (await expand.boundingBox())!;
+      const innerWidth = await card.evaluate(element => parseFloat(getComputedStyle(element).width) - 34);
+      if (innerWidth >= 448) expect(Math.abs(why.y - request.y)).toBeLessThanOrEqual(2);
+      else expect(why.y).toBeGreaterThanOrEqual(request.y + request.height);
+      const cardBounds = (await card.boundingBox())!;
+      expect(cardBounds.x + cardBounds.width - why.x - why.width).toBeCloseTo(17, 0);
       await expect(calculation).toBeHidden();
       const width = (await card.boundingBox())!.width;
       if (browserName === "chromium") await card.screenshot({ path: info.outputPath(`${screenshot}-collapsed.png`), animations: "disabled" });
@@ -302,15 +316,15 @@ for (const theme of ["light", "dark"]) {
     await expect(unknown).toContainText("Demand unavailable");
     await expect(sqlCard).toContainText("0 mentors");
     await expect(sqlCard).toContainText("Mentors needed");
-    await expect(balanced).toContainText("Balanced");
+    await expect(balanced).not.toContainText("Balanced");
     await expect(balanced).toContainText("1 learner");
     await expect(balanced).toContainText("1 mentor");
     await expect(unknownDemand).toContainText("Learner count unavailable");
     await expect(unknownDemand).toContainText("0 mentors");
     const drawing = page.getByRole("button", { name: /Drawing/ });
-    await expect(drawing).toContainText("Mentors available");
+    await expect(drawing).not.toContainText("Mentors available");
     await expect(drawing).toContainText("2 mentors");
-    await expect(page.getByRole("button", { name: /Web Design/ })).toContainText("High Demand");
+    await expect(page.getByRole("button", { name: /Web Design/ })).not.toContainText("High Demand");
     for (const width of [320, 430, 820, 1440]) {
       await page.setViewportSize({ width, height: 740 });
       await expect(unknown).toBeVisible();
@@ -320,6 +334,13 @@ for (const theme of ["light", "dark"]) {
         await page.screenshot({ fullPage: true, path: info.outputPath(`skill-cards-${theme}-${width}.png`) });
       }
     }
+    const statusFilter = page.getByLabel("Supply status");
+    for (const [status, skill] of [["high_demand", "Web Design"], ["mentors_available", "Drawing"], ["balanced", "Music Theory"]]) {
+      await statusFilter.selectOption(status);
+      await expect(page.getByRole("button", { name: new RegExp(skill) })).toBeVisible();
+      await expect(unknown).toHaveCount(0);
+    }
+    await statusFilter.selectOption("");
     await unknown.focus();
     await expect(unknown).toBeFocused();
     await page.keyboard.press("Enter");

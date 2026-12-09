@@ -99,9 +99,6 @@ function getSupplyDemandStatus(offered: number | null, wanted: number | null) {
   if (wanted > offered) {
     return {
       key: "high_demand" as SupplyStatusKey,
-      label: "High Demand",
-      statusClassName:
-        "text-emerald-900 dark:text-emerald-300",
       cardClassName:
         "bg-[#CFE8B6]/45 dark:bg-emerald-950/25 border-[#B7D29A] dark:border-emerald-800/50 hover:bg-[#CFE8B6]/70 dark:hover:bg-emerald-950/40",
     };
@@ -109,18 +106,12 @@ function getSupplyDemandStatus(offered: number | null, wanted: number | null) {
   if (offered > wanted) {
     return {
       key: "mentors_available" as SupplyStatusKey,
-      label: "Mentors available",
-      statusClassName:
-        "text-blue-800 dark:text-blue-300",
       cardClassName:
         "bg-[#D1E8FC]/45 dark:bg-blue-950/25 border-[#BDE0FE] dark:border-blue-800/50 hover:bg-[#D1E8FC]/70 dark:hover:bg-blue-950/40",
     };
   }
   return {
     key: "balanced" as SupplyStatusKey,
-    label: "Balanced",
-    statusClassName:
-      "text-slate-700 dark:text-slate-300",
     cardClassName:
       "bg-slate-50/70 dark:bg-slate-800/50 border-slate-200/70 dark:border-slate-800 hover:bg-white dark:hover:bg-slate-800/80 hover:border-slate-300 dark:hover:border-slate-700",
   };
@@ -433,7 +424,7 @@ export function KnoxHubSupplyDemand({
               >
                 <span className="flex w-full min-w-0 flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs [overflow-wrap:anywhere]">
                   <span className="font-medium capitalize text-slate-600 dark:text-slate-300">{item.category}</span>
-                  <span className={`font-medium ${status.statusClassName}`}>{status.label}</span>
+                  {"label" in status && <span className={`font-medium ${status.statusClassName}`}>{status.label}</span>}
                 </span>
                 <span className="text-sm font-bold leading-snug text-slate-900 [overflow-wrap:anywhere] dark:text-white">
                   {item.name}
