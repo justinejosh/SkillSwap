@@ -56,6 +56,16 @@
 .admin-console .admin-nav-link[aria-current="page"] { color: #2458d3; background: #eaf1ff; }
 .dark .admin-console .admin-nav-link[aria-current="page"] { color: #bfdbfe; background: #1a3050; }
 .admin-console .admin-header { padding-top: max(.65rem, env(safe-area-inset-top)); padding-bottom: .65rem; background: var(--card); border-color: var(--admin-line); }
+@media (min-height: 30rem) {
+  html:has(.admin-console .admin-header) { scroll-padding-block-start: calc(5rem + env(safe-area-inset-top)); }
+  .admin-console .admin-header { position: sticky; top: 0; z-index: 20; }
+  @supports (backdrop-filter: blur(1px)) {
+    .admin-console .admin-header {
+      background: color-mix(in srgb, var(--card) 88%, transparent);
+      backdrop-filter: blur(12px);
+    }
+  }
+}
 .admin-console .admin-breadcrumb { display: flex; align-items: center; flex-wrap: wrap; gap: .4rem; font-size: .75rem; color: var(--admin-muted); }
 .admin-console .admin-breadcrumb a:hover { color: #2563eb; }
 .admin-console h1 { color: var(--admin-ink); font-size: clamp(1.125rem, 2.5vw, 1.75rem); font-weight: 720; line-height: 1.25; letter-spacing: -.025em; }

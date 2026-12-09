@@ -1,3 +1,4 @@
+import { useVerifiedUser } from "@/app/components/AuthGuard";
 import { ChatBubble } from "@/app/components/ChatBubble";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { ChatMessageText } from "@/app/components/ChatMessageText";
@@ -8,7 +9,7 @@ import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
 import { Fragment, useState, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
 import { chatDay, chatDayLabel, chatTime, chatTimestamp, timeUntilNextChatDay } from "@/app/lib/chatDates";
-import { useNavigate, useSearchParams } from "react-router";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import {
   Card,
@@ -101,6 +102,7 @@ function MessageTimestamp({ timestamp, own }: { timestamp: string; own: boolean 
 
 export default function ChatPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [tab, setTab] = useState<"active" | "past">("active");
@@ -147,7 +149,7 @@ export default function ChatPage() {
   const receiptsPending = useRef(new Map<string, Promise<void>>());
   const receipts = useRef(new Map<string, { delivered?: string; seen?: string }>());
 
-  const currentUser = JSON.parse(localStorage.getItem("knoxite_user") || "{}");
+  const currentUserId = useVerifiedUser()?.id ?? null;
   const { setOpenChat, refreshNotices } = useStudentNotices();
   useEffect(() => {
     const sync = () => setOnline(navigator.onLine);
@@ -184,16 +186,23 @@ export default function ChatPage() {
 
   const handleBackClick = () => {
     if (window.innerWidth < 768 && (selectedPartner || direct)) {
-      showList(activeTab);
+      if (direct && location.state?.fromConversationList && window.history.state?.idx > 0) {
+        setAutoSelect(false);
+        navigate(-1);
+      } else {
+        showList(activeTab, { preserveSearch: true });
+      }
+    } else if (window.history.state?.idx > 0) {
+      navigate(-1);
     } else {
-      navigate("/dashboard");
+      navigate("/dashboard", { replace: true });
     }
   };
 
-  function showList(next: "active" | "past") {
+  function showList(next: "active" | "past", { preserveSearch = false } = {}) {
     setTab(next);
     setAutoSelect(false);
-    setSearch("");
+    if (!preserveSearch) setSearch("");
     if (direct) setSearchParams({}, { replace: true });
   }
 
@@ -216,8 +225,8 @@ export default function ChatPage() {
         setConversations(data.flatMap((swap: any) => {
           if (!["PENDING_AGREEMENT", "CONFIRMED", "COMPLETED", "CANCELLED"].includes(swap.status) ||
               swap.integrityVerified === false) return [];
-          const partner = swap.requesterId === currentUser.id ? swap.receiver :
-            swap.receiverId === currentUser.id ? swap.requester : undefined;
+          const partner = swap.requesterId === currentUserId ? swap.receiver :
+            swap.receiverId === currentUserId ? swap.requester : undefined;
           if (!partner?.id) return [];
           const offered = swap.offeredSkill?.name || "";
           const wanted = swap.wantedSkill?.name || "";
@@ -241,7 +250,7 @@ export default function ChatPage() {
     void fetchConversations();
     const timer = window.setInterval(() => void fetchConversations(true), 10000);
     return () => { controller.abort(); window.clearInterval(timer); };
-  }, [currentUser.id, loadAttempt]);
+  }, [currentUserId, loadAttempt]);
 
   useEffect(() => {
     if (!selectedPartner) return;
@@ -394,12 +403,12 @@ export default function ChatPage() {
   const invalidMessage = !!sendError && sendError.startsWith("Please revise your message");
 
   const sendMessage = async (content: string, quick = false) => {
-    if (!content.trim() || content.length > MESSAGE_LIMIT || !selectedPartner || selectedPartner.closed ||
+    if (!currentUserId || !content.trim() || content.length > MESSAGE_LIMIT || !selectedPartner || selectedPartner.closed ||
         unavailable || !navigator.onLine || !sessionToken || sessionToken !== localStorage.getItem("knoxite_token") ||
         threadId !== activeThread.current || inFlight.current.has(threadId)) return;
 
     const partnerId = selectedPartner.id;
-    const senderId = currentUser.id;
+    const senderId = currentUserId;
     const sameAccount = () => localStorage.getItem("knoxite_token") === sessionToken;
     const attemptKey = JSON.stringify([threadId, quick, content]);
     const lastQuick = lastQuickDelivery.current;
@@ -473,6 +482,7 @@ export default function ChatPage() {
             size="icon"
             onClick={handleBackClick}
             className="knoxite-student-back text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-700 transition-colors shrink-0"
+            aria-label="Go back"
             title="Return"
           >
             <ArrowLeft className="size-5" />
@@ -480,17 +490,14 @@ export default function ChatPage() {
 
           <div className="h-5 w-[1px] bg-slate-200 dark:bg-slate-800 mx-0.5 hidden sm:block" />
 
-          <div
-            onClick={() => navigate("/dashboard")}
-            className="flex items-center gap-2.5 cursor-pointer"
-          >
+          <Link to="/dashboard" aria-label="Knoxite dashboard" className="flex min-h-11 items-center gap-2.5 rounded-md">
             <KnoxiteLogo className="size-9" />
             <div className="flex items-baseline gap-2">
               <span className="text-xl font-black text-slate-900 dark:text-white tracking-tight">
                 Chat
               </span>
             </div>
-          </div>
+          </Link>
         </div>
       </header>
     </div>
@@ -562,7 +569,10 @@ export default function ChatPage() {
                         type="button"
                         key={conv.swapId}
                         aria-current={isSelected ? "true" : undefined}
-                        onClick={() => setSearchParams({ partnerId: conv.id, swapId: conv.swapId })}
+                        onClick={() => setSearchParams(
+                          { partnerId: conv.id, swapId: conv.swapId },
+                          { state: { fromConversationList: !direct } },
+                        )}
                         className={`block w-full p-3 text-left rounded-2xl cursor-pointer transition-all border overflow-hidden ${
                           isSelected
                             ? "bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-600/20"
@@ -582,14 +592,13 @@ export default function ChatPage() {
                               {conv.user}
                             </h3>
                             <p
-                              title={conv.fullSwapInfo}
-                              className={`text-[10px] truncate uppercase font-bold tracking-wider mt-0.5 ${
+                              className={`mt-0.5 text-xs font-medium [overflow-wrap:anywhere] ${
                                 isSelected
                                   ? "text-blue-100"
-                                  : "text-slate-400 dark:text-slate-500"
+                                  : "text-slate-600 dark:text-slate-300"
                               }`}
                             >
-                              {conv.swapInfo}
+                              {conv.fullSwapInfo || conv.swapInfo}
                             </p>
                             {conv.closed && <span className="text-xs">{exchangeStatusLabel(conv.status)}</span>}
                           </div>
@@ -648,7 +657,7 @@ export default function ChatPage() {
                 </CardHeader>
 
                 {selectedPartner.status === "CONFIRMED" && <div className="knoxite-chat-guide min-h-0 max-h-[17%] shrink overflow-y-auto px-3 pt-2 [&>aside]:p-2 [&>aside]:text-xs [&>aside]:leading-4">
-                  <ExchangeGuide userId={currentUser.id} candidates={[{ id: "chat:" + threadId, text: "Plan sessions here. After each session, confirm in Swap Tracking. Your partner confirms independently.", href: "/swap-details/" + encodeURIComponent(threadId), action: "View Swap Tracking" }]} />
+                  <ExchangeGuide userId={currentUserId} candidates={[{ id: "chat:" + threadId, text: "Plan sessions here. After each session, confirm in Swap Tracking. Your partner confirms independently.", href: "/swap-details/" + encodeURIComponent(threadId), action: "View Swap Tracking" }]} />
                 </div>}
                 <CardContent className="knoxite-chat-history flex-1 overflow-hidden p-0 flex flex-col min-h-0 bg-slate-50/40 dark:bg-slate-950/40">
                   <div key={threadId} ref={scrollRef} role="region" aria-label="Conversation messages" tabIndex={0} onScroll={rememberScroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden overscroll-contain [overflow-anchor:none]">
@@ -659,7 +668,7 @@ export default function ChatPage() {
                         : !messages ? <p role="status" className="text-sm">Loading messages...</p>
                           : !messages.length && <p className="text-sm">No messages in this exchange.</p>}
                       {(messages || []).map((m, index) => {
-                        const isOwn = m.senderId === currentUser.id;
+                        const isOwn = m.senderId === currentUserId;
                         const day = chatDay(m.createdAt);
                         const firstOfDay = index === 0 || chatDay(messages![index - 1].createdAt) !== day;
                         const receipt = m.seenAt ? "Seen" : m.deliveredAt ? "Delivered" : "Sent";

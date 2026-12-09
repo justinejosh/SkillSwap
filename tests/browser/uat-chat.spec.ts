@@ -4,7 +4,7 @@ test.use({ timezoneId: "America/Los_Angeles" });
 
 type FixtureMessage = { id: string; senderId: string; content: string; createdAt: string; deliveredAt?: string | null; seenAt?: string | null };
 
-async function chat(page: Page, receiptFields = false, seed?: FixtureMessage[]) {
+async function chat(page: Page, receiptFields = false, seed?: FixtureMessage[], path = "/chat?partnerId=peer&swapId=exchange") {
   const messages = seed ?? Array.from({ length: 32 }, (_, i): FixtureMessage => ({
     id: "m" + i, senderId: "peer", content: "Synthetic message " + i,
     createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
@@ -38,12 +38,45 @@ async function chat(page: Page, receiptFields = false, seed?: FixtureMessage[]) 
       if (reject) { reject = false; return route.fulfill({ status: 422, json: { error: "Revise the message and try again." } }); }
       return route.fulfill({ status: 201, json: { id: "sent", content, senderId: "student", createdAt: new Date().toISOString() } });
     }
+    if (url.pathname === "/api/chat/summaries") return route.fulfill({ json: { conversations: [], unread: 0 } });
     if (url.pathname === "/api/notifications") return route.fulfill({ json: { events: [] } });
     return route.fulfill({ json: {} });
   });
-  await page.goto("/chat?partnerId=peer&swapId=exchange");
+  await page.goto(path);
   return { messages, posts, receipts, log: page.getByRole("region", { name: "Conversation messages" }), input: page.getByRole("textbox", { name: "Message", exact: true }) };
 }
+
+test("Chat uses the verified account and can return to the preceding page", async ({ page }) => {
+  await chat(page, false, undefined, "/dashboard?source=fixture");
+  await expect(page.getByRole("button", { name: "Messages", exact: true })).toBeVisible();
+  await page.evaluate(() => {
+    localStorage.setItem("knoxite_user", JSON.stringify({ id: "stale-student", role: "USER" }));
+  });
+  await page.getByRole("button", { name: "Messages", exact: true }).click();
+  await page.getByRole("link", { name: "See all chats" }).click();
+  await expect(page.getByRole("button", { name: /Synthetic Peer With A Long Responsive Name/ })).toBeVisible();
+  await page.getByRole("button", { name: "Go back", exact: true }).click();
+  await expect(page).toHaveURL(/\/dashboard\?source=fixture$/);
+  await page.goForward();
+  await expect(page.getByRole("button", { name: /Synthetic Peer With A Long Responsive Name/ })).toBeVisible();
+});
+
+test("Chat returns to the filtered conversation list on a phone", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 720 });
+  const { input } = await chat(page, false, undefined, "/chat");
+  const search = page.getByRole("searchbox", { name: "Search conversations" });
+  await search.fill("Python Programming");
+  const conversation = page.getByRole("button", { name: /Synthetic Peer With A Long Responsive Name/ });
+  await conversation.click();
+  await expect(input).toBeVisible();
+  await input.fill("Synthetic unsent draft");
+  await page.getByRole("button", { name: "Go back", exact: true }).click();
+  await expect(search).toHaveValue("Python Programming");
+  await page.goForward();
+  await expect(input).toHaveValue("Synthetic unsent draft");
+  await page.goBack();
+  await expect(search).toHaveValue("Python Programming");
+});
 
 test("Chat acknowledges delivery in the background and sends Seen only in the focused conversation", async ({ page }) => {
   await page.addInitScript(() => {

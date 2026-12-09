@@ -785,3 +785,20 @@ test("student activity updates an open detail view and remains separate from acc
   await expect(directory.getByText("No accounts match these filters.")).toBeVisible();
   expect(state.mutations).toHaveLength(0);
 });
+
+test("administrator title bar stays useful while scrolling and yields in short viewports", async ({ page }, info) => {
+  const width = info.project.name === "mobile" ? 390 : 1440;
+  await page.setViewportSize({ width, height: 600 });
+  await fixture(page, { theme: info.project.name === "mobile" ? "dark" : "light" });
+  await page.goto("/admin-dashboard", { waitUntil: "domcontentloaded" });
+  const header = page.getByRole("banner");
+  await expect(header.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Recent registrations", exact: true })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect.poll(() => header.evaluate(node => node.getBoundingClientRect().top)).toBe(0);
+  await expect(header).toHaveCSS("backdrop-filter", "blur(12px)");
+  await page.screenshot({ path: info.outputPath("sticky-administrator-header.png") });
+  await page.setViewportSize({ width, height: 400 });
+  await expect(header).toHaveCSS("position", "static");
+});
