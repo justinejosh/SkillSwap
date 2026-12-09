@@ -7,7 +7,7 @@ import { ExchangeGuide } from "@/app/components/ExchangeGuide";
 import { useStudentNotices } from "@/app/components/StudentNotifications";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
-import { Fragment, useState, useEffect, useLayoutEffect, useRef, type MouseEvent } from "react";
+import { Fragment, useState, useEffect, useLayoutEffect, useMemo, useRef, type MouseEvent } from "react";
 import { chatDay, chatDayLabel, chatTime, chatTimestamp, timeUntilNextChatDay } from "@/app/lib/chatDates";
 import { Link, useLocation, useNavigate, useSearchParams } from "react-router";
 import { Button } from "@/app/components/ui/button";
@@ -150,6 +150,8 @@ export default function ChatPage() {
   const receipts = useRef(new Map<string, { delivered?: string; seen?: string }>());
 
   const currentUserId = useVerifiedUser()?.id ?? null;
+  const confirmed = selectedPartner?.status === "CONFIRMED";
+  const suggestions = useMemo(() => quickSuggestions(messages ?? [], currentUserId, confirmed), [messages, currentUserId, confirmed]);
   const { setOpenChat, refreshNotices } = useStudentNotices();
   useEffect(() => {
     const sync = () => setOnline(navigator.onLine);
@@ -184,8 +186,11 @@ export default function ChatPage() {
     };
   }, []);
 
+  const fromAgreement = direct && location.state?.agreementChatSwap === urlSwapId && window.history.state?.idx > 0;
   const handleBackClick = () => {
-    if (window.innerWidth < 768 && (selectedPartner || direct)) {
+    if (fromAgreement) {
+      navigate(-1);
+    } else if (window.innerWidth < 768 && (selectedPartner || direct)) {
       if (direct && location.state?.fromConversationList && window.history.state?.idx > 0) {
         setAutoSelect(false);
         navigate(-1);
@@ -642,12 +647,13 @@ export default function ChatPage() {
                       variant="outline"
                       size="sm"
                       title="View Agreement"
-                      onClick={() =>
-                        navigate(
+                      onClick={() => {
+                        if (fromAgreement) navigate(-1);
+                        else navigate(
                           `/swap-agreement/${selectedPartner.swapId}?from=chat&partnerId=${encodeURIComponent(selectedPartner.id)}`,
                           { state: { savedAgreement: selectedPartner.status === "CONFIRMED" } },
-                        )
-                      }
+                        );
+                      }}
                       className={`text-[10px] md:text-xs gap-1.5 rounded-xl min-h-9 px-2 min-[390px]:px-3.5 shrink-0 font-bold ${secondaryButtonClass}`}
                     >
                       <FileCheck className="size-3.5" aria-hidden="true" />
@@ -695,7 +701,8 @@ export default function ChatPage() {
                     <Button variant="outline" className={secondaryButtonClass}
                       onClick={() => navigate(`/swap-details/${encodeURIComponent(threadId)}`)}>View Exchange</Button>
                   </div> : <form onSubmit={handleSendMessage} className="space-y-1">
-                    <QuickMessageChips key={threadId} confirmed={selectedPartner.status === "CONFIRMED"}
+                    <QuickMessageChips key={threadId}
+                      suggestions={suggestions}
                       disabled={!online || !messages || sending.includes(threadId)}
                       onSend={content => void sendMessage(content, true)} />
                     {quickNotices[threadId] && <p role="status" className="text-xs">{quickNotices[threadId]}</p>}
@@ -756,17 +763,53 @@ export default function ChatPage() {
   );
 }
 
-const schedulingSuggestions = [
-  "Hi! When are you available for our skill swap?",
-  "What day are you free for the skill exchange?",
-  "Do you prefer face-to-face or online sessions?",
+const quickTopics = [
+  {
+    starters: ["Hi! When are you available for our skill swap?", "What day are you free for the skill exchange?"],
+    followUp: "I can share a few times that work for me.",
+    reply: "I’ll check my schedule and send a few options.",
+  },
+  {
+    starters: ["Do you prefer face-to-face or online sessions?"],
+    followUp: "Either format works for me. Let me know what you prefer.",
+    reply: "I’m flexible. Let’s choose a format that works for both of us.",
+  },
+  {
+    starters: ["What should I prepare for our session?"],
+    followUp: "I can bring an example we can work through together.",
+    reply: "Let’s start with a simple example and practice together.",
+  },
+  {
+    starters: ["Can we review our session plan?"],
+    followUp: "I can outline what I’d like to learn.",
+    reply: "Yes. Let’s agree on what we’ll cover first.",
+  },
+  {
+    starters: ["I'm ready to start. Are you available?"],
+    followUp: "Let me know when you’re ready to begin.",
+    reply: "Thanks for checking. I’ll let you know when I’m ready.",
+  },
+  {
+    starters: ["Could we reschedule our session?"],
+    followUp: "I can suggest another time.",
+    reply: "Sure. Send me a few times that work for you.",
+  },
 ];
-const sessionSuggestions = [
-  "What should I prepare for our session?",
-  "Can we review our session plan?",
-  "I'm ready to start. Are you available?",
-  "Could we reschedule our session?",
-];
+
+function quickSuggestions(messages: Message[], viewerId: string | null, confirmed: boolean) {
+  const normalize = (text: string) => text.trim().toLowerCase().replace(/[’]/g, "'").replace(/[.!?]+$/g, "");
+  const seen = new Set(messages.map(message => normalize(message.content)));
+  const latest = messages.at(-1);
+  const currentTopic = latest && quickTopics.find(topic => topic.starters.some(text => normalize(text) === normalize(latest.content)));
+  const topics = confirmed ? [...quickTopics.slice(2), ...quickTopics.slice(0, 2)] : quickTopics.slice(0, 4);
+  const unusedStarters = topics.filter(topic => !topic.starters.some(text => seen.has(normalize(text))))
+    .flatMap(topic => topic.starters);
+  const contextual = currentTopic ? [latest?.senderId === viewerId ? currentTopic.followUp : currentTopic.reply] : [];
+  return [...contextual, ...unusedStarters, ...(messages.length ? [
+    "I’ll share an update here when I can.",
+    "Thanks! We can keep planning here.",
+  ] : [])].filter(text => !seen.has(normalize(text)));
+}
 
 function keepChatComposerFocus(event: MouseEvent<HTMLButtonElement>) {
   const focused = document.activeElement;
@@ -775,12 +818,13 @@ function keepChatComposerFocus(event: MouseEvent<HTMLButtonElement>) {
   }
 }
 
-function QuickMessageChips({ confirmed, disabled, onSend }: {
-  confirmed: boolean;
+function QuickMessageChips({ suggestions, disabled, onSend }: {
+  suggestions: string[];
   disabled: boolean;
   onSend: (message: string) => void;
 }) {
   const rail = useRef<HTMLDivElement>(null);
+  const hasSuggestions = suggestions.length > 0;
   useEffect(() => {
     const node = rail.current;
     if (!node) return;
@@ -793,9 +837,9 @@ function QuickMessageChips({ confirmed, disabled, onSend }: {
     }
     node.addEventListener("wheel", scrollWithWheel, { passive: false });
     return () => node.removeEventListener("wheel", scrollWithWheel);
-  }, []);
+  }, [hasSuggestions]);
 
-  const suggestions = confirmed ? [...sessionSuggestions, ...schedulingSuggestions] : [...schedulingSuggestions, ...sessionSuggestions.slice(0, 2)];
+  if (!hasSuggestions) return null;
   return <div ref={rail} role="group" aria-label="Quick messages. Activate a suggestion to send it." className="knoxite-chat-quick-messages flex min-w-0 gap-2 overflow-x-auto px-1 py-1 [scrollbar-width:thin] [scroll-padding-inline:0.25rem]">
     {suggestions.map(message => <Button key={message} type="button" variant="outline" disabled={disabled}
       className="h-auto min-h-10 w-max max-w-[min(10.5rem,72%)] shrink-0 rounded-full border-slate-200 bg-slate-50 px-3 py-1 text-left text-xs leading-snug whitespace-normal text-slate-700 focus-visible:ring-inset dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"

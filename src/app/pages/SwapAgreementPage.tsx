@@ -48,7 +48,7 @@ const secondaryButtonClass =
 export default function SwapAgreementPage() {
   const navigate = useNavigate();
   const { swapId } = useParams();
-  const { state: navigationState } = useLocation();
+  const { pathname, search, hash, state: navigationState } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const wantsSavedTerms = searchParams.get("view") === "saved" || navigationState?.savedAgreement === true;
   const {
@@ -90,6 +90,15 @@ export default function SwapAgreementPage() {
       ? `/chat?partnerId=${encodeURIComponent(partnerId)}&swapId=${encodeURIComponent(swap.id)}`
       : `/chat?swapId=${encodeURIComponent(swap.id)}`;
   };
+
+  async function openChatFromPlan() {
+    if (!canEdit || !swap?.me?.id) return;
+    await navigate({ pathname, search, hash }, { replace: true, state: {
+      ...navigationState,
+      chatPlanDraft: { studentId: swap.me.id, swapId: swap.id, version: agreementVersion, sessions: agreement.sessions, revising },
+    } });
+    navigate(getChatUrl(), { state: { agreementChatSwap: swap.id } });
+  }
 
   const handleReturnFromReadOnly = () => {
     if (cameFromChat && swap) {
@@ -141,9 +150,19 @@ export default function SwapAgreementPage() {
       setNotice("");
     }
     priorApproval.current = { id: swap.id, version: agreementVersion, own: !!myApproval };
-    if (planExchange.current !== swap.id) {
+    const firstVisit = planExchange.current !== swap.id;
+    if (firstVisit) {
       planExchange.current = swap.id;
       dirtyPlan.current = false;
+    }
+    const chatDraft = navigationState?.chatPlanDraft;
+    const resumeDraft = firstVisit && pending && swap.integrityVerified === true && !!swap.me?.id &&
+      chatDraft?.studentId === swap.me.id && chatDraft.swapId === swap.id && chatDraft.version === agreementVersion &&
+      typeof chatDraft.sessions === "string" && (!myApproval || (awaitingPartner && chatDraft.revising === revisionKey));
+    if (resumeDraft) {
+      dirtyPlan.current = true;
+      setRevising(chatDraft.revising);
+      setStep(2);
     }
     const freshPlan =
       swap.status === "PENDING_AGREEMENT" &&
@@ -153,7 +172,7 @@ export default function SwapAgreementPage() {
       !swap.sessionProposedAt &&
       swap.duration == null;
     setAgreement(previous => ({
-      sessions: dirtyPlan.current ? previous.sessions : freshPlan ? "1" : String(swap.sessions),
+      sessions: resumeDraft ? chatDraft.sessions : dirtyPlan.current ? previous.sessions : freshPlan ? "1" : String(swap.sessions),
       agreedToTerms: false,
       skillA: requester ? swap.offeredSkill.name : swap.wantedSkill.name,
       skillB: requester ? swap.wantedSkill.name : swap.offeredSkill.name,
@@ -802,14 +821,13 @@ export default function SwapAgreementPage() {
 
               <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 border-t border-slate-100 pt-3 dark:border-slate-800">
                 <div className="flex min-w-0 flex-1 basis-40 items-start gap-2 text-slate-600 dark:text-slate-300">
-                  <MessageSquare className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
                   <div>
                     <p className="text-sm font-semibold text-slate-900 dark:text-white">Coordinate in Chat</p>
                     <p className="text-xs leading-relaxed">Arrange session dates and times with your partner.</p>
                   </div>
                 </div>
-                <Button type="button" variant="ghost" className="min-h-11 text-blue-700 hover:bg-blue-50 hover:text-blue-800 dark:text-blue-300 dark:hover:bg-blue-950/60 dark:hover:text-blue-200"
-                  onClick={() => navigate(getChatUrl())}>Open Chat</Button>
+                <Button type="button" className={`min-h-11 ${primaryButtonClass}`}
+                  onClick={() => void openChatFromPlan()}><MessageSquare className="size-4" aria-hidden="true" />Open Chat</Button>
               </div>
             </CardContent>
           </Card>

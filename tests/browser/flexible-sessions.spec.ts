@@ -301,6 +301,27 @@ test("session plan separates saved proposals, draft changes and one-sided approv
   await expect(page).toHaveURL(/\/chat\?partnerId=b&swapId=flex$/);
 });
 
+for (const [caller, theme, partner] of [["a", "light", "b"], ["b", "dark", "a"]]) {
+  test(`Session Plan returns from Chat with the ${theme} draft for participant ${caller}`, async ({ page }) => {
+    const state = await fixture(page);
+    state.caller = caller;
+    await page.addInitScript(({ caller, theme }) => localStorage.setItem(`theme_${caller}`, theme), { caller, theme });
+    await page.goto("/swap-agreement/flex");
+    await page.getByRole("button", { name: "Continue", exact: true }).click();
+    const count = page.getByLabel("Total Sessions", { exact: true });
+    await count.fill("6");
+    await page.getByRole("button", { name: "Open Chat", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/chat\\?partnerId=${partner}&swapId=flex$`));
+    await expect(page.getByRole("group", { name: /Quick messages/ }).getByRole("button").first())
+      .toHaveText("Hi! When are you available for our skill swap?");
+    await page.getByRole("button", { name: "Return", exact: true }).click();
+    await expect(page).toHaveURL(/\/swap-agreement\/flex$/);
+    await expect(count).toHaveValue("6");
+    expect(state.posts).toEqual([]);
+    expect(state.proposalPosts).toEqual([]);
+  });
+}
+
 test("compact session plan supports keyboard editing, step navigation and the selected approval payload",async({page})=>{
   const state=await fixture(page);await page.goto("/swap-agreement/flex");
   await page.getByRole("button",{name:"Continue",exact:true}).click();

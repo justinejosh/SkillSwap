@@ -401,14 +401,28 @@ test("quick chat sends the visible text once to this exchange, reconciles delive
     await expect(log.getByText(visibleText, { exact: true })).toHaveCount(1);
     await expect(page.getByText("Quick message sent.", { exact: true })).toBeVisible();
     await expect(input).toHaveValue("Keep this unsent draft");
-    // An immediate repeat after acknowledgement should also leave delivery unchanged.
-    await suggestion.click();
+    await expect(suggestion).toHaveCount(0);
+    await expect(chips.getByRole("button").first()).toHaveText("I can bring an example we can work through together.");
     await expect(page.getByText("Quick message sent.", { exact: true })).toBeVisible();
     await expect(log.getByText(visibleText, { exact: true })).toHaveCount(1);
     expect(payloads).toHaveLength(1);
   } finally { release(); }
 });
 
+
+test("quick messages adapt to a partner’s starter received from another device", async ({ page }) => {
+  const { messages, input, posts } = await chat(page, false, []);
+  const chips = page.getByRole("group", { name: /Quick messages/ });
+  const starter = "Hi! When are you available for our skill swap?";
+  await expect(chips.getByRole("button", { name: starter, exact: true })).toBeEnabled();
+  await input.fill("My draft");
+  messages.push({ id: "other-device", senderId: "peer", content: starter, createdAt: new Date().toISOString() });
+  await expect(chips.getByRole("button").first()).toHaveText("I’ll check my schedule and send a few options.");
+  await expect(chips.getByRole("button", { name: starter, exact: true })).toHaveCount(0);
+  await expect(chips.getByRole("button", { name: "What day are you free for the skill exchange?" })).toHaveCount(0);
+  await expect(input).toHaveValue("My draft");
+  expect(posts).toHaveLength(0);
+});
 
 test("quick chat retries an unconfirmed message with the same submission ID", async ({ page }) => {
   const { log, input } = await chat(page, false, []);
