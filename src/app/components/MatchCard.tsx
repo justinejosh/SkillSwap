@@ -33,7 +33,7 @@ export function peerIsReciprocal(peer: PeerMatch) {
   return peer.isReciprocal ?? Boolean(peer.matchingOfferedSkills?.length && peer.matchingWantedSkills?.length);
 }
 
-function getSkillPills(
+function getSkillLines(
   peer: PeerMatch,
   rawQuery: string | null | undefined,
   mode: "matches" | "hub",
@@ -81,7 +81,7 @@ function getSkillPills(
 
   // When Compatible Matches is toggled with no skill filter active, surface the mutual skills directly
   {
-    const pills: {
+    const lines: {
       prefix: string;
       skillName: string;
       extraCount: number;
@@ -91,7 +91,7 @@ function getSkillPills(
     const mutualWanted = (mode === "matches" ? peer.matchingWantedSkills : peer.wantedSkills) ?? [];
 
     if (mutualOffered.length > 0) {
-      pills.push({
+      lines.push({
         prefix: "Teaches",
         skillName: mutualOffered[0].name,
         extraCount: mutualOffered.length - 1,
@@ -99,22 +99,15 @@ function getSkillPills(
     }
 
     if (mutualWanted.length > 0) {
-      pills.push({
+      lines.push({
         prefix: "Wants to learn",
         skillName: mutualWanted[0].name,
         extraCount: mutualWanted.length - 1,
       });
     }
 
-    return pills;
+    return lines;
   }
-}
-
-function getSkillRowClass(prefix: string) {
-  const isLearning = prefix === "You learn" || prefix === "Wants to learn";
-  return isLearning
-    ? "border-l-2 border-blue-600 bg-[#D1E8FC]/45 text-blue-950 dark:border-blue-400 dark:bg-blue-950/45 dark:text-blue-200"
-    : "border-l-2 border-emerald-600 bg-[#CFE8B6]/50 text-emerald-950 dark:border-emerald-400 dark:bg-emerald-950/45 dark:text-emerald-200";
 }
 
 const formatPoints = new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format;
@@ -244,7 +237,7 @@ export function MatchCard({
 }) {
   const isReciprocal = peerIsReciprocal(peer);
   const viewer = useVerifiedUser();
-  const skillRows = isReciprocal
+  const skillLines = isReciprocal
     ? [
       { prefix: "You learn", skills: peer.matchingOfferedSkills },
       { prefix: "You teach", skills: peer.matchingWantedSkills },
@@ -254,10 +247,9 @@ export function MatchCard({
       const first = (query && skills.find(skill => skill.name.toLowerCase().includes(query))) || skills[0];
       return [{ prefix, skillName: first.name, extraCount: skills.length - 1 }];
     })
-    : getSkillPills(peer, skillFilter, mode);
+    : getSkillLines(peer, skillFilter, mode);
   const [expanded, setExpanded] = useState(initiallyExpanded);
-  const profileStyle =
-    "inline-flex min-h-11 items-center rounded-lg border border-blue-200 bg-white/85 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:bg-slate-900/80 dark:text-blue-300 dark:hover:bg-slate-900";
+  const profileStyle = "inline-flex min-h-11 items-center rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/50";
   const rankLabel =
     peer.matchScore === null
       ? "Not yet ranked"
@@ -285,38 +277,31 @@ export function MatchCard({
   return (
     <article
       aria-label={`${peer.name} ${isReciprocal ? "compatible match" : "student profile"}`}
-      className="@container rounded-2xl border border-[#BDE0FE]/80 bg-[#D1E8FC]/25 p-4 text-slate-900 shadow-2xs transition hover:border-blue-400/70 hover:bg-[#D1E8FC]/40 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-500/60"
+      className="@container rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm transition hover:border-blue-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-500/60"
     >
       <div className="flex min-w-0 items-start gap-3">
         <PersonAvatar name={peer.name} src={peer.avatarUrl} className="size-11 shrink-0 text-sm" />
         <div className="min-w-0 flex-1">
-          <h3 className="text-base font-semibold text-slate-900 [overflow-wrap:anywhere] dark:text-white">
-            {peer.name}
-          </h3>
+          <h3 className="[overflow-wrap:anywhere] text-base font-semibold text-slate-900 dark:text-white">{peer.name}</h3>
           {isReciprocal && (
-            <p className="mt-0.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+            <p className="mt-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
               {rankLabel}
             </p>
           )}
-
-          {skillRows.length > 0 && (
-            <div className="mt-2.5 space-y-1.5">
-              {skillRows.map((row) => (
-                <div
-                  key={`${row.prefix}-${row.skillName}`}
-                  title={`${row.prefix}: ${row.skillName}`}
-                  className={`flex min-w-0 items-baseline justify-between gap-2 rounded-r-lg px-2.5 py-1.5 text-xs ${getSkillRowClass(row.prefix)}`}
+          {skillLines.length > 0 && (
+            <div className="mt-1.5 space-y-1 text-xs">
+              {skillLines.map((line) => (
+                <p
+                  key={`${line.prefix}-${line.skillName}`}
+                  title={`${line.prefix}: ${line.skillName}`}
+                  className="min-w-0 [overflow-wrap:anywhere] text-slate-700 dark:text-slate-300"
                 >
-                  <div className="min-w-0 [overflow-wrap:anywhere]">
-                    <span className="font-semibold opacity-80">{row.prefix}: </span>
-                    <span className="font-semibold">{row.skillName}</span>
-                  </div>
-                  {row.extraCount > 0 && (
-                    <span className="shrink-0 text-[11px] font-semibold opacity-75">
-                      +{row.extraCount}
-                    </span>
+                  <span className="font-semibold text-slate-900 dark:text-slate-100">{line.prefix}: </span>
+                  <span>{line.skillName}</span>
+                  {line.extraCount > 0 && (
+                    <span className="ml-1 text-slate-500 dark:text-slate-400">+{line.extraCount}</span>
                   )}
-                </div>
+                </p>
               ))}
             </div>
           )}
