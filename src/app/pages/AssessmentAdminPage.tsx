@@ -1,6 +1,6 @@
 import { validateBankInput } from "../../../knoxite-backend/services/bankValidation";
-import { Plus, BookOpen, ChevronDown } from "lucide-react";
-import { descendingAcademicYears } from "@/app/lib/academicDisplay";
+import { Plus, BookOpen, ChevronDown, MoreHorizontal } from "lucide-react";
+import { descendingAcademicYears, formatAllowedAcademicYears } from "@/app/lib/academicDisplay";
 import { AssessmentSkillPicker } from "@/app/components/admin/AssessmentSkillPicker";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { adminAssessmentSections, resolveSection } from "@/app/lib/loadingRoutes";
@@ -13,6 +13,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { api } from "@/app/lib/api";
 import { Button } from "@/app/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/app/components/ui/dropdown-menu";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/app/components/ui/tabs";
 const blank = {
   skillId: "",
@@ -25,6 +26,34 @@ const blank = {
   items: [],
 };
 type Panel = "option" | "mappings" | "department" | "years" | "guide" | "advanced";
+
+function ProgramActionMenu({ label, onEdit }: {
+  label: string;
+  onEdit: (panel: "department" | "years", trigger: HTMLButtonElement) => void;
+}) {
+  const trigger = useRef<HTMLButtonElement>(null);
+  const openingDialog = useRef(false);
+  function select(panel: "department" | "years") {
+    if (!trigger.current) return;
+    openingDialog.current = true;
+    onEdit(panel, trigger.current);
+  }
+  return <DropdownMenu modal={false}>
+    <DropdownMenuTrigger asChild>
+      <Button ref={trigger} variant="ghost" type="button" size="icon" aria-label={`Program actions for ${label}`} className="shrink-0">
+        <MoreHorizontal aria-hidden="true" />
+      </Button>
+    </DropdownMenuTrigger>
+    <DropdownMenuContent align="end" onCloseAutoFocus={event => {
+      if (openingDialog.current) event.preventDefault();
+      openingDialog.current = false;
+    }}>
+      <DropdownMenuItem className="min-h-11" onSelect={() => select("department")}>Edit mapping</DropdownMenuItem>
+      <DropdownMenuItem className="min-h-11" onSelect={() => select("years")}>Manage year levels</DropdownMenuItem>
+    </DropdownMenuContent>
+  </DropdownMenu>;
+}
+
 export default function AssessmentAdminPage() {
   const [panels,setPanels]=useState<Record<Panel,boolean>>({option:false,mappings:false,department:false,years:false,guide:false,advanced:false});
   const panelRefs=useRef<Partial<Record<Panel,HTMLButtonElement|null>>>({});
@@ -242,7 +271,7 @@ export default function AssessmentAdminPage() {
           </form>
         </section>
 )}
-      {section==="academic"&&<div className="space-y-5">        <section className="admin-panel space-y-4">
+      {section==="academic"&&<div className="space-y-5">        <section className="admin-panel flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-xl font-semibold">Academic catalog</h2>
           <div className="space-y-2">{panelButton("option","Add Academic Option",true)}<AdminDetailPanel compact open={panels.option} close={()=>close("option")} restoreFocus={event=>{event.preventDefault();panelRefs.current.option?.focus({preventScroll:true});}} title="Academic Option" description="Add an official department or year level."><div id="admin-option-panel" role="region" aria-label="Academic Option" className="space-y-3">{error && <p role="alert" className="admin-error">{error}</p>}{notice && <p role="status">{notice}</p>}
           <form
@@ -329,17 +358,20 @@ export default function AssessmentAdminPage() {
             </ul>{!academicData.yearLevels.length && <p>No year levels are available.</p>}</TabsContent>
           <TabsContent value="programs" className="space-y-3"><label className="block text-sm">Search academic programs<input type="search" value={programSearch} onChange={e=>setProgramSearch(e.target.value)}/></label>
           <div className="admin-scroll" tabIndex={0} aria-label="Scrollable academic program directory">
-            <table className="admin-table admin-responsive-table" role="table">
+            <table className="admin-table admin-responsive-table admin-academic-table" role="table">
               <caption className="sr-only">Academic program directory</caption>
               <thead role="rowgroup"><tr role="row"><th scope="col">Program</th><th scope="col">College / department</th><th scope="col">Allowed years</th><th scope="col">Mapping status</th><th scope="col">Actions</th></tr></thead>
               <tbody role="rowgroup">{academicData.programs.filter(p=>`${p.code} ${p.label} ${p.department?.name||""}`.toLowerCase().includes(programSearch.toLowerCase())).map(p=><tr role="row" key={p.id}>
                 <td role="cell"><strong>{p.label}</strong>{p.code.replace(/[\s_-]/g, "").toLowerCase() !== p.label.replace(/[\s_-]/g, "").toLowerCase() && <p className="admin-record-caption">{p.code}</p>}</td>
                 <td role="cell" data-label="College / department">{p.department?.name||"Not assigned"}</td>
-                <td role="cell" data-label="Allowed years">{descendingAcademicYears(p.yearLevels).reverse().map((y:any)=>y.name).join(", ")||"Not configured"}</td>
+                <td role="cell" data-label="Allowed years">{formatAllowedAcademicYears(p.yearLevels)}</td>
                 <td role="cell" data-label="Mapping status"><AdminStatus plain indicator={p.mappingValidatedAt?"check":"dot"} status={p.mappingValidatedAt?"Validation recorded":p.department?"Provisional":"Not recorded"}/>{!p.mappingValidatedAt&&<p className="admin-record-caption">Excluded from WRMR</p>}</td>
-                <td role="cell"><Button type="button" variant="outline" size="sm" aria-label={`Stored mapping evidence for ${p.label}`} aria-expanded={selectedProgramId===p.id} onClick={event=>programDetail.inspect(p.id,event.currentTarget)}>View details</Button>
-                  <Button type="button" variant="ghost" size="sm" aria-label={`Edit mapping for ${p.label}`} onClick={event => editProgram("department", p, event.currentTarget)}>Edit mapping</Button>
-                  <Button type="button" variant="ghost" size="sm" aria-label={`Manage years for ${p.label}`} onClick={event => editProgram("years", p, event.currentTarget)}>Manage year levels</Button></td>
+                <td role="cell">
+                  <div className="admin-academic-actions">
+                    <Button type="button" variant="outline" size="sm" aria-label={`Stored mapping evidence for ${p.label}`} aria-expanded={selectedProgramId===p.id} onClick={event=>programDetail.inspect(p.id,event.currentTarget)}>View details</Button>
+                    <ProgramActionMenu label={p.label} onEdit={(panel, trigger) => editProgram(panel, p, trigger)} />
+                  </div>
+                </td>
               </tr>)}</tbody>
             </table>
           </div></TabsContent>

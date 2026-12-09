@@ -130,7 +130,27 @@
 .admin-console pre { max-width: 100%; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: .8125rem; line-height: 1.8; padding: 1rem; border: 1px solid var(--admin-line); border-radius: .6rem; background: var(--admin-soft); color: var(--admin-ink); }
 .admin-console #bank-json { min-height: 24rem; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; line-height: 1.8; padding: 1.1rem; background: var(--admin-soft); tab-size: 2; }
 .admin-console .admin-record-caption { margin-top: .2rem; font-size: .8125rem; color: var(--admin-muted); }
-.admin-console .admin-academic-table { min-width: 900px; }
+.admin-console .admin-academic-table { min-width: 0; }
+.admin-console .admin-academic-table th,
+.admin-console .admin-academic-table td { padding: .45rem .65rem; line-height: 1.35; }
+.admin-console .admin-academic-table td:first-child { min-width: 0; }
+.admin-console .admin-academic-table .admin-status-plain { align-items: baseline; gap: .35rem; line-height: 1.35; }
+.admin-console .admin-academic-table .admin-status-plain svg { width: .85rem; height: .85rem; }
+.admin-console .admin-academic-table .admin-record-caption { margin-top: .1rem; }
+.admin-console .admin-academic-actions { display: flex; align-items: center; gap: .2rem; }
+.admin-console .admin-academic-actions > button { margin: 0; }
+@media (min-width: 768px) {
+  .admin-console .admin-academic-table th:nth-child(1) { width: 20%; }
+  .admin-console .admin-academic-table th:nth-child(2) { width: 32%; }
+  .admin-console .admin-academic-table th:nth-child(3) { width: 14%; }
+  .admin-console .admin-academic-table th:nth-child(4) { width: 18%; }
+}
+@media (max-width: 767px) {
+  .admin-console .admin-academic-table tbody tr { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .admin-console .admin-academic-table td { padding: .25rem 0; }
+  .admin-console .admin-academic-table td[data-label="College / department"] { grid-column: 1 / -1; }
+  .admin-console .admin-academic-actions { justify-content: flex-end; }
+}
 .admin-console .admin-mapping-evidence { min-width: 160px; max-width: 400px; padding: .5rem .7rem; }
 .admin-console .admin-mapping-evidence[open] { width: min(400px, 75vw); }
 .admin-console .admin-legend { display: flex; flex-wrap: wrap; gap: .75rem; }

@@ -561,15 +561,48 @@ test("academic years display ascending without mutating full, partial or first-y
   state.programs[1].yearLevels=state.programs[1].yearLevels.filter((y:any)=>["1st Year","3rd Year"].includes(y.name));
   const reviewed=JSON.stringify(state.programs);
   await page.goto("/admin/assessments?section=academic");const table=page.getByRole("table",{name:"Academic program directory",exact:true});
-  const full=table.locator("tbody tr").filter({hasText:state.programs[0].label});await expect(full).toContainText("1st Year, 2nd Year, 3rd Year, 4th Year");
+  const full=table.locator("tbody tr").filter({hasText:state.programs[0].label});await expect(full.locator('[data-label="Allowed years"]').getByText("1st–4th Year",{exact:true})).toBeVisible();
   const partial=table.locator("tbody tr").filter({hasText:state.programs[1].label});await expect(partial).toContainText("1st Year, 3rd Year");
   await full.getByRole("button",{name:`Stored mapping evidence for ${state.programs[0].label}`,exact:true}).click();
   const detail=page.getByRole("region",{name:"Program mapping details",exact:true});await expect(detail).toContainText("1st Year, 2nd Year, 3rd Year, 4th Year");
-  await expect(detail).toContainText("Synthetic mapping evidence; not an institutional approval.");await detail.getByRole("button",{name:"Technical record",exact:true}).click();await expect(page.getByRole("dialog",{name:"Technical record"})).toContainText("synthetic-admin");await page.keyboard.press("Escape");
+  await expect(detail).toContainText("Synthetic mapping evidence; not an institutional approval.");await detail.getByRole("button",{name:"Technical record",exact:true}).click();const technical=page.getByRole("dialog",{name:"Technical record"});await expect(technical).toContainText("synthetic-admin");await expect.poll(()=>technical.evaluate(element=>element.contains(document.activeElement))).toBe(true);await page.keyboard.press("Escape");
   await page.getByRole("dialog",{name:"Program mapping details",exact:true}).getByRole("button",{name:"Close",exact:true}).click();await expect(detail).toHaveCount(0);
+  const actionMenu = full.getByRole("button", { name: `Program actions for ${state.programs[0].label}` });
+  await actionMenu.press("Enter");
+  const editMapping = page.getByRole("menuitem", { name: "Edit mapping" });
+  await expect(editMapping).toBeFocused();
+  await editMapping.press("Enter");
+  const mapping = page.getByRole("dialog", { name: "Change Department", exact: true });
+  await expect(mapping.getByRole("combobox", { name: /^Program/ })).toHaveValue(state.programs[0].id);
+  await expect.poll(() => mapping.evaluate(element => element.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press("Escape");
+  await expect(actionMenu).toBeFocused();
+  await actionMenu.click();
+  await page.getByRole("menuitem", { name: "Manage year levels" }).click();
+  const years = page.getByRole("dialog", { name: "Manage Year Levels", exact: true });
+  await expect(years.getByRole("checkbox", { name: "4th Year", exact: true })).toBeChecked();
+  await years.getByRole("button", { name: "Close Manage Year Levels" }).click();
+  await expect(actionMenu).toBeFocused();
   for(const code of ["BSIT","BSIHM-CA","BSIHM-HACLO"])await expect(table.locator("tbody tr").filter({has:page.getByText(code,{exact:true})})).toContainText("1st Year");
   expect(JSON.stringify(state.programs)).toBe(reviewed);expect(state.mutations).toHaveLength(0);expect(before).not.toBe(reviewed);
 });
+
+for (const theme of ["light", "dark"]) {
+  test(`${theme} academic program rows stay readable across screen sizes`, async ({ page }, info) => {
+    await fixture(page, { theme });
+    await page.goto("/admin/assessments?section=academic");
+    const table = page.getByRole("table", { name: "Academic program directory" });
+    await expect(table.getByRole("button", { name: /Stored mapping evidence/ }).first()).toBeVisible();
+    for (const width of (info.project.name === "mobile" ? [320, 390] : [820, 1440])) {
+      await page.setViewportSize({ width, height: 900 });
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      const container = page.getByLabel("Scrollable academic program directory");
+      expect(await container.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+      await expect(table.locator('[data-label="Allowed years"]').getByText("1st–4th Year", { exact: true }).first()).toBeVisible();
+      await page.screenshot({ path: info.outputPath(`academic-${theme}-${width}.png`), animations: "disabled" });
+    }
+  });
+}
 
 test("assessment skill selector preserves JSON content and keeps raw IDs and advanced editor secondary",async({page})=>{
   const state=await fixture(page);await page.goto("/admin/assessments?section=import");
