@@ -1,3 +1,4 @@
+import { useChatEntryState } from "@/app/lib/chatNavigation";
 import { ReportImageInput, submitReportImage, useReportImage } from "@/app/components/ReportImageInput";
 import { RoutePageSkeleton } from "@/app/components/PageSkeleton";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
@@ -40,6 +41,7 @@ const secondaryButtonClass =
 export default function SwapDetailsPage() {
   const { swapId } = useParams();
   const navigate = useNavigate();
+  const chatEntryState = useChatEntryState();
   const [error, setError] = useState("");
   const {
     swap,
@@ -256,7 +258,7 @@ export default function SwapDetailsPage() {
             <ExchangeSummary swap={swap} showStatus />
             <div className="flex flex-wrap gap-2 border-t border-slate-200 pt-3 dark:border-slate-700">
               {active && swap.partner?.id && <Button variant="outline" className={secondaryButtonClass}
-                onClick={() => navigate(`/chat?partnerId=${encodeURIComponent(swap.partner.id)}&swapId=${encodeURIComponent(swap.id)}`)}>Open Chat</Button>}
+                onClick={() => navigate(`/chat?partnerId=${encodeURIComponent(swap.partner.id)}&swapId=${encodeURIComponent(swap.id)}`, { state: chatEntryState })}>Open Chat</Button>}
               <Button
                 variant="outline"
                 className={secondaryButtonClass}

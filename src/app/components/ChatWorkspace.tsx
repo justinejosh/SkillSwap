@@ -1,3 +1,4 @@
+import { useChatEntryState } from "@/app/lib/chatNavigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Maximize2, MessageSquare, Minus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -19,6 +20,7 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
 
 function StudentChatWorkspace({ children }: { children: ReactNode }) {
   const { pathname } = useLocation();
+  const chatEntryState = useChatEntryState();
   const { conversations, loadingChats, chatError, setChatSummariesEnabled } = useStudentNotices();
   const [windows, setWindows] = useState<WindowState[]>([]);
   const [picker, setPicker] = useState(false);
@@ -73,7 +75,7 @@ function StudentChatWorkspace({ children }: { children: ReactNode }) {
       </div>
       <Button type="button" variant="ghost" size="icon" aria-label="Minimize chat" onClick={() => putAway(summary.swapId, true)}><Minus /></Button>
       <Button asChild variant="ghost" size="icon">
-        <Link aria-label="Open full conversation" to={`/chat?partnerId=${encodeURIComponent(summary.partner.id)}&swapId=${encodeURIComponent(summary.swapId)}`}><Maximize2 /></Link>
+        <Link aria-label="Open full conversation" state={chatEntryState} to={`/chat?partnerId=${encodeURIComponent(summary.partner.id)}&swapId=${encodeURIComponent(summary.swapId)}`}><Maximize2 /></Link>
       </Button>
       <Button type="button" variant="ghost" size="icon" aria-label="Close chat" onClick={() => putAway(summary.swapId, false)}><X /></Button>
     </>,
@@ -114,7 +116,7 @@ function StudentChatWorkspace({ children }: { children: ReactNode }) {
                   </Button>
                 </li>)}
               </ul>}
-            <Link className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 dark:text-blue-300" to="/chat" onClick={() => setPicker(false)}>See all chats</Link>
+            <Link className="mt-2 inline-flex min-h-11 items-center text-sm font-semibold text-blue-700 dark:text-blue-300" to="/chat" state={chatEntryState} onClick={() => setPicker(false)}>See all chats</Link>
           </PopoverContent>
         </Popover>
       </div>

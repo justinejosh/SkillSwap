@@ -1,3 +1,4 @@
+import { useChatEntryState } from "@/app/lib/chatNavigation";
 import { Bell, MessageSquare } from "lucide-react";
 import { useRef, useState } from "react";
 import { Link } from "react-router";
@@ -13,6 +14,7 @@ export type InboxPanel = "chat" | "activity" | null;
 export function DashboardInbox({ open, setOpen }: { open: InboxPanel; setOpen: (panel: InboxPanel) => void }) {
   const { unread, conversations, chatUnread, loadingChats, chatError } = useStudentNotices();
   const workspace = useChatWorkspace();
+  const chatEntryState = useChatEntryState();
   const openedFloating = useRef(false);
   const [search, setSearch] = useState("");
   const [onlyUnread, setOnlyUnread] = useState(false);
@@ -58,6 +60,7 @@ export function DashboardInbox({ open, setOpen }: { open: InboxPanel; setOpen: (
         <ul tabIndex={0} aria-label="Chat list" className="min-h-0 divide-y overflow-y-auto overscroll-contain [scrollbar-width:thin]">
           {shown.map(entry => <li key={entry.swapId}>
             <Link
+              state={chatEntryState}
               to={`/chat?partnerId=${encodeURIComponent(entry.partner.id)}&swapId=${encodeURIComponent(entry.swapId)}`}
               onClick={event => {
                 setOpen(null);
@@ -77,7 +80,7 @@ export function DashboardInbox({ open, setOpen }: { open: InboxPanel; setOpen: (
             </Link>
           </li>)}
         </ul>
-        <Link to="/chat" onClick={() => setOpen(null)} className="block shrink-0 rounded-lg bg-blue-50 p-2 text-center text-sm font-semibold text-blue-700 hover:underline dark:bg-blue-950/60 dark:text-blue-300">See all chats</Link>
+        <Link to="/chat" state={chatEntryState} onClick={() => setOpen(null)} className="block shrink-0 rounded-lg bg-blue-50 p-2 text-center text-sm font-semibold text-blue-700 hover:underline dark:bg-blue-950/60 dark:text-blue-300">See all chats</Link>
       </section>}
     </PopoverContent>
   </Popover>);

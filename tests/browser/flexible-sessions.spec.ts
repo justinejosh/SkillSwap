@@ -578,3 +578,19 @@ test("stale calendar rechecks participation before saving and refresh selects th
   await page.clock.setSystemTime(new Date("2040-01-01T00:00:00Z"));await dialog.getByRole("button",{name:"Confirm Session",exact:true}).click();
   await expect.poll(()=>state.logPosts.length).toBe(1);expect(state.logPosts[0]).toEqual({sessionNumber:1,completedNow:true});expect(state.theirs).toBe(0);expect(state.rows).toHaveLength(0);expect(state.status).toBe("CONFIRMED");
 });
+
+test("Chat Return keeps the exact Swap Tracking entry", async ({ page }, info) => {
+  const state = await fixture(page);
+  state.status = "CONFIRMED";
+  state.a = state.b = "2030-04-10T02:00:00Z";
+  await page.goto("/swap-details/flex?source=fixture");
+  await page.getByRole("button", { name: "Open Chat", exact: true }).click();
+  await expect(page).toHaveURL(/\/chat\?partnerId=b&swapId=flex$/);
+  const back = page.getByRole("button", { name: "Return", exact: true });
+  if (info.project.name === "mobile") {
+    await back.click();
+    await expect(page.getByRole("searchbox", { name: "Search conversations" })).toBeVisible();
+  }
+  await back.click();
+  await expect(page).toHaveURL(/\/swap-details\/flex\?source=fixture$/);
+});

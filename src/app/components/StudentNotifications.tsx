@@ -1,3 +1,4 @@
+import { useChatEntryState } from "@/app/lib/chatNavigation";
 import { Bell, MessageSquare, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "react-router";
@@ -23,6 +24,7 @@ export function StudentNotifications({ children }: { children: ReactNode }) {
 }
 
 function StudentFeed({ userId, children }: { userId: string; children: ReactNode }) {
+  const chatEntryState = useChatEntryState();
   const key = "knoxite-notifications:" + userId;
   const location = useLocation();
   const currentLocation = useRef(location);
@@ -195,7 +197,7 @@ function StudentFeed({ userId, children }: { userId: string; children: ReactNode
         <Icon className="mt-1 size-4 shrink-0 text-blue-600 dark:text-blue-300" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <div role="status"><p className="text-sm font-semibold">{toast.title}</p><p className="text-xs">{toast.description}</p></div>
-          <Link to={toast.href} onClick={() => { if (toast.kind !== "message") void manage("read", [toast.id]).catch(() => {}); setToast(null); }} className="mt-1 inline-block rounded text-sm text-blue-700 underline dark:text-blue-300">Open notification</Link>
+          <Link to={toast.href} state={toast.kind === "message" ? chatEntryState : undefined} onClick={() => { if (toast.kind !== "message") void manage("read", [toast.id]).catch(() => {}); setToast(null); }} className="mt-1 inline-block rounded text-sm text-blue-700 underline dark:text-blue-300">Open notification</Link>
         </div>
         <button type="button" aria-label="Dismiss notification" className="grid size-9 shrink-0 place-items-center rounded focus-visible:outline-2" onClick={() => setToast(null)}><X className="size-4" /></button>
       </div>

@@ -1,3 +1,4 @@
+import { useChatEntryState } from "@/app/lib/chatNavigation";
 import { Bell, CheckCircle2, ClipboardCheck, MessageSquare, MoreHorizontal, XCircle } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router";
@@ -16,6 +17,7 @@ export function activityTime(at: string) {
 }
 
 export function NotificationActivity({ compact = false, onNavigate }: { compact?: boolean; onNavigate?: () => void }) {
+  const chatEntryState = useChatEntryState();
   const { events, error, loading, manage } = useStudentNotices();
   const [unread, setUnread] = useState(false);
   const [limit, setLimit] = useState(compact ? 8 : 20);
@@ -70,7 +72,7 @@ export function NotificationActivity({ compact = false, onNavigate }: { compact?
           event.kind === "completed" ? CheckCircle2 : Bell;
         return <li key={event.id} className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto_auto] items-start gap-2 py-2.5">
           <span className="grid size-8 place-items-center rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300"><Icon className="size-4" aria-hidden="true" /></span>
-          <Link to={event.href} className="min-w-0 flex-1 rounded focus-visible:outline-2" onClick={() => {
+          <Link to={event.href} state={event.kind === "message" ? chatEntryState : undefined} className="min-w-0 flex-1 rounded focus-visible:outline-2" onClick={() => {
             if (!event.read && event.kind !== "message") void change("read", [event.id]);
             onNavigate?.();
           }}>

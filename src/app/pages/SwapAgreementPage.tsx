@@ -1,3 +1,4 @@
+import { chatHistoryIndex, useChatEntryState } from "@/app/lib/chatNavigation";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { SessionHistoryLink } from "@/app/components/SessionHistoryLink";
 import { RoutePageSkeleton } from "@/app/components/PageSkeleton";
@@ -47,6 +48,7 @@ const secondaryButtonClass =
 
 export default function SwapAgreementPage() {
   const navigate = useNavigate();
+  const chatEntryState = useChatEntryState();
   const { swapId } = useParams();
   const { pathname, search, hash, state: navigationState } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -97,12 +99,14 @@ export default function SwapAgreementPage() {
       ...navigationState,
       chatPlanDraft: { studentId: swap.me.id, swapId: swap.id, version: agreementVersion, sessions: agreement.sessions, revising },
     } });
-    navigate(getChatUrl(), { state: { agreementChatSwap: swap.id } });
+    navigate(getChatUrl(), { state: { ...chatEntryState, agreementChatSwap: swap.id } });
   }
 
   const handleReturnFromReadOnly = () => {
     if (cameFromChat && swap) {
-      navigate(getChatUrl());
+      const index = chatHistoryIndex();
+      if (index !== undefined && navigationState?.chatAgreementIndex === index - 1) navigate(-1);
+      else navigate(getChatUrl(), { state: chatEntryState });
       return;
     }
     navigate(swap ? `/swap-details/${swap.id}` : "/dashboard");
@@ -320,7 +324,7 @@ export default function SwapAgreementPage() {
             <Button
               onClick={() => {
                 setApprovalOpen(false);
-                navigate(getChatUrl());
+                navigate(getChatUrl(), { state: chatEntryState });
               }}
               className={`flex-1 h-11 rounded-xl ${primaryButtonClass} text-xs font-bold shadow-sm shadow-blue-600/20`}
             >
@@ -408,7 +412,7 @@ export default function SwapAgreementPage() {
               <div className="grid gap-2">
                 <Button className={primaryButtonClass} onClick={() => showWaitingTerms(true)}>View Agreement</Button>
                 <div className="grid gap-2 min-[400px]:grid-cols-2">
-                  {canNegotiate && <Button variant="outline" onClick={() => navigate(getChatUrl())}>Open Chat</Button>}
+                  {canNegotiate && <Button variant="outline" onClick={() => navigate(getChatUrl(), { state: chatEntryState })}>Open Chat</Button>}
                   <Button variant="outline" onClick={() => navigate("/dashboard")}>Back to Dashboard</Button>
                 </div>
                 {canNegotiate && <div className="border-t border-slate-200 pt-2 dark:border-slate-700">
@@ -457,7 +461,7 @@ export default function SwapAgreementPage() {
                       {(confirmed || readSavedTerms) && !syncError && (
                       <Button
                         className={primaryButtonClass}
-                        onClick={() => navigate(getChatUrl())}
+                        onClick={() => navigate(getChatUrl(), { state: chatEntryState })}
                       >
                         Open Chat
                       </Button>)}

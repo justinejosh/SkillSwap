@@ -1,3 +1,4 @@
+import { chatHistoryIndex } from "@/app/lib/chatNavigation";
 import { useChatWorkspace } from "@/app/components/ChatWorkspaceContext";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
 import { ChatBubble } from "@/app/components/ChatBubble";
@@ -189,29 +190,53 @@ export default function ChatPage({ floating }: { floating?: { swapId: string; pa
     };
   }, []);
 
-  const fromAgreement = direct && location.state?.agreementChatSwap === urlSwapId && window.history.state?.idx > 0;
-  const handleBackClick = () => {
-    if (fromAgreement) {
-      navigate(-1);
-    } else if (window.innerWidth < 768 && (selectedPartner || direct)) {
-      if (direct && location.state?.fromConversationList && window.history.state?.idx > 0) {
+  const historyIndex = chatHistoryIndex();
+  const origin = location.state?.chatOrigin;
+  const originIndex = origin?.index;
+  const listIndex = location.state?.conversationListIndex;
+  const hasConversationList = direct && historyIndex !== undefined && listIndex === historyIndex - 1;
+  // Only step back over the recorded Chat entry and its optional mobile thread entry.
+  const hasOrigin = historyIndex !== undefined && Number.isSafeInteger(originIndex) && originIndex >= 0 &&
+    typeof origin?.href === "string" && /^\/(?!\/|chat(?:[/?#]|$))/.test(origin.href) &&
+    (historyIndex === originIndex + 1 || (hasConversationList && listIndex === originIndex + 1));
+  const fromAgreement = hasOrigin && location.state?.agreementChatSwap != null;
+  function leaveChat() {
+    if (hasOrigin && historyIndex !== undefined) navigate(originIndex - historyIndex);
+    else navigate("/dashboard", { replace: true });
+  }
+
+  function handleBackClick() {
+    if (!fromAgreement && window.innerWidth < 768 && (selectedPartner || direct)) {
+      if (hasConversationList) {
         setAutoSelect(false);
         navigate(-1);
       } else {
         showList(activeTab, { preserveSearch: true });
       }
-    } else if (window.history.state?.idx > 0) {
-      navigate(-1);
-    } else {
-      navigate("/dashboard", { replace: true });
-    }
-  };
+    } else leaveChat();
+  }
 
   function showList(next: "active" | "past", { preserveSearch = false } = {}) {
     setTab(next);
     setAutoSelect(false);
     if (!preserveSearch) setSearch("");
-    if (direct) setSearchParams({}, { replace: true });
+    if (direct) {
+      const params = new URLSearchParams(searchParams);
+      params.delete("partnerId");
+      params.delete("swapId");
+      setSearchParams(params, { replace: true, state: { ...location.state, conversationListIndex: undefined } });
+    }
+  }
+
+  function selectConversation(conversation: Conversation) {
+    const params = new URLSearchParams(searchParams);
+    params.set("partnerId", conversation.id);
+    params.set("swapId", conversation.swapId);
+    const fromMobileList = window.innerWidth < 768 && !direct && historyIndex !== undefined;
+    setSearchParams(params, {
+      replace: !fromMobileList,
+      state: { ...location.state, conversationListIndex: fromMobileList ? historyIndex : listIndex },
+    });
   }
 
   useEffect(() => {
@@ -546,10 +571,10 @@ export default function ChatPage({ floating }: { floating?: { swapId: string; pa
                 size="sm"
                 title="View Agreement"
                 onClick={() => {
-                  if (fromAgreement) navigate(-1);
+                  if (fromAgreement && location.state.agreementChatSwap === selectedPartner.swapId) leaveChat();
                   else navigate(
                     `/swap-agreement/${selectedPartner.swapId}?from=chat&partnerId=${encodeURIComponent(selectedPartner.id)}`,
-                    { state: { savedAgreement: selectedPartner.status === "CONFIRMED" } },
+                    { state: { savedAgreement: selectedPartner.status === "CONFIRMED", chatAgreementIndex: historyIndex } },
                   );
                 }}
                 className={`text-[10px] md:text-xs gap-1.5 rounded-xl min-h-9 px-2 min-[390px]:px-3.5 shrink-0 font-bold ${secondaryButtonClass}`}
@@ -735,10 +760,7 @@ export default function ChatPage({ floating }: { floating?: { swapId: string; pa
                         type="button"
                         key={conv.swapId}
                         aria-current={isSelected ? "true" : undefined}
-                        onClick={() => setSearchParams(
-                          { partnerId: conv.id, swapId: conv.swapId },
-                          { state: { fromConversationList: !direct } },
-                        )}
+                        onClick={() => selectConversation(conv)}
                         className={`block w-full p-3 text-left rounded-2xl cursor-pointer transition-all border overflow-hidden ${
                           isSelected
                             ? "bg-blue-600 text-white border-blue-600 shadow-sm shadow-blue-600/20"

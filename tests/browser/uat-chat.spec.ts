@@ -4,7 +4,7 @@ test.use({ timezoneId: "America/Los_Angeles" });
 
 type FixtureMessage = { id: string; senderId: string; content: string; createdAt: string; deliveredAt?: string | null; seenAt?: string | null };
 
-async function chat(page: Page, receiptFields = false, seed?: FixtureMessage[], path = "/chat?partnerId=peer&swapId=exchange") {
+async function chat(page: Page, receiptFields = false, seed?: FixtureMessage[], path = "/chat?partnerId=peer&swapId=exchange", extraConversations = false) {
   const messages = seed ?? Array.from({ length: 32 }, (_, i): FixtureMessage => ({
     id: "m" + i, senderId: "peer", content: "Synthetic message " + i,
     createdAt: new Date(Date.UTC(2026, 0, 1, 0, i)).toISOString(),
@@ -22,11 +22,16 @@ async function chat(page: Page, receiptFields = false, seed?: FixtureMessage[], 
     if (url.origin === "http://127.0.0.1:5174") return route.continue();
     if (url.origin !== "http://127.0.0.1:5009") return route.abort();
     if (url.pathname === "/api/profile") return route.fulfill({ json: { id: "student", role: "USER" } });
-    if (url.pathname === "/api/swaps") return route.fulfill({ json: [{
-      id: "exchange", status: "CONFIRMED", integrityVerified: true, requesterId: "student", receiverId: "peer",
-      receiver: { id: "peer", name: "Synthetic Peer With A Long Responsive Name" },
-      offeredSkill: { name: "Python Programming Fundamentals" }, wantedSkill: { name: "Java Programming Fundamentals" },
-    }] });
+    if (url.pathname === "/api/swaps") {
+      const initial = {
+        id: "exchange", status: "CONFIRMED", integrityVerified: true, requesterId: "student", receiverId: "peer",
+        receiver: { id: "peer", name: "Synthetic Peer With A Long Responsive Name" },
+        offeredSkill: { name: "Python Programming Fundamentals" }, wantedSkill: { name: "Java Programming Fundamentals" },
+      };
+      return route.fulfill({ json: extraConversations ? [initial, ...["Ada", "Ben"].map(name => ({
+        ...initial, id: name, receiverId: name, receiver: { id: name, name: "Synthetic " + name },
+      }))] : [initial] });
+    }
     if (url.pathname === "/api/chat/conversation/peer") return route.fulfill({ json: messages });
     if (url.pathname === "/api/chat/conversation/peer/receipt") {
       receipts.push(route.request().postDataJSON());
@@ -76,6 +81,70 @@ test("Chat returns to the filtered conversation list on a phone", async ({ page 
   await expect(input).toHaveValue("Synthetic unsent draft");
   await page.goBack();
   await expect(search).toHaveValue("Python Programming");
+});
+
+for (const origin of ["dashboard", "notification"] as const) test(`Chat switches conversations and returns to ${origin}`, async ({ page }, info) => {
+  const mobile = info.project.name === "mobile";
+  const previous = origin === "dashboard" ? "/dashboard?source=fixture" : "/notification?section=activity";
+  const { input } = await chat(page, false, [], previous, true);
+  if (origin === "dashboard") {
+    await page.getByRole("button", { name: "Messages", exact: true }).click();
+    await page.getByRole("link", { name: "See all chats" }).click();
+  } else {
+    await page.route("**/api/notifications", route => route.fulfill({ json: { events: [{
+      id: "message", kind: "message", at: new Date().toISOString(), title: "Synthetic chat update",
+      description: "Open your exchange conversation", href: "/chat?partnerId=peer&swapId=exchange", read: true,
+    }] } }));
+    await page.reload();
+    await page.getByRole("link", { name: /Synthetic chat update/ }).click();
+  }
+  const back = page.getByRole("button", { name: "Return", exact: true });
+  const search = page.getByRole("searchbox", { name: "Search conversations" });
+  if (mobile && origin === "notification") {
+    await expect(input).toBeVisible();
+    await back.click();
+  }
+  await search.fill("Synthetic");
+  const ada = page.getByRole("button", { name: /Synthetic Ada/ });
+  const ben = page.getByRole("button", { name: /Synthetic Ben/ });
+  await ada.click();
+  await input.fill("Draft for Ada");
+  if (mobile) {
+    await back.click();
+    await expect(search).toHaveValue("Synthetic");
+  }
+  await ben.click();
+  await expect(input).toHaveValue("");
+  if (mobile) {
+    await back.click();
+    await expect(search).toHaveValue("Synthetic");
+  }
+  await ada.click();
+  await expect(input).toHaveValue("Draft for Ada");
+  await expect(page).toHaveURL(/\/chat\?partnerId=Ada&swapId=Ada$/);
+  if (!mobile) {
+    await page.reload();
+    await expect(input).toBeVisible();
+  } else {
+    await back.click();
+    await expect(search).toHaveValue("Synthetic");
+  }
+  await back.click();
+  await expect(page).toHaveURL(new URL(previous, page.url()).href);
+  await page.goForward();
+  await expect(page).toHaveURL(mobile ? /\/chat$/ : /\/chat\?partnerId=Ada&swapId=Ada$/);
+});
+
+test("a direct Chat URL uses Dashboard as its safe exit", async ({ page }, info) => {
+  await chat(page);
+  const back = page.getByRole("button", { name: "Return", exact: true });
+  await expect(back).toBeVisible();
+  if (info.project.name === "mobile") {
+    await back.click();
+    await expect(page.getByRole("searchbox", { name: "Search conversations" })).toBeVisible();
+  }
+  await back.click();
+  await expect(page).toHaveURL(/\/dashboard$/);
 });
 
 test("Chat acknowledges delivery in the background and sends Seen only in the focused conversation", async ({ page }) => {
