@@ -482,7 +482,7 @@ export default function ChatPage() {
             size="icon"
             onClick={handleBackClick}
             className="knoxite-student-back text-blue-600 dark:text-blue-400 hover:bg-blue-50 dark:hover:bg-slate-800 hover:text-blue-700 transition-colors shrink-0"
-            aria-label="Go back"
+            aria-label="Return"
             title="Return"
           >
             <ArrowLeft className="size-5" />

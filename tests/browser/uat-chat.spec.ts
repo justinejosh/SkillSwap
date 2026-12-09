@@ -55,7 +55,7 @@ test("Chat uses the verified account and can return to the preceding page", asyn
   await page.getByRole("button", { name: "Messages", exact: true }).click();
   await page.getByRole("link", { name: "See all chats" }).click();
   await expect(page.getByRole("button", { name: /Synthetic Peer With A Long Responsive Name/ })).toBeVisible();
-  await page.getByRole("button", { name: "Go back", exact: true }).click();
+  await page.getByRole("button", { name: "Return", exact: true }).click();
   await expect(page).toHaveURL(/\/dashboard\?source=fixture$/);
   await page.goForward();
   await expect(page.getByRole("button", { name: /Synthetic Peer With A Long Responsive Name/ })).toBeVisible();
@@ -70,7 +70,7 @@ test("Chat returns to the filtered conversation list on a phone", async ({ page 
   await conversation.click();
   await expect(input).toBeVisible();
   await input.fill("Synthetic unsent draft");
-  await page.getByRole("button", { name: "Go back", exact: true }).click();
+  await page.getByRole("button", { name: "Return", exact: true }).click();
   await expect(search).toHaveValue("Python Programming");
   await page.goForward();
   await expect(input).toHaveValue("Synthetic unsent draft");
