@@ -110,6 +110,13 @@ function getSkillLines(
   }
 }
 
+function getSkillPrefixClass(prefix: string) {
+  const isLearning = prefix === "You learn" || prefix === "Wants to learn";
+  return isLearning
+    ? "text-blue-700 dark:text-blue-300"
+    : "text-emerald-700 dark:text-emerald-400";
+}
+
 const formatPoints = new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format;
 
 export function RecommendationFactors({ peer, initiallyOpen = false, onOpenChange }: {
@@ -249,7 +256,8 @@ export function MatchCard({
     })
     : getSkillLines(peer, skillFilter, mode);
   const [expanded, setExpanded] = useState(initiallyExpanded);
-  const profileStyle = "inline-flex min-h-11 items-center rounded-lg border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:text-blue-300 dark:hover:bg-blue-950/50";
+  const profileStyle =
+    "inline-flex min-h-11 items-center rounded-lg border border-blue-200 bg-white/85 px-3 py-2 text-sm font-semibold text-blue-600 transition hover:bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:border-blue-900 dark:bg-slate-900/80 dark:text-blue-300 dark:hover:bg-slate-900";
   const rankLabel =
     peer.matchScore === null
       ? "Not yet ranked"
@@ -277,7 +285,7 @@ export function MatchCard({
   return (
     <article
       aria-label={`${peer.name} ${isReciprocal ? "compatible match" : "student profile"}`}
-      className="@container rounded-2xl border border-slate-200 bg-white p-4 text-slate-900 shadow-sm transition hover:border-blue-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-500/60"
+      className="@container rounded-2xl border border-[#BDE0FE]/80 bg-[#D1E8FC]/25 p-4 text-slate-900 shadow-2xs transition hover:border-blue-400/70 hover:bg-[#D1E8FC]/40 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 dark:hover:border-blue-500/60"
     >
       <div className="flex min-w-0 items-start gap-3">
         <PersonAvatar name={peer.name} src={peer.avatarUrl} className="size-11 shrink-0 text-sm" />
@@ -296,8 +304,8 @@ export function MatchCard({
                   title={`${line.prefix}: ${line.skillName}`}
                   className="min-w-0 [overflow-wrap:anywhere] text-slate-700 dark:text-slate-300"
                 >
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">{line.prefix}: </span>
-                  <span>{line.skillName}</span>
+                  <span className={`font-semibold ${getSkillPrefixClass(line.prefix)}`}>{line.prefix}: </span>
+                  <span className="font-medium text-slate-800 dark:text-slate-200">{line.skillName}</span>
                   {line.extraCount > 0 && (
                     <span className="ml-1 text-slate-500 dark:text-slate-400">+{line.extraCount}</span>
                   )}
