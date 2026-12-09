@@ -235,6 +235,7 @@ export default function ChatPage({ floating }: { floating?: { swapId: string; pa
     const fromMobileList = window.innerWidth < 768 && !direct && historyIndex !== undefined;
     setSearchParams(params, {
       replace: !fromMobileList,
+      flushSync: true,
       state: { ...location.state, conversationListIndex: fromMobileList ? historyIndex : listIndex },
     });
   }

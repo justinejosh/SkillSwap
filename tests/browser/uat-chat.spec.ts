@@ -108,18 +108,21 @@ for (const origin of ["dashboard", "notification"] as const) test(`Chat switches
   const ada = page.getByRole("button", { name: /Synthetic Ada/ });
   const ben = page.getByRole("button", { name: /Synthetic Ben/ });
   await ada.click();
+  await expect(page.locator(".knoxite-chat-partner")).toContainText("Synthetic Ada");
   await input.fill("Draft for Ada");
   if (mobile) {
     await back.click();
     await expect(search).toHaveValue("Synthetic");
   }
   await ben.click();
+  await expect(page.locator(".knoxite-chat-partner")).toContainText("Synthetic Ben");
   await expect(input).toHaveValue("");
   if (mobile) {
     await back.click();
     await expect(search).toHaveValue("Synthetic");
   }
   await ada.click();
+  await expect(page.locator(".knoxite-chat-partner")).toContainText("Synthetic Ada");
   await expect(input).toHaveValue("Draft for Ada");
   await expect(page).toHaveURL(/\/chat\?partnerId=Ada&swapId=Ada$/);
   if (!mobile) {

@@ -319,13 +319,15 @@ export function MatchCard({
         ? "mt-3 flex flex-wrap items-center gap-x-2 gap-y-1"
         : "mt-1"}>
         {isReciprocal && actions}
-        <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => {
-          setExpanded(!expanded);
-          onDisclosureChange?.({ details: !expanded });
-        }} className={`flex min-h-10 w-fit items-center justify-between gap-2 rounded-lg text-left text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200 ${isReciprocal ? "ml-auto max-w-full" : ""}`}>
-          <span>{disclosure}</span>
-          <ChevronDown aria-hidden="true" className={`size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-200 ${expanded ? "rotate-180" : ""}`} />
-        </button>
+        <div className={isReciprocal ? "flex min-w-0 grow basis-[min(9rem,100%)] justify-end" : undefined}>
+          <button type="button" aria-expanded={expanded} aria-controls={listId} onClick={() => {
+            setExpanded(!expanded);
+            onDisclosureChange?.({ details: !expanded });
+          }} className={`flex min-h-10 w-fit max-w-full items-center gap-2 rounded-lg text-xs font-semibold text-blue-700 hover:text-blue-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300 dark:hover:text-blue-200 ${isReciprocal ? "text-right" : "text-left"}`}>
+            <span>{disclosure}</span>
+            <ChevronDown aria-hidden="true" className={`size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-200 ${expanded ? "rotate-180" : ""}`} />
+          </button>
+        </div>
       </div>
       <div id={listId} hidden={!expanded} className="mt-3 space-y-3 border-t border-slate-100 pt-3 dark:border-slate-800">
         {isReciprocal && <div className="flex gap-2 text-sm">

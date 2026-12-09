@@ -1304,9 +1304,9 @@ for (const path of ["/dashboard", "/knox-hub"]) test(`recommendation actions fit
     const bounds = (await card.boundingBox())!;
     const [profileBox, swapBox, whyBox] = await Promise.all([profile.boundingBox(), swap.boundingBox(), why.boundingBox()]);
     if (path === "/dashboard") expect(bounds.width - 34).toBeLessThan(448);
-    expect(profileBox!.width + swapBox!.width + whyBox!.width + 16).toBeLessThan(bounds.width - 34);
+    expect(whyBox!.x - (swapBox!.x + swapBox!.width)).toBeGreaterThanOrEqual(7);
     expect(Math.abs(profileBox!.y - swapBox!.y)).toBeLessThanOrEqual(2);
-    expect(Math.abs(whyBox!.y - swapBox!.y)).toBeLessThanOrEqual(2);
+    expect(Math.abs(whyBox!.y + whyBox!.height / 2 - swapBox!.y - swapBox!.height / 2)).toBeLessThanOrEqual(1);
     expect(bounds.x + bounds.width - whyBox!.x - whyBox!.width).toBeCloseTo(17, 0);
     expect((await card.locator("xpath=../following-sibling::*[1]").boundingBox())!.x).toBeGreaterThan(bounds.x);
   }
