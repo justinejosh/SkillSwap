@@ -155,3 +155,79 @@ for(const dark of [false,true])test(`report surface and compact back navigation 
   await page.screenshot({path:info.outputPath(`report-${dark?"dark":"light"}.png`),fullPage:true});
   await back.focus();await page.keyboard.press("Enter");await expect(page).toHaveURL(/\/dashboard$/);expect(state.posts).toHaveLength(0);
 });
+test("photo upload validates selections and preserves the saved photo until replacement succeeds", async ({ page }, info) => {
+  await fixture(page);
+  const uploads: Buffer[] = [];
+  let avatarUrl = "";
+  await page.route(/\/api\/profile\/?$/, route => route.fulfill({
+    json: { id: "viewer", name: "Synthetic Viewer", email: "viewer@example.invalid", role: "USER",
+      avatarUrl, offeredSkills: [], wantedSkills: [], metrics: { averageRating: null, ratingCount: 0, completedSwaps: 0 } },
+  }));
+  await page.route("**/api/academic-options", route => route.fulfill({ json: { programs: [], yearLevels: [] } }));
+  await page.route("**/api/profile/photo", route => {
+    expect(route.request().headers()["content-type"]).toBe("application/octet-stream");
+    uploads.push(route.request().postDataBuffer()!);
+    if (uploads.length === 1)
+      return route.fulfill({ status: 503, json: { error: "Could not save your photo. Try again." } });
+    avatarUrl = "data:image/png;base64," + uploads.at(-1)!.toString("base64");
+    return route.fulfill({ json: { avatarUrl } });
+  });
+
+  await page.goto("/profile");
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 640;
+    canvas.height = 320;
+    const context = canvas.getContext("2d")!;
+    context.fillStyle = "blue";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL("image/png").split(",")[1];
+  });
+  const png = Buffer.from(image, "base64");
+  const opener = page.getByRole("button", { name: "Change photo" });
+  await opener.click();
+  const photo = page.getByRole("dialog", { name: "Profile photo" });
+  const input = photo.locator('input[type="file"]');
+  const save = photo.getByRole("button", { name: "Save changes" });
+  await expect(photo.getByText("JPG, PNG or WebP. Maximum file size: 5 MB.")).toBeVisible();
+  await input.setInputFiles({ name: "oversized.png", mimeType: "image/png", buffer: Buffer.alloc(5 * 1024 * 1024 + 1) });
+  await expect(photo.getByRole("alert")).toHaveText("Choose a photo no larger than 5 MB.");
+  await input.setInputFiles({ name: "invalid.png", mimeType: "image/png", buffer: Buffer.from("not an image") });
+  await expect(photo.getByRole("alert")).toHaveText("Choose a valid JPG, PNG or WebP image.");
+  await input.setInputFiles({ name: "truncated.png", mimeType: "image/png", buffer: png.subarray(0, 16) });
+  await expect(photo.getByRole("alert")).toHaveText("Choose a valid JPG, PNG or WebP image.");
+  await expect(save).toBeDisabled();
+  expect(uploads).toHaveLength(0);
+
+  // The bytes, rather than the file picker's declared type, identify the image.
+  await input.setInputFiles({ name: "synthetic.png", mimeType: "application/octet-stream", buffer: png });
+  await expect(photo.getByText("Preview: Uploaded photo")).toBeVisible();
+  await expect(photo.getByText("Saved: Initials")).toBeVisible();
+  await expect.poll(() => photo.locator("img").evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])).toEqual([512, 256]);
+  for (const width of info.project.name === "mobile" ? [320, 390] : [820, 1280]) {
+    await page.setViewportSize({ width, height: 844 });
+    for (const dark of [false, true]) {
+      await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
+      const bounds = await photo.boundingBox();
+      expect(bounds!.x).toBeGreaterThanOrEqual(0);
+      expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(width);
+      await expect(save).toBeInViewport();
+      await page.screenshot({ animations: "disabled", path: info.outputPath("profile-photo-" + width + (dark ? "-dark" : "-light") + ".png") });
+    }
+  }
+
+  if (info.project.name === "mobile") {
+    await page.setViewportSize({ width: 667, height: 375 });
+    await save.scrollIntoViewIfNeeded();
+    await expect(save).toBeInViewport();
+  }
+  await save.click();
+  await expect(photo.getByRole("alert")).toHaveText("Could not save your photo. Try again.");
+  await expect(photo.getByText("Saved: Initials")).toBeVisible();
+  await expect(photo.getByText("Preview: Uploaded photo")).toBeVisible();
+  await save.click();
+  await expect(photo).toBeHidden();
+  expect(uploads).toEqual([png, png]);
+  await opener.click();
+  await expect(photo.getByText("Saved: Uploaded photo")).toBeVisible();
+});

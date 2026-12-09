@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { once } from "node:events";
 import { randomUUID, randomBytes, createHash } from "node:crypto";
 import bcrypt from "bcrypt";
+import sharp from "sharp";
 import { createApp } from "../app";
 import { HttpError } from "../lib/http";
 import { loadConfig } from "../lib/config";
@@ -89,7 +90,7 @@ async function fixture(extra: NodeJS.ProcessEnv = {}, deliver?: (email: string, 
   async function local(changes = {}) {
     return db.user.create({ data: { name: "Preserved synthetic name", bio: "Preserved bio", email, passwordHash: await bcrypt.hash(password, 4), emailVerifiedAt: new Date(), ...changes } });
   }
-  return { config, db, state, email, password, call, start, local,
+  return { config, db, state, email, password, call, start, local, base,
     async close() { server.close(); await once(server, "close"); },
   };
 }
@@ -97,7 +98,8 @@ async function fixture(extra: NodeJS.ProcessEnv = {}, deliver?: (email: string, 
 test("verified Google photos honor initials, uploads, moderation, and the exact linked subject", async () => {
   const f = await fixture();
   const picture = "https://lh3.googleusercontent.com/synthetic-picture";
-  const upload = "data:image/png;base64,iVBORw0KGgo=";
+  const png = await sharp({ create: { width: 16, height: 16, channels: 3, background: "blue" } }).png().toBuffer();
+  const upload = "data:image/png;base64," + png.toString("base64");
   try {
     const account = await f.local({ avatarUrl: null });
     await f.db.externalIdentity.create({ data: { provider: "GOOGLE", subject: "synthetic-workspace-subject", userId: account.id } });
@@ -106,8 +108,10 @@ test("verified Google photos honor initials, uploads, moderation, and the exact 
     assert.equal(firstLogin.status, 200);
     assert.equal(firstLogin.data.user.avatarUrl, picture);
     const session = firstLogin.data.token;
-    assert.equal((await f.call("/profile/update", { avatarUrl: upload }, session, "PUT")).status, 200);
-    assert.equal((await googleLogin()).data.user.avatarUrl, upload);
+    const saved = await f.call("/profile/update", { avatarUrl: upload }, session, "PUT");
+    assert.equal(saved.status, 200);
+    assert.match(saved.data.avatarUrl, /^data:image\/webp;/);
+    assert.equal((await googleLogin()).data.user.avatarUrl, saved.data.avatarUrl);
     assert.equal((await f.call("/profile/update", { avatarUrl: "" }, session, "PUT")).status, 200);
     assert.equal((await googleLogin()).data.user.avatarUrl, "");
 
@@ -464,4 +468,53 @@ test("MOCKED additional Google identities still require signed-claim checks and 
     assert.equal((await f.call("/auth/google/onboard",{onboardingId:pending.data.onboardingId,browserProof:input.body!.browserProof,name:"Synthetic pending",programId:"BSCS",yearLevelId:"YEAR_1",termsAccepted:true,noticeVersion:f.config.registrationConsent!.version})).status,403);
     assert.equal(f.state.user.length,0);
   }finally{await f.close();}
+});
+
+test("profile photo upload validates bytes, replaces only on success, and limits repeated attempts", async () => {
+  const f = await fixture();
+  try {
+    const previous = "https://lh3.googleusercontent.com/previous-photo";
+    await f.local({ avatarUrl: previous });
+    const login = await f.call("/auth/login", { email: f.email, password: f.password });
+    assert.equal(login.status, 200);
+    const upload = (body: Uint8Array<ArrayBuffer>, token?: string) => fetch(f.base + "/profile/photo", {
+      method: "POST",
+      headers: {
+        Origin: f.config.origins[0],
+        "Content-Type": "application/octet-stream",
+        ...(token ? { Authorization: "Bearer " + token } : {}),
+      },
+      body,
+    });
+    const submit = (bytes: Buffer) => upload(Uint8Array.from(bytes), login.data.token);
+    assert.equal((await upload(new Uint8Array([1, 2, 3]))).status, 401);
+    assert.equal((await submit(Buffer.alloc(5 * 1024 * 1024 + 1))).status, 413);
+    assert.equal((await submit(Buffer.from("iVBORw0KGgo=", "base64"))).status, 422);
+    const oversizedDimensions = await sharp({ create: { width: 8001, height: 16, channels: 3, background: "red" } }).png().toBuffer();
+    assert.equal((await submit(oversizedDimensions)).status, 422);
+    assert.equal(f.state.user[0].avatarUrl, previous);
+
+    const photo = await sharp({ create: { width: 1200, height: 600, channels: 3, background: "green" } })
+      .withExif({ IFD0: { Artist: "Synthetic metadata" } }).jpeg().toBuffer();
+    assert.ok((await sharp(photo).metadata()).exif);
+    const response = await submit(photo);
+    assert.equal(response.status, 200);
+    const { avatarUrl } = await response.json() as { avatarUrl: string };
+    assert.equal(f.state.user[0].avatarUrl, avatarUrl);
+    const meta = await sharp(Buffer.from(avatarUrl.split(",")[1], "base64")).metadata();
+    assert.deepEqual([meta.format, meta.width, meta.height, meta.exif], ["webp", 512, 256, undefined]);
+
+    const webp = await sharp({ create: { width: 64, height: 64, channels: 4, background: "blue" } }).webp().toBuffer();
+    const replaced = await submit(webp);
+    assert.equal(replaced.status, 200);
+    const replacement = (await replaced.json()).avatarUrl;
+    assert.notEqual(replacement, avatarUrl);
+    assert.equal(f.state.user[0].avatarUrl, replacement);
+    const limited = await submit(webp);
+    assert.equal(limited.status, 429);
+    assert.ok(limited.headers.get("Retry-After"));
+    assert.equal(f.state.user[0].avatarUrl, replacement);
+  } finally {
+    await f.close();
+  }
 });

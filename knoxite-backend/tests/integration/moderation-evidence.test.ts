@@ -107,8 +107,9 @@ test("moderation and private evidence on independently owned disposable MySQL", 
         const feed = await (await call("GET", "/notifications", 200, role)).json() as any;
         assert.equal(feed.events.some((event: any) => event.id === "moderation:" + audit[0].id), role === 1);
       }
-      await call("PUT", "/profile/update", 200, 1, { avatarUrl });
-      assert.equal((await db.user.findUniqueOrThrow({ where: { id } })).avatarUrl, avatarUrl);
+      const replacement = await (await call("PUT", "/profile/update", 200, 1, { avatarUrl })).json() as { avatarUrl: string };
+      assert.match(replacement.avatarUrl, /^data:image\/webp;/);
+      assert.equal((await db.user.findUniqueOrThrow({ where: { id } })).avatarUrl, replacement.avatarUrl);
     });
     await t.test("admin reason, actor and audit write are atomic; student removal remains reason-free", async () => {
       const post = await db.post.create({ data: { authorId: users[0].id, title: "SYNTHETIC THREAD", content: "Synthetic thread" } });

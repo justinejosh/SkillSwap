@@ -9,10 +9,33 @@ import { portfolioSelect, publicPortfolio } from "../services/portfolios";
 import { loadUserMetrics } from "../services/userMetrics";
 import { lockLiveStudent } from "../services/deletedAccounts";
 import { transaction } from "../lib/transaction";
+import { authAttemptLimit, minute } from "../lib/authLimits";
+import { PROFILE_PHOTO_MAX_BYTES, sanitizeProfilePhoto } from "../services/profilePhoto";
 import { listSkillCatalog, resolveSkill, resolveStudentPreset } from "../services/skillCatalog";
 
 export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
   const router = express.Router();
+  const limitPhoto = authAttemptLimit({
+    window: 10 * minute,
+    network: 120,
+    aggregate: 120,
+    identity: { limit: 5, window: 10 * minute, key: actor },
+  });
+
+  router.post("/photo", limitPhoto,
+    express.raw({ type: "application/octet-stream", limit: PROFILE_PHOTO_MAX_BYTES, inflate: false }),
+    async (req, res) => {
+      if (!Buffer.isBuffer(req.body)) throw new HttpError(422, "Choose a JPG, PNG or WebP image to upload.");
+      const avatarUrl = await sanitizeProfilePhoto(req.body);
+      const userId = actor(req);
+      await transaction(db, async tx => {
+        await lockLiveStudent(tx, userId);
+        // Photos are inline values. Updating the row drops the previous reference atomically.
+        await tx.user.update({ where: { id: userId }, data: { avatarUrl } });
+      });
+      res.json({ avatarUrl });
+    },
+  );
   router.get("/skill-catalog", async (_req, res) => { res.json(await listSkillCatalog(db)); });
   router.get("/", async (req, res) => {
     const now = new Date();
@@ -104,7 +127,10 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
       swapsCount: metrics.completedSwaps,
     });
   });
-  router.put("/update", async (req, res) => {
+  router.put("/update", (req, res, next) => {
+    if (typeof req.body?.avatarUrl === "string" && req.body.avatarUrl.trim()) return limitPhoto(req, res, next);
+    next();
+  }, async (req, res) => {
     onlyKeys(req.body, [
       "name",
       "bio",
@@ -125,29 +151,10 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
     }
     if (req.body.avatarUrl !== undefined) {
       const avatar = text(req.body.avatarUrl, "Avatar", 500000, true);
-      if (
-        avatar &&
-        !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(avatar)
-      ) {
-        let url: URL;
-        try {
-          url = new URL(avatar);
-        } catch {
-          throw new HttpError(422, "Invalid avatar image.");
-        }
-        if (
-          url.protocol !== "https:" ||
-          url.username ||
-          url.password ||
-          avatar.length > 2000
-        )
-          throw new HttpError(
-            422,
-            "Avatar must be a bounded image or HTTPS URL.",
-          );
-      }
-      // Empty is an explicit initials choice. Null means no photo preference yet.
-      data.avatarUrl = avatar;
+      // Empty is an explicit initials choice. Linked Google photos use the verified Google flow.
+      const encoded = /^data:image\/(?:jpeg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/.exec(avatar)?.[1];
+      if (avatar && !encoded) throw new HttpError(422, "Choose a valid JPG, PNG or WebP image.");
+      data.avatarUrl = encoded ? await sanitizeProfilePhoto(Buffer.from(encoded, "base64")) : "";
     }
     if (
       req.body.programId !== undefined ||
@@ -163,7 +170,7 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
       await lockLiveStudent(tx, actor(req));
       await tx.user.update({ where: { id: actor(req) }, data });
     });
-    res.json({ message: "Profile updated." });
+    res.json({ message: "Profile updated.", avatarUrl: data.avatarUrl });
   });
   for (const type of ["offer", "want"] as const) {
     router.post(`/skills/${type}`, async (req, res) => {

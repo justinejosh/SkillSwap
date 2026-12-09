@@ -1,3 +1,4 @@
+import { previewProfilePhoto } from "@/app/lib/profilePhoto";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import LegalNoticeDialog from "@/app/components/LegalNoticeDialog";
@@ -59,7 +60,7 @@ export default function ProfilePage() {
   const [profileNotice, setProfileNotice] = useState("");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [photoOpen, setPhotoOpen] = useState(false);
-  const [photoDraft, setPhotoDraft] = useState<{ url: string; save?: () => Promise<{ avatarUrl: string }> } | null>(null);
+  const [photoDraft, setPhotoDraft] = useState<{ url: string; file?: File; save?: () => Promise<{ avatarUrl: string }> } | null>(null);
   const photoSaving = useRef(false);
 
   function changePhotoDialog(open: boolean) {
@@ -157,6 +158,13 @@ export default function ProfilePage() {
       if (photoDraft.save) {
         const result = await photoDraft.save();
         showSavedPhoto(result.avatarUrl);
+      } else if (photoDraft.file) {
+        const result = await api<{ avatarUrl: string }>("/profile/photo", {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream" },
+          body: photoDraft.file,
+        });
+        showSavedPhoto(result.avatarUrl);
       } else {
         await api("/profile/update", { method: "PUT", body: JSON.stringify({ avatarUrl: photoDraft.url }) });
         showSavedPhoto(photoDraft.url);
@@ -171,64 +179,22 @@ export default function ProfilePage() {
     }
   }
 
-  const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = "";
+  const handleImageChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
     if (!file) return;
 
-    if (file.size > 5 * 1024 * 1024) {
-      setPhotoError("Please select an image smaller than 5MB.");
-      return;
-    }
-    if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
-      setPhotoError("Choose a JPEG, PNG, or WebP image.");
-      return;
-    }
-
-    const unreadable = () => {
-      setPhotoError("This image could not be opened. Choose another photo.");
-      setPhotoBusy(false);
-    };
     setPhotoBusy(true);
     setPhotoError("");
     setPhotoNotice("");
-    const reader = new FileReader();
-    reader.onerror = unreadable;
-    reader.onload = (event) => {
-      const img = new Image();
-      img.onerror = unreadable;
-      img.onload = () => {
-        const canvas = document.createElement("canvas");
-        const MAX_WIDTH = 400;
-        const MAX_HEIGHT = 400;
-        let width = img.width;
-        let height = img.height;
-
-        if (width > height) {
-          if (width > MAX_WIDTH) {
-            height *= MAX_WIDTH / width;
-            width = MAX_WIDTH;
-          }
-        } else {
-          if (height > MAX_HEIGHT) {
-            width *= MAX_HEIGHT / height;
-            height = MAX_HEIGHT;
-          }
-        }
-
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) { unreadable(); return; }
-        ctx.drawImage(img, 0, 0, width, height);
-
-        const compressedBase64 = canvas.toDataURL("image/jpeg", 0.7);
-        setPhotoDraft({ url: compressedBase64 });
-        setPhotoBusy(false);
-      };
-      img.src = event.target?.result as string;
-    };
-    reader.readAsDataURL(file);
+    setPhotoDraft(null);
+    try {
+      setPhotoDraft({ url: await previewProfilePhoto(file), file });
+    } catch (error) {
+      setPhotoError(error instanceof Error ? error.message : "This photo could not be opened. Choose another image.");
+    } finally {
+      setPhotoBusy(false);
+    }
   };
 
   const handleSave = async (e: React.FormEvent) => {
@@ -337,7 +303,7 @@ export default function ProfilePage() {
                     <DialogTrigger asChild>
                       <Button type="button" variant="outline" className="mt-3 min-h-11">Change photo</Button>
                     </DialogTrigger>
-                    <DialogContent>
+                    <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
                       <DialogHeader>
                         <DialogTitle>Profile photo</DialogTitle>
                         <DialogDescription>Preview your choice before saving.</DialogDescription>
@@ -352,23 +318,24 @@ export default function ProfilePage() {
                       </div>
                       <input type="file" ref={fileInputRef} onChange={handleImageChange} accept="image/png, image/jpeg, image/webp" className="hidden" />
                       <div className="flex flex-wrap gap-2">
-                        <Button type="button" variant="outline" disabled={photoBusy} onClick={() => { setShowGooglePhoto(false); fileInputRef.current?.click(); }}>Upload photo</Button>
-                        {googleLinked && <Button type="button" variant="outline" disabled={photoBusy} aria-expanded={showGooglePhoto}
+                        <Button type="button" variant="outline" className="min-h-11" aria-describedby="profile-photo-formats" disabled={photoBusy} onClick={() => { setShowGooglePhoto(false); fileInputRef.current?.click(); }}>Upload photo</Button>
+                        {googleLinked && <Button type="button" variant="outline" className="min-h-11" disabled={photoBusy} aria-expanded={showGooglePhoto}
                           onClick={() => { setPhotoError(""); setShowGooglePhoto(value => !value); }}>Use Google photo</Button>}
-                        <Button type="button" variant="outline" disabled={photoBusy} onClick={() => {
+                        <Button type="button" variant="outline" className="min-h-11" disabled={photoBusy} onClick={() => {
                           setShowGooglePhoto(false);
                           setPhotoError("");
                           setPhotoDraft({ url: "" });
                         }}>Use initials</Button>
                       </div>
+                      <p id="profile-photo-formats" className="text-sm text-muted-foreground">JPG, PNG or WebP. Maximum file size: 5 MB.</p>
                       {showGooglePhoto && <GoogleSignIn onPhoto={(url, save) => {
                         setPhotoDraft({ url, save });
                         setShowGooglePhoto(false);
                       }} />}
                       {photoError && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{photoError}</p>}
                       <DialogFooter>
-                        <DialogClose asChild><Button type="button" variant="outline" disabled={photoBusy}>Cancel</Button></DialogClose>
-                        <Button type="button" disabled={!photoDraft || photoBusy} onClick={() => void savePhoto()}>{photoSaving.current ? "Saving…" : "Save changes"}</Button>
+                        <DialogClose asChild><Button type="button" variant="outline" className="min-h-11" disabled={photoBusy}>Cancel</Button></DialogClose>
+                        <Button type="button" className="min-h-11" disabled={!photoDraft || photoBusy} onClick={() => void savePhoto()}>{photoSaving.current ? "Saving…" : "Save changes"}</Button>
                       </DialogFooter>
                     </DialogContent>
                   </Dialog>
