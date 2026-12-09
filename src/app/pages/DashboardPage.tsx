@@ -1,4 +1,4 @@
-import { useChatEntryState } from "@/app/lib/chatNavigation";
+import { useChatWorkspace } from "@/app/components/ChatWorkspaceContext";
 import { SwapRequestDialog } from "@/app/components/SwapRequestDialog";
 import { Progress } from "@/app/components/ui/progress";
 import { bilateralApproval, exchangeNoticeClass, ExchangePartner, ExchangeSkills, pendingAgreementMessage } from "@/app/components/ExchangeSummary";
@@ -583,7 +583,7 @@ export default function DashboardPage() {
 }
 
 function ActiveSwapCard({ swap, currentUserId }: any) {
-  const chatEntryState = useChatEntryState();
+  const workspace = useChatWorkspace();
   const requester = swap.requesterId === currentUserId;
   const partner = requester ? swap.receiver : swap.requester;
   const myApproval = requester ? swap.requesterApprovedAt : swap.receiverApprovedAt;
@@ -633,7 +633,12 @@ function ActiveSwapCard({ swap, currentUserId }: any) {
       </Button>
       {canOpenChat && (
         <Button asChild variant="outline" className="min-h-11 flex-[1_1_8rem] border-blue-200 text-blue-700 hover:bg-blue-50 hover:text-blue-800 dark:border-blue-800 dark:text-blue-300 dark:hover:bg-blue-950 dark:hover:text-blue-200">
-          <Link state={chatEntryState} to={`/chat?partnerId=${encodeURIComponent(partner.id)}&swapId=${encodeURIComponent(swap.id)}`}>
+          <Link to={`/chat?partnerId=${encodeURIComponent(partner.id)}&swapId=${encodeURIComponent(swap.id)}`}
+            onClick={event => {
+              if (!workspace || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+              event.preventDefault();
+              workspace.openChat({ swapId: swap.id, partner });
+            }}>
             <MessageSquare className="size-4" aria-hidden="true" /> Open Chat
           </Link>
         </Button>

@@ -56,7 +56,7 @@ export const faqCategories: { title: string; questions: Faq[] }[] = [
     { id: "chat", question: "Can I message a previous swap partner?", suggested: true,
       answer: "Chat is available through an accepted skill exchange, including while you discuss the agreement. Completed and cancelled exchanges appear under Past Exchanges as read-only conversations. A new conversation requires a separate accepted exchange.",
       aliases: ["historical conversation", "read only", "past exchanges", "closed chat", "dating ka swap", "di makapag message", "lumang chat"],
-      links: [{ label: "Open Chat", to: "/chat" }], related: ["requests", "confirm"] },
+      links: [{ label: "See all chats", to: "/chat" }], related: ["requests", "confirm"] },
     { id: "notifications", question: "Where can I find exchange updates?",
       answer: "Open Notifications and select Activity for updates such as approvals, confirmations, and messages. Use Swap Requests to check incoming and sent requests.",
       aliases: ["alerts", "unread", "abisong swap", "nasaan ang notifications"],

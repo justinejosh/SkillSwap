@@ -44,7 +44,7 @@ export function DashboardInbox({ open, setOpen }: { open: InboxPanel; setOpen: (
           event.preventDefault(); setOpen(null);
         }
       }}>
-      {kind === "activity" ? <NotificationActivity compact onNavigate={() => setOpen(null)} /> : <section className="flex min-h-0 flex-col gap-2">
+      {kind === "activity" ? <NotificationActivity compact onNavigate={floating => { openedFloating.current = !!floating; setOpen(null); }} /> : <section className="flex min-h-0 flex-col gap-2">
         <h2 className="font-bold">Chats</h2>
         <label className="block">
           <span className="sr-only">Search conversations</span>

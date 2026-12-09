@@ -227,7 +227,7 @@ for (const theme of ["light", "dark"] as const) {
     await expect(panel.getByText(/optionally attach one JPEG, PNG, or WebP image up to 5 MiB/)).toBeVisible();
     await panel.screenshot({ path: info.outputPath("reporting-enabled.png"), animations: "disabled" });
     await deletion.click();
-    await expect(panel.getByText(/select Delete Account under the Danger Zone/)).toBeVisible();
+    await expect(panel.getByText(/select Delete Account/)).toBeVisible();
     await expect(panel.getByText(/Some historical exchange and moderation records may be kept/)).toBeVisible();
     await panel.screenshot({ path: info.outputPath("deletion-enabled.png"), animations: "disabled" });
     deletionMethod = "unavailable";

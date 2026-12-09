@@ -148,7 +148,8 @@ test("the requester reopens a waiting agreement from Dashboard and can view save
   await page.locator("header").getByRole("button", { name: "Back to awaiting approval" }).click();
   await expect(waiting).toBeVisible();
   await page.getByRole("button", { name: "Open Chat" }).click();
-  await expect(page).toHaveURL(/\/chat\?partnerId=b&swapId=flex$/);
+  await expect(page).toHaveURL(/\/swap-agreement\/flex$/);
+  await expect(page.getByRole("link", { name: "Open full conversation" })).toHaveAttribute("href", "/chat?partnerId=b&swapId=flex");
   await page.goto("/swap-agreement/flex");
   await expect(waiting).toBeVisible();
 
@@ -298,11 +299,12 @@ test("session plan separates saved proposals, draft changes and one-sided approv
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.getByRole("heading", { name: "Awaiting Partner Approval" })).toBeVisible();
   await page.getByRole("button", { name: "Open Chat" }).click();
-  await expect(page).toHaveURL(/\/chat\?partnerId=b&swapId=flex$/);
+  await expect(page).toHaveURL(/\/swap-agreement\/flex$/);
+  await expect(page.getByRole("link", { name: "Open full conversation" })).toHaveAttribute("href", "/chat?partnerId=b&swapId=flex");
 });
 
 for (const [caller, theme, partner] of [["a", "light", "b"], ["b", "dark", "a"]]) {
-  test(`Session Plan returns from Chat with the ${theme} draft for participant ${caller}`, async ({ page }) => {
+  test(`Session Plan returns from Chat with the ${theme} draft for participant ${caller}`, async ({ page }, info) => {
     const state = await fixture(page);
     state.caller = caller;
     await page.addInitScript(({ caller, theme }) => localStorage.setItem(`theme_${caller}`, theme), { caller, theme });
@@ -310,10 +312,42 @@ for (const [caller, theme, partner] of [["a", "light", "b"], ["b", "dark", "a"]]
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     const count = page.getByLabel("Total Sessions", { exact: true });
     await count.fill("6");
-    await page.getByRole("button", { name: "Open Chat", exact: true }).click();
-    await expect(page).toHaveURL(new RegExp(`/chat\\?partnerId=${partner}&swapId=flex$`));
-    await expect(page.getByRole("group", { name: /Quick messages/ }).getByRole("button").first())
+    let failMessages = true;
+    await page.route(`**/api/chat/conversation/${partner}?**`, route => failMessages
+      ? route.fulfill({ status: 503, json: { error: "Synthetic network failure." } })
+      : route.fulfill({ json: [] }));
+    const openChat = page.getByRole("button", { name: "Open Chat", exact: true });
+    const partnerName = caller === "a" ? "Synthetic B" : "Synthetic A";
+    const panel = page.getByRole(info.project.name === "mobile" ? "dialog" : "region", { name: `Chat with ${partnerName}`, exact: true });
+    await openChat.click();
+    await expect(page).toHaveURL(/\/swap-agreement\/flex$/);
+    const retry = panel.getByRole("button", { name: "Retry messages" });
+    await expect(retry).toBeVisible();
+    failMessages = false;
+    await retry.click();
+    await expect(panel.getByText("No messages in this exchange.")).toBeVisible();
+    await expect(panel.getByRole("group", { name: /Quick messages/ }).getByRole("button").first())
       .toHaveText("Hi! When are you available for our skill swap?");
+    await expect(count).toHaveValue("6");
+    await panel.getByRole("textbox", { name: "Message", exact: true }).fill("Keep this chat draft");
+    await page.screenshot({ path: info.outputPath("agreement-floating-chat.png"), animations: "disabled" });
+    if (info.project.name !== "mobile") {
+      await openChat.focus();
+      await openChat.press("Enter");
+      await expect(panel).toHaveCount(1);
+    }
+    await panel.getByRole("button", { name: "Minimize chat" }).click();
+    await expect(count).toHaveValue("6");
+    await openChat.click();
+    await expect(panel).toHaveCount(1);
+    await expect(panel.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("Keep this chat draft");
+    await panel.getByRole("button", { name: "Close chat" }).click();
+    await expect(page).toHaveURL(/\/swap-agreement\/flex$/);
+    await expect(count).toHaveValue("6");
+    await openChat.click();
+    await panel.getByRole("link", { name: "Open full conversation" }).click();
+    await expect(page).toHaveURL(new RegExp(`/chat\\?partnerId=${partner}&swapId=flex$`));
+    await expect(page.getByRole("textbox", { name: "Message", exact: true })).toHaveValue("Keep this chat draft");
     await page.getByRole("button", { name: "Return", exact: true }).click();
     await expect(page).toHaveURL(/\/swap-agreement\/flex$/);
     await expect(count).toHaveValue("6");
@@ -585,6 +619,8 @@ test("Chat Return keeps the exact Swap Tracking entry", async ({ page }, info) =
   state.a = state.b = "2030-04-10T02:00:00Z";
   await page.goto("/swap-details/flex?source=fixture");
   await page.getByRole("button", { name: "Open Chat", exact: true }).click();
+  await expect(page).toHaveURL(/\/swap-details\/flex\?source=fixture$/);
+  await page.getByRole("link", { name: "Open full conversation" }).click();
   await expect(page).toHaveURL(/\/chat\?partnerId=b&swapId=flex$/);
   const back = page.getByRole("button", { name: "Return", exact: true });
   if (info.project.name === "mobile") {

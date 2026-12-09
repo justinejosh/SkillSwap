@@ -1,3 +1,4 @@
+import { useOpenNotificationChat } from "./ChatWorkspaceContext";
 import { useChatEntryState } from "@/app/lib/chatNavigation";
 import { Bell, MessageSquare, X } from "lucide-react";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
@@ -5,12 +6,12 @@ import { Link, useLocation } from "react-router";
 import { useVerifiedUser } from "./AuthGuard";
 import { api } from "@/app/lib/api";
 
-export type Notice = { id: string; kind: string; at: string; title: string; description: string; href: string; swapId?: string; read?: boolean };
+export type Notice = { id: string; kind: string; at: string; title: string; description: string; href: string; swapId?: string; read?: boolean; floatingChat?: boolean };
 type NoticeAction = "read" | "unread" | "dismiss";
 export type ChatSummary = { swapId: string; partner: { id: string; name: string; avatarUrl: string | null }; preview: string | null; at: string | null; unread: number };
 const Notices = createContext({ events: [] as Notice[], unread: 0, conversations: [] as ChatSummary[], chatUnread: 0,
   sound: false, loading: true, loadingChats: true, chatError: false,
-  manage: async (_action: NoticeAction, _ids: string[]) => {}, toggleSound: () => {}, error: false, refreshNotices: () => {}, registerOpenChat: (_swapId: string) => () => {}, setChatSummariesEnabled: (_enabled: boolean) => {} });
+  manage: async (_action: NoticeAction, _ids: string[]) => {}, toggleSound: () => {}, error: false, refreshNotices: () => {}, registerOpenChat: (_swapId: string) => () => {}, setChatSummariesEnabled: (_enabled: boolean) => {}, toast: null as Notice | null, dismissToast: () => {} });
 export const useStudentNotices = () => useContext(Notices);
 
 function saved(key: string) { try { return localStorage.getItem(key); } catch { return null; } }
@@ -24,7 +25,6 @@ export function StudentNotifications({ children }: { children: ReactNode }) {
 }
 
 function StudentFeed({ userId, children }: { userId: string; children: ReactNode }) {
-  const chatEntryState = useChatEntryState();
   const key = "knoxite-notifications:" + userId;
   const location = useLocation();
   const currentLocation = useRef(location);
@@ -114,7 +114,7 @@ function StudentFeed({ userId, children }: { userId: string; children: ReactNode
       try {
         const summary = (currentLocation.current.pathname === "/dashboard" || chatSummariesEnabled.current) ? api<{ conversations: ChatSummary[]; unread: number }>("/chat/summaries", { signal: controller.signal })
           .then(result => {
-            if (!isCurrent()) return;
+            if (!isCurrent() || revision !== feedRevision.current) return;
             if (!Array.isArray(result.conversations)) { setChatError(true); return; }
             setChat(result); setChatError(false);
           })
@@ -187,20 +187,33 @@ function StudentFeed({ userId, children }: { userId: string; children: ReactNode
     setEvents(current => action === "dismiss" ? current.filter(event => !selected.has(event.id)) :
       current.map(event => selected.has(event.id) ? { ...event, read: action === "read" } : event));
     setToast(current => current && selected.has(current.id) ? null : current);
+    refreshNotices();
   }
-  const Icon = toast?.kind === "message" ? MessageSquare : Bell;
   return <Notices.Provider value={{ events: activity, unread, conversations: chat.conversations, chatUnread: chat.unread,
-    sound, toggleSound, manage, error, loading, loadingChats, chatError, refreshNotices, registerOpenChat, setChatSummariesEnabled }}>
+    sound, toggleSound, manage, error, loading, loadingChats, chatError, refreshNotices, registerOpenChat, setChatSummariesEnabled,
+    toast, dismissToast: () => setToast(null) }}>
     {children}
-    {toast && <aside className="fixed z-40 right-3 top-[calc(5rem+env(safe-area-inset-top))] w-[min(22rem,calc(100%-1.5rem))] rounded-xl border border-blue-200 bg-white p-3 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-white" aria-label="New notification">
-      <div className="flex items-start gap-2">
-        <Icon className="mt-1 size-4 shrink-0 text-blue-600 dark:text-blue-300" aria-hidden="true" />
-        <div className="min-w-0 flex-1">
-          <div role="status"><p className="text-sm font-semibold">{toast.title}</p><p className="text-xs">{toast.description}</p></div>
-          <Link to={toast.href} state={toast.kind === "message" ? chatEntryState : undefined} onClick={() => { if (toast.kind !== "message") void manage("read", [toast.id]).catch(() => {}); setToast(null); }} className="mt-1 inline-block rounded text-sm text-blue-700 underline dark:text-blue-300">Open notification</Link>
-        </div>
-        <button type="button" aria-label="Dismiss notification" className="grid size-9 shrink-0 place-items-center rounded focus-visible:outline-2" onClick={() => setToast(null)}><X className="size-4" /></button>
-      </div>
-    </aside>}
   </Notices.Provider>;
+}
+
+export function StudentNotificationToast() {
+  const { toast, dismissToast, manage } = useStudentNotices();
+  const chatEntryState = useChatEntryState();
+  const openNotificationChat = useOpenNotificationChat();
+  if (!toast) return null;
+  const Icon = toast.kind === "message" ? MessageSquare : Bell;
+  return <aside className="fixed z-40 right-3 top-[calc(5rem+env(safe-area-inset-top))] w-[min(22rem,calc(100%-1.5rem))] rounded-xl border border-blue-200 bg-white p-3 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-white" aria-label="New notification">
+    <div className="flex items-start gap-2">
+      <Icon className="mt-1 size-4 shrink-0 text-blue-600 dark:text-blue-300" aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <div role="status"><p className="text-sm font-semibold">{toast.title}</p><p className="text-xs">{toast.description}</p></div>
+        <Link to={toast.href} state={toast.kind === "message" || toast.floatingChat ? chatEntryState : undefined} onClick={event => {
+          openNotificationChat(toast, event);
+          if (toast.kind !== "message") void manage("read", [toast.id]).catch(() => {});
+          dismissToast();
+        }} className="mt-1 inline-block rounded text-sm text-blue-700 underline dark:text-blue-300">Open notification</Link>
+      </div>
+      <button type="button" aria-label="Dismiss notification" className="grid size-9 shrink-0 place-items-center rounded focus-visible:outline-2" onClick={dismissToast}><X className="size-4" /></button>
+    </div>
+  </aside>;
 }

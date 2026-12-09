@@ -15,23 +15,34 @@ export function chatRouter(db: PrismaClient) {
       integrityVerified: true, status: { in: ["PENDING_AGREEMENT", "CONFIRMED"] },
       OR: [{ requesterId: userId }, { receiverId: userId }],
     };
-    const unseen = { receiverId: userId, seenAt: null };
-    const [swaps, unread] = await Promise.all([
+    const [swaps, unreadRows] = await Promise.all([
       db.swap.findMany({
         where: tracked, take: 40, orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
         select: { id: true, requesterId: true, updatedAt: true,
           requester: { select: { id: true, name: true } }, receiver: { select: { id: true, name: true } },
           messages: { take: 1, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { content: true, createdAt: true } },
-          _count: { select: { messages: { where: unseen } } },
         },
       }),
-      db.message.count({ where: { ...unseen, swap: tracked } }),
+      // A recipient can organize message notifications without changing sender-visible receipts.
+      db.$queryRaw<Array<{ swapId: string; unread: bigint }>>`
+        SELECT m.swapId, COUNT(*) AS unread
+        FROM Message m
+        JOIN Swap s ON s.id = m.swapId
+        LEFT JOIN NotificationState n ON n.userId = m.receiverId AND n.eventId = CONCAT('message:', m.id)
+        WHERE m.receiverId = ${userId}
+          AND (s.requesterId = ${userId} OR s.receiverId = ${userId})
+          AND s.integrityVerified = TRUE AND s.status IN ('PENDING_AGREEMENT', 'CONFIRMED')
+          AND n.dismissedAt IS NULL
+          AND ((n.eventId IS NULL AND m.seenAt IS NULL) OR (n.eventId IS NOT NULL AND n.readAt IS NULL))
+        GROUP BY m.swapId`,
     ]);
+    const unreadBySwap = new Map(unreadRows.map(row => [row.swapId, Number(row.unread)]));
+    const unread = unreadRows.reduce((sum, row) => sum + Number(row.unread), 0);
     const summaries = swaps.map(swap => {
       const partner = swap.requesterId === userId ? swap.receiver : swap.requester;
       const message = swap.messages[0];
       return { swapId: swap.id, partner, preview: message ? [...message.content].slice(0, 160).join("") : null,
-        at: message?.createdAt ?? swap.updatedAt, unread: swap._count.messages };
+        at: message?.createdAt ?? swap.updatedAt, unread: unreadBySwap.get(swap.id) ?? 0 };
     }).sort((a, b) => +b.at - +a.at || a.swapId.localeCompare(b.swapId));
     const partners = [...new Set(summaries.map(entry => entry.partner.id))];
     const avatars = partners.length ? await db.$queryRaw<Array<{ id: string; avatarUrl: string | null }>>`

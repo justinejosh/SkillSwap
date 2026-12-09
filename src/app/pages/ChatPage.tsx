@@ -102,7 +102,7 @@ function MessageTimestamp({ timestamp, own }: { timestamp: string; own: boolean 
   </Popover>;
 }
 
-export default function ChatPage({ floating }: { floating?: { swapId: string; partnerId: string; heading: React.ReactNode } } = {}) {
+export default function ChatPage({ floating }: { floating?: { swapId: string; partnerId: string; heading: (partner?: { name: string; avatarUrl?: string | null }) => React.ReactNode } } = {}) {
   const workspace = useChatWorkspace();
   const navigate = useNavigate();
   const location = useLocation();
@@ -151,6 +151,7 @@ export default function ChatPage({ floating }: { floating?: { swapId: string; pa
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const [messageAttempt, setMessageAttempt] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [atLatest, setAtLatest] = useState(false);
   const receiptsPending = useRef(new Map<string, Promise<void>>());
@@ -303,7 +304,8 @@ export default function ChatPage({ floating }: { floating?: { swapId: string; pa
           return;
         }
         const data = await res.json();
-        if (!controller.signal.aborted && Array.isArray(data)) {
+        if (!Array.isArray(data)) throw new Error("Invalid conversation response.");
+        if (!controller.signal.aborted) {
           setThreadProblem(problem => problem?.id === threadId ? undefined : problem);
           // Merge by server ID so a read started just before sending cannot remove the delivered message.
           setThreads(prev => {
@@ -328,7 +330,7 @@ export default function ChatPage({ floating }: { floating?: { swapId: string; pa
     void fetchMessages();
     const interval = window.setInterval(fetchMessages, 3000);
     return () => { controller.abort(); window.clearInterval(interval); };
-  }, [selectedPartner?.id, threadId]);
+  }, [selectedPartner?.id, threadId, messageAttempt]);
 
   const partnerId: string | undefined = selectedPartner?.id;
   const latestIncoming = messages?.findLast(message => message.senderId === partnerId && message.deliveredAt !== undefined);
@@ -594,7 +596,10 @@ export default function ChatPage({ floating }: { floating?: { swapId: string; pa
               <div className="p-4 sm:p-5 space-y-2.5">
                 {selectedPartner.closed && <p className="rounded-xl bg-blue-50 p-3 text-sm text-blue-900 dark:bg-blue-950/50 dark:text-blue-100">This exchange has ended. Previous messages are available to read.</p>}
                 {threadProblem?.id === threadId && !threadProblem.unavailable
-                  ? <p role="status" className="text-sm">Unable to update messages. Trying again automatically.</p>
+                  ? <div className="space-y-2">
+                    <p role="status" className="text-sm">Unable to update messages.</p>
+                    <Button type="button" variant="outline" onClick={() => setMessageAttempt(attempt => attempt + 1)}>Retry messages</Button>
+                  </div>
                   : !messages ? <p role="status" className="text-sm">Loading messages...</p>
                     : !messages.length && <p className="text-sm">No messages in this exchange.</p>}
                 {(messages || []).map((m, index) => {
@@ -686,7 +691,7 @@ export default function ChatPage({ floating }: { floating?: { swapId: string; pa
   if (floating) return <div className="knoxite-chat-viewport knoxite-floating-content flex flex-col"
     data-chat-composing={selectedPartner && !unavailable ? "true" : undefined}>
     <header className="knoxite-floating-heading flex min-w-0 items-center gap-1 border-b px-2 py-1.5">
-      {floating.heading}
+      {floating.heading(selectedPartner ? { name: selectedPartner.user, avatarUrl: selectedPartner.avatarUrl } : undefined)}
     </header>
     {selectedPartner ? <div className="min-h-0 flex-1">{conversation}</div> :
       <div className="space-y-2 p-4 text-sm">

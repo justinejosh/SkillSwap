@@ -183,3 +183,13 @@ html:has(.knoxite-chat-dock) { scroll-padding-block-end: 4rem; }
 @container knoxite-chat (max-height: 8rem) {
   .knoxite-floating-content:has(textarea:focus) .knoxite-floating-heading { display: none; }
 }
+
+.knoxite-floating-chat .knoxite-chat-quick-messages {
+  scrollbar-color: #bcc9da transparent;
+}
+.dark .knoxite-floating-chat .knoxite-chat-quick-messages {
+  scrollbar-color: #4a5b74 transparent;
+}
+@media (forced-colors: active) {
+  .knoxite-floating-chat .knoxite-chat-quick-messages { scrollbar-color: auto; }
+}

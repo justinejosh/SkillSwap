@@ -134,7 +134,7 @@ function FeatureGuidance({ feature }: { feature: StudentFeature }) {
     return <p>{availability === "disabled" ? "Photo attachments are turned off." : "Knoxite could not check whether photo attachments are available."}</p>;
   }
   if (availability === "enabled") {
-    return <p>Open Account Security and select Delete Account under the Danger Zone. Type DELETE and verify your identity to confirm permanent account deletion. Some historical exchange and moderation records may be kept.</p>;
+    return <p>Open Account Security and select Delete Account. Type DELETE and verify your identity to confirm permanent account deletion. Some historical exchange and moderation records may be kept.</p>;
   }
   if (availability === "disabled") return <p>Self-service account deletion is turned off. Read the Privacy Notice for privacy-request guidance.</p>;
   if (availability === "cannotVerifyIdentity") return <p>Knoxite cannot verify your identity for self-service deletion on this account. Read the Privacy Notice for privacy-request guidance.</p>;

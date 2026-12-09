@@ -1,3 +1,4 @@
+import { useChatWorkspace } from "@/app/components/ChatWorkspaceContext";
 import { chatHistoryIndex, useChatEntryState } from "@/app/lib/chatNavigation";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { SessionHistoryLink } from "@/app/components/SessionHistoryLink";
@@ -49,6 +50,8 @@ const secondaryButtonClass =
 export default function SwapAgreementPage() {
   const navigate = useNavigate();
   const chatEntryState = useChatEntryState();
+  const workspace = useChatWorkspace();
+  const saveChatPlan = useRef<() => Promise<void>>(async () => {});
   const { swapId } = useParams();
   const { pathname, search, hash, state: navigationState } = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -93,13 +96,22 @@ export default function SwapAgreementPage() {
       : `/chat?swapId=${encodeURIComponent(swap.id)}`;
   };
 
-  async function openChatFromPlan() {
+  saveChatPlan.current = async () => {
     if (!canEdit || !swap?.me?.id) return;
     await navigate({ pathname, search, hash }, { replace: true, state: {
       ...navigationState,
       chatPlanDraft: { studentId: swap.me.id, swapId: swap.id, version: agreementVersion, sessions: agreement.sessions, revising },
     } });
-    navigate(getChatUrl(), { state: { ...chatEntryState, agreementChatSwap: swap.id } });
+  };
+
+  function openExchangeChat(preservePlan = false) {
+    if (!swap || (!canNegotiate && !confirmed) || syncError) return;
+    const partner = requester ? swap.receiver : swap.requester;
+    if (!partner?.id || !workspace) return;
+    workspace.openChat({
+      swapId: swap.id,
+      partner: { id: partner.id, name: partner.name || "Swap partner", avatarUrl: partner.avatarUrl ?? null },
+    }, preservePlan ? () => saveChatPlan.current() : undefined);
   }
 
   const handleReturnFromReadOnly = () => {
@@ -324,7 +336,7 @@ export default function SwapAgreementPage() {
             <Button
               onClick={() => {
                 setApprovalOpen(false);
-                navigate(getChatUrl(), { state: chatEntryState });
+                openExchangeChat();
               }}
               className={`flex-1 h-11 rounded-xl ${primaryButtonClass} text-xs font-bold shadow-sm shadow-blue-600/20`}
             >
@@ -412,7 +424,7 @@ export default function SwapAgreementPage() {
               <div className="grid gap-2">
                 <Button className={primaryButtonClass} onClick={() => showWaitingTerms(true)}>View Agreement</Button>
                 <div className="grid gap-2 min-[400px]:grid-cols-2">
-                  {canNegotiate && <Button variant="outline" onClick={() => navigate(getChatUrl(), { state: chatEntryState })}>Open Chat</Button>}
+                  {canNegotiate && <Button variant="outline" onClick={() => openExchangeChat()}>Open Chat</Button>}
                   <Button variant="outline" onClick={() => navigate("/dashboard")}>Back to Dashboard</Button>
                 </div>
                 {canNegotiate && <div className="border-t border-slate-200 pt-2 dark:border-slate-700">
@@ -461,7 +473,7 @@ export default function SwapAgreementPage() {
                       {(confirmed || readSavedTerms) && !syncError && (
                       <Button
                         className={primaryButtonClass}
-                        onClick={() => navigate(getChatUrl(), { state: chatEntryState })}
+                        onClick={() => openExchangeChat()}
                       >
                         Open Chat
                       </Button>)}
@@ -831,7 +843,7 @@ export default function SwapAgreementPage() {
                   </div>
                 </div>
                 <Button type="button" className={`min-h-11 ${primaryButtonClass}`}
-                  onClick={() => void openChatFromPlan()}><MessageSquare className="size-4" aria-hidden="true" />Open Chat</Button>
+                  onClick={() => openExchangeChat(true)}><MessageSquare className="size-4" aria-hidden="true" />Open Chat</Button>
               </div>
             </CardContent>
           </Card>

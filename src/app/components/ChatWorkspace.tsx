@@ -2,16 +2,16 @@ import { useChatEntryState } from "@/app/lib/chatNavigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Maximize2, MessageSquare, Minus, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Link, useLocation } from "react-router";
+import { Link, useLocation, useNavigate } from "react-router";
 import ChatPage from "@/app/pages/ChatPage";
 import { useVerifiedUser } from "./AuthGuard";
-import { ChatWorkspaceContext } from "./ChatWorkspaceContext";
-import { useStudentNotices, type ChatSummary } from "./StudentNotifications";
+import { ChatWorkspaceContext, type ChatTarget } from "./ChatWorkspaceContext";
+import { StudentNotificationToast, useStudentNotices } from "./StudentNotifications";
 import { PersonAvatar } from "./ui/avatar";
 import { Button } from "./ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover";
 
-type WindowState = { summary: ChatSummary; minimized: boolean };
+type WindowState = { summary: ChatTarget; minimized: boolean; prepare?: { locationKey: string; save: () => Promise<void> } };
 
 export function ChatWorkspace({ children }: { children: ReactNode }) {
   const user = useVerifiedUser();
@@ -19,7 +19,8 @@ export function ChatWorkspace({ children }: { children: ReactNode }) {
 }
 
 function StudentChatWorkspace({ children }: { children: ReactNode }) {
-  const { pathname } = useLocation();
+  const { pathname, key } = useLocation();
+  const navigate = useNavigate();
   const chatEntryState = useChatEntryState();
   const { conversations, loadingChats, chatError, setChatSummariesEnabled } = useStudentNotices();
   const [windows, setWindows] = useState<WindowState[]>([]);
@@ -48,12 +49,19 @@ function StudentChatWorkspace({ children }: { children: ReactNode }) {
     return () => setChatSummariesEnabled(false);
   }, [summariesNeeded, setChatSummariesEnabled]);
 
-  const openChat = useCallback((summary: ChatSummary) => {
+  const openChat = useCallback((summary: ChatTarget, beforeExpand?: () => Promise<void>) => {
     opening.current = true;
     setPicker(false);
-    setWindows(current => [...current.filter(({ summary: item }) => item.swapId !== summary.swapId), { summary, minimized: false }]);
+    setWindows(current => {
+      const previous = current.find(item => item.summary.swapId === summary.swapId);
+      const prepare = beforeExpand ? { locationKey: key, save: beforeExpand } : previous?.prepare;
+      const next = { summary, minimized: false, prepare };
+      const expanded = current.filter(item => !item.minimized).slice(compact ? -1 : -2);
+      if (previous && expanded.includes(previous)) return current.map(item => item === previous ? next : item);
+      return [...current.filter(item => item !== previous), next];
+    });
     requestAnimationFrame(() => headings.current.get(summary.swapId)?.focus({ preventScroll: true }));
-  }, []);
+  }, [key, compact]);
 
   function putAway(id: string, minimize: boolean) {
     setWindows(current => minimize
@@ -64,27 +72,37 @@ function StudentChatWorkspace({ children }: { children: ReactNode }) {
 
   const visible = windows.filter(item => !item.minimized).slice(compact ? -1 : -2);
   const minimized = windows.filter(item => !visible.includes(item));
-  const panel = ({ summary }: WindowState) => <ChatPage floating={{
-    swapId: summary.swapId,
-    partnerId: summary.partner.id,
-    heading: <>
-      <div tabIndex={-1} ref={node => { if (node) headings.current.set(summary.swapId, node); else headings.current.delete(summary.swapId); }}
-        className="flex min-w-0 flex-1 items-center gap-2 rounded-sm">
-        <PersonAvatar className="size-8 shrink-0" name={summary.partner.name} src={summary.partner.avatarUrl} />
-        <span className="truncate font-semibold">{summary.partner.name}</span>
-      </div>
-      <Button type="button" variant="ghost" size="icon" aria-label="Minimize chat" onClick={() => putAway(summary.swapId, true)}><Minus /></Button>
-      <Button asChild variant="ghost" size="icon">
-        <Link aria-label="Open full conversation" state={chatEntryState} to={`/chat?partnerId=${encodeURIComponent(summary.partner.id)}&swapId=${encodeURIComponent(summary.swapId)}`}><Maximize2 /></Link>
-      </Button>
-      <Button type="button" variant="ghost" size="icon" aria-label="Close chat" onClick={() => putAway(summary.swapId, false)}><X /></Button>
-    </>,
-  }} />;
+  const displayName = (target: ChatTarget) =>
+    conversations.find(item => item.swapId === target.swapId && item.partner.id === target.partner.id)?.partner.name ?? target.partner.name;
+  const panel = ({ summary, prepare }: WindowState) => {
+    const url = `/chat?partnerId=${encodeURIComponent(summary.partner.id)}&swapId=${encodeURIComponent(summary.swapId)}`;
+    return <ChatPage floating={{
+      swapId: summary.swapId,
+      partnerId: summary.partner.id,
+      heading: partner => <>
+        <div tabIndex={-1} ref={node => { if (node) headings.current.set(summary.swapId, node); else headings.current.delete(summary.swapId); }}
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-sm">
+          <PersonAvatar className="size-8 shrink-0" name={partner?.name || summary.partner.name} src={partner?.avatarUrl ?? summary.partner.avatarUrl} />
+          <span className="truncate font-semibold">{partner?.name || summary.partner.name}</span>
+        </div>
+        <Button type="button" variant="ghost" size="icon" aria-label="Minimize chat" onClick={() => putAway(summary.swapId, true)}><Minus /></Button>
+        <Button asChild variant="ghost" size="icon">
+          <Link aria-label="Open full conversation" state={chatEntryState} to={url} onClick={event => {
+            if (!prepare || prepare.locationKey !== key || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            void prepare.save().then(() => navigate(url, { state: { ...chatEntryState, agreementChatSwap: summary.swapId } }));
+          }}><Maximize2 /></Link>
+        </Button>
+        <Button type="button" variant="ghost" size="icon" aria-label="Close chat" onClick={() => putAway(summary.swapId, false)}><X /></Button>
+      </>,
+    }} />;
+  };
 
   return <ChatWorkspaceContext.Provider value={{ openChat, drafts, setDrafts, sending, setSending, inFlight: inFlight.current, attempts: attempts.current }}>
     {children}
+    <StudentNotificationToast />
     {dockVisible && <aside aria-label="Exchange chat dock" className="knoxite-chat-dock">
-      {!compact && visible.map(item => <section key={item.summary.swapId} aria-label={`Chat with ${item.summary.partner.name}`} className="knoxite-floating-chat"
+      {!compact && visible.map(item => <section key={item.summary.swapId} aria-label={`Chat with ${displayName(item.summary)}`} className="knoxite-floating-chat"
         onKeyDown={event => { if (event.key === "Escape" && !event.defaultPrevented) { event.stopPropagation(); putAway(item.summary.swapId, true); } }}>
         {panel(item)}
       </section>)}
@@ -92,7 +110,7 @@ function StudentChatWorkspace({ children }: { children: ReactNode }) {
         {minimized.map(({ summary }) => {
           const unread = conversations.find(item => item.swapId === summary.swapId)?.unread ?? 0;
           return <Button key={summary.swapId} ref={node => { if (node) bubbles.current.set(summary.swapId, node); else bubbles.current.delete(summary.swapId); }}
-            type="button" size="icon" className="relative size-11 rounded-full bg-blue-600 text-white shadow-sm hover:bg-blue-700" aria-label={`Restore chat with ${summary.partner.name}${unread ? `, ${unread} unread` : ""}`}
+            type="button" size="icon" className="relative size-11 rounded-full bg-blue-600 text-white shadow-sm hover:bg-blue-700" aria-label={`Restore chat with ${displayName(summary)}${unread ? `, ${unread} unread` : ""}`}
             onClick={() => openChat(summary)}>
             <PersonAvatar className="size-8" name={summary.partner.name} src={summary.partner.avatarUrl} />
             {!!unread && <span aria-hidden="true" className="absolute -right-1 -top-1 rounded-full bg-rose-700 px-1.5 text-xs text-white">{unread}</span>}

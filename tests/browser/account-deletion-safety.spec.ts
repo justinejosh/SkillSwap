@@ -74,6 +74,11 @@ async function fixture(page: Page, method: "password" | "google" | "off" = "pass
 test("account deletion requires explicit password proof and clears local session only after success", async ({ page }) => {
   const requests = await fixture(page);
   await page.goto("/security");
+  const deletion = page.getByRole("region", { name: "Delete Account", exact: true });
+  await expect(deletion.getByRole("heading", { name: "Delete Account", exact: true })).toBeVisible();
+  await expect(deletion.locator("h2 svg")).toHaveCount(0);
+  const border = await page.getByRole("region", { name: "Active sessions", exact: true }).evaluate(section => getComputedStyle(section).borderColor);
+  await expect(deletion).toHaveCSS("border-color", border);
   await page.getByRole("button", { name: "Delete Account", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Permanently delete your account?" });
   const submit = dialog.getByRole("button", { name: "Permanently Delete Account" });
@@ -146,7 +151,7 @@ test("account security opens from the dark Dashboard menu using the keyboard and
   await expect(page).toHaveURL(/\/security$/);
   await expect(page.locator("html")).toHaveClass(/dark/);
   await expect(page.getByRole("heading", { name: "Account Security", exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Danger Zone" })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Delete Account", exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Back to Dashboard" }).click();
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
   await trigger.click();

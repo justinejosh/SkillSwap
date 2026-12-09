@@ -138,7 +138,7 @@ test("student notifications baseline history, show new events once and persist u
   await expect(activity).toContainText("Earlier forum reply");
   await page.screenshot({ path: info.outputPath("notification-activity.png"), fullPage: true });
   await activity.getByLabel("Actions for Earlier forum reply").click();
-  await activity.getByRole("button", { name: "Mark as read" }).click();
+  await page.getByRole("menuitem", { name: "Mark as read" }).click();
   await expect.poll(() => read.has("old")).toBe(true);
   await activity.getByRole("button", { name: "Unread", exact: true }).click();
   await expect(activity.getByText("Earlier forum reply", { exact: true })).toHaveCount(0);
@@ -147,7 +147,7 @@ test("student notifications baseline history, show new events once and persist u
   await activity.getByRole("button", { name: "Unread", exact: true }).click();
   await expect(activity.getByText("Earlier forum reply", { exact: true })).toHaveCount(0);
   await activity.getByLabel("Notification actions").click();
-  await activity.getByRole("button", { name: "Clear all notifications" }).click();
+  await page.getByRole("menuitem", { name: "Clear all notifications" }).click();
   events.unshift(event("later", "New after confirmation", "2026-12-04T03:00:10Z"));
   const dismissal = page.waitForResponse(response => response.url().endsWith("/api/notifications/state") && response.request().method() === "PATCH");
   await page.getByRole("dialog", { name: "Clear notifications?" }).getByRole("button", { name: "Clear notifications" }).click();
@@ -199,7 +199,7 @@ test("a stale poll overlapping dismissal cannot restore dismissed activity or hi
   const activity = page.getByRole("region", { name: "Notification activity" });
   await expect(activity).toContainText("Earlier activity");
   await activity.getByLabel("Notification actions").click();
-  await activity.getByRole("button", { name: "Clear all notifications" }).click();
+  await page.getByRole("menuitem", { name: "Clear all notifications" }).click();
   const dialog = page.getByRole("dialog", { name: "Clear notifications?" });
   await dialog.getByRole("button", { name: "Clear notifications", exact: true }).click();
   await expect(dialog.getByRole("alert")).toHaveText("Synthetic dismissal unavailable");
@@ -256,4 +256,125 @@ test("an accepted request guides only its requester to the pending agreement and
   await page.reload();
   await expect(page.getByRole("heading", { name: "Active Swaps" })).toBeVisible();
   await expect(guide).toHaveCount(0);
+});
+
+for (const theme of ["light", "dark"]) test(`notification actions use a stable overlay in ${theme}`, async ({ page }, info) => {
+  await page.addInitScript(theme => {
+    localStorage.setItem("knoxite_token", "fixture-notice-menu");
+    localStorage.setItem("theme_student", theme);
+    localStorage.setItem("knoxite:onboarding:v1:student", "true");
+  }, theme);
+  let reject = true;
+  const actions: unknown[] = [];
+  const events = Array.from({ length: 8 }, (_, index) => ({
+    id: "notice-" + index, kind: index === 0 ? "message" : "comment", at: new Date().toISOString(), title: index === 0 ? "Synthetic exchange update" : "Synthetic event " + index,
+    description: "Review the session plan and confirm the timing with your partner.", read: false,
+    href: index === 0 ? "/chat?partnerId=peer&swapId=exchange" : "/community-forum/thread",
+    ...(index === 0 && { swapId: "exchange", floatingChat: true }),
+  }));
+  await page.route("**/api/**", async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/profile") return route.fulfill({ json: { id: "student", name: "Synthetic Student", role: "USER" } });
+    if (path === "/api/notifications") return route.fulfill({ json: { events } });
+    if (path === "/api/notifications/state") {
+      const mutation = route.request().postDataJSON();
+      actions.push(mutation);
+      if (reject) return route.fulfill({ status: 503, json: { error: "Synthetic update failed. Try again." } });
+      const index = events.findIndex(event => event.id === mutation.ids[0]);
+      if (mutation.action === "dismiss") events.splice(index, 1);
+      else events[index].read = mutation.action === "read";
+      return route.fulfill({ status: 204 });
+    }
+    if (path === "/api/chat/summaries") {
+      const unread = events.some(event => event.id === "notice-0" && !event.read) ? 1 : 0;
+      return route.fulfill({ json: { unread, conversations: [{ swapId: "exchange", partner: { id: "peer", name: "Synthetic Peer" }, unread }] } });
+    }
+    if (path === "/api/swaps") return route.fulfill({ json: [{
+      id: "exchange", status: "CONFIRMED", integrityVerified: true, requesterId: "student", receiverId: "peer",
+      receiver: { id: "peer", name: "Synthetic Peer" }, offeredSkill: { name: "Python" }, wantedSkill: { name: "SQL" },
+    }] });
+    return route.fulfill({ json: [] });
+  });
+  await page.goto("/dashboard");
+  const bell = page.getByRole("button", { name: /^Notifications/ });
+  const messages = page.getByRole("button", { name: /^Messages/ });
+  await expect(bell).toHaveAccessibleName("Notifications, 8 unread");
+  const rowAction = page.getByRole("button", { name: "Actions for Synthetic exchange update" });
+  const laterAction = page.getByRole("button", { name: "Actions for Synthetic event 4" });
+  const menu = page.getByRole("menu", { name: "Actions for Synthetic exchange update" });
+  await bell.click();
+  const activity = page.getByRole("region", { name: "Notification activity" });
+  const list = activity.getByRole("list", { name: "Activity list" });
+  for (const width of [320, 768, 1280]) {
+    await page.setViewportSize({ width, height: 640 });
+    const title = activity.getByRole("link", { name: /Synthetic exchange update/ });
+    const bounds = () => title.evaluate(node => {
+      const row = node.parentElement!;
+      return [row.offsetWidth, row.offsetHeight, node.offsetWidth];
+    });
+    const initial = await bounds();
+    await rowAction.focus();
+    await page.keyboard.press("Enter");
+    await expect(menu.getByRole("menuitem", { name: "Mark as read" })).toBeVisible();
+    expect(await bounds()).toEqual(initial);
+    const box = (await menu.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width + 1);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(641);
+    if (width === 320 || width === 1280) await page.screenshot({ path: info.outputPath(`notification-menu-${theme}-${width}.png`), animations: "disabled" });
+    await page.keyboard.press("Escape");
+    await expect(menu).toHaveCount(0);
+    await expect(rowAction).toBeFocused();
+  }
+  await laterAction.scrollIntoViewIfNeeded();
+  const scroll = await list.evaluate(node => node.scrollTop);
+  await laterAction.click();
+  await expect(page.getByRole("menu", { name: "Actions for Synthetic event 4" })).toBeVisible();
+  expect(await list.evaluate(node => node.scrollTop)).toBe(scroll);
+  await expect(menu).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(laterAction).toBeFocused();
+
+  await rowAction.click();
+  await menu.getByRole("menuitem", { name: "Mark as read" }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(activity.getByRole("alert")).toHaveText("Synthetic update failed. Try again.");
+  await expect(bell).toHaveAccessibleName("Notifications, 8 unread");
+  reject = false;
+  await rowAction.click();
+  await menu.getByRole("menuitem", { name: "Mark as read" }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(bell).toHaveAccessibleName("Notifications, 7 unread");
+  await expect(messages).toHaveAccessibleName("Messages");
+  await rowAction.click();
+  await menu.getByRole("menuitem", { name: "Mark as unread" }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(bell).toHaveAccessibleName("Notifications, 8 unread");
+  await expect(messages).toHaveAccessibleName("Messages, 1 unread");
+  await activity.getByRole("button", { name: "Unread", exact: true }).click();
+  await activity.getByRole("link", { name: /Synthetic exchange update/ }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByRole("link", { name: "Open full conversation" })).toHaveAttribute("href", "/chat?partnerId=peer&swapId=exchange");
+  await page.getByRole("button", { name: "Close chat" }).click();
+  await bell.click();
+  await activity.getByRole("button", { name: "Unread", exact: true }).click();
+  await rowAction.click();
+  await menu.getByRole("menuitem", { name: "Remove notification" }).click();
+  await expect(menu).toHaveCount(0);
+  await expect(bell).toHaveAccessibleName("Notifications, 7 unread");
+  await expect(rowAction).toHaveCount(0);
+  await expect(activity.getByRole("button", { name: "Unread", exact: true })).toHaveAttribute("aria-pressed", "true");
+  expect(actions).toEqual(["read", "read", "unread", "dismiss"].map(action => ({ ids: ["notice-0"], action })));
+  await activity.getByRole("button", { name: "Notification actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Notification settings" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(activity.getByRole("button", { name: "Notification actions" })).toBeFocused();
+  await activity.getByRole("link", { name: "See all notifications" }).click();
+  await expect(page).toHaveURL(/\/notification\?section=activity$/);
+  await expect(rowAction).toHaveCount(0);
+  await laterAction.click();
+  await expect(page.getByRole("menu", { name: "Actions for Synthetic event 4" })).toBeVisible();
+  await page.getByRole("heading", { name: "Activity", exact: true }).click();
+  await expect(page.getByRole("menu")).toHaveCount(0);
 });

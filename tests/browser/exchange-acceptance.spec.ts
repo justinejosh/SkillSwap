@@ -122,17 +122,21 @@ test("Dashboard Open Chat follows the exact approved exchange and respects stale
   await page.keyboard.press("Tab");
   await expect(shortcut).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(page).toHaveURL(/\/chat\?partnerId=b&swapId=active$/);
+  await expect(page).toHaveURL(/\/dashboard$/);
   await expect(page.getByText("Message from active", { exact: true })).toBeVisible();
   await expect(page.getByText("Message from finished", { exact: true })).toHaveCount(0);
   await expect(page.getByRole("textbox", { name: "Message", exact: true })).toBeVisible();
   expect([...new Set(state.conversationReads)]).toEqual(["active"]);
   expect(state.sends).toBe(0);
 
-  await page.goto("/dashboard");
+  await page.getByRole("button", { name: "Close chat" }).click();
   await expect(shortcut).toBeVisible();
   state.activeStatus = "COMPLETED";
   await shortcut.click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await expect(page.getByText("This ongoing exchange conversation is unavailable.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Send message" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Open full conversation" }).click();
   await expect(page.getByText("Message from active", { exact: true })).toBeVisible();
   await expect(page.getByText("Conversation closed", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Send message" })).toHaveCount(0);

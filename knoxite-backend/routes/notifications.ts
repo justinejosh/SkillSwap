@@ -33,9 +33,9 @@ async function collectEvents(db: Prisma.TransactionClient, userId: string) {
       db.adminAudit.findMany({ where: { subjectUserId: userId, action: "REMOVE_PROFILE_PICTURE" },
         select: { id: true, createdAt: true }, orderBy: { createdAt: "desc" }, take: feedSize }),
     ]);
-    const events: { id: string; kind: string; at: Date; title: string; description: string; href: string; swapId?: string; seen?: boolean }[] = [];
-    function add(id: string, kind: string, at: Date, title: string, description: string, href: string, swapId?: string, seen?: boolean) {
-      events.push({ id, kind, at, title, description, href, swapId, seen });
+    const events: { id: string; kind: string; at: Date; title: string; description: string; href: string; swapId?: string; seen?: boolean; floatingChat?: boolean }[] = [];
+    function add(id: string, kind: string, at: Date, title: string, description: string, href: string, swapId?: string, seen?: boolean, floatingChat?: boolean) {
+      events.push({ id, kind, at, title, description, href, swapId, seen, floatingChat });
     }
     for (const request of incoming)
       add("incoming:" + request.id, "incoming", request.createdAt, "New swap request", "A student requested an exchange.", "/notification");
@@ -65,7 +65,7 @@ async function collectEvents(db: Prisma.TransactionClient, userId: string) {
         const active = swap.status === "CONFIRMED";
         add("active:" + swap.id + ":" + swap.agreementVersion, "active", new Date(Math.max(+mine, +theirs)), active ? "Exchange active" : "Agreement was approved",
           active ? "Open Chat to coordinate your sessions." : "View the record of this exchange.",
-          active ? "/chat?partnerId=" + encodeURIComponent(partner) + "&swapId=" + encodeURIComponent(swap.id) : "/swap-details/" + encodeURIComponent(swap.id), swap.id);
+          active ? "/chat?partnerId=" + encodeURIComponent(partner) + "&swapId=" + encodeURIComponent(swap.id) : "/swap-details/" + encodeURIComponent(swap.id), swap.id, undefined, active);
       }
       if (partner !== userId && swap.status === "CONFIRMED" && swap.requesterSessions >= swap.sessions && swap.receiverSessions >= swap.sessions && !swap.reviews.length && swap.sessionLogs[0])
         add("review:" + swap.id, "review", swap.sessionLogs[0].confirmedAt, "Peer review available", "Both reviews are required to conclude the exchange.", "/reputation?swapId=" + encodeURIComponent(swap.id) + "&partnerId=" + encodeURIComponent(partner), swap.id);
@@ -77,7 +77,7 @@ async function collectEvents(db: Prisma.TransactionClient, userId: string) {
     for (const message of messages)
       add("message:" + message.id, "message", message.createdAt, "New message from " + message.sender.name,
         ["COMPLETED", "CANCELLED"].includes(message.swap.status) ? "View your past exchange conversation." : "Open your exchange conversation.",
-        "/chat?partnerId=" + encodeURIComponent(message.senderId) + "&swapId=" + encodeURIComponent(message.swapId), message.swapId, !!message.seenAt);
+        "/chat?partnerId=" + encodeURIComponent(message.senderId) + "&swapId=" + encodeURIComponent(message.swapId), message.swapId, !!message.seenAt, ["CONFIRMED", "PENDING_AGREEMENT"].includes(message.swap.status));
     for (const comment of comments)
       add("comment:" + comment.id, "comment", comment.createdAt, "New forum reply", "Another student replied to your thread.", "/community-forum/" + comment.postId);
     for (const record of moderation)
