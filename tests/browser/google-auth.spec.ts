@@ -192,6 +192,12 @@ test("Google onboarding requires standardized academics and terms before account
   await page.getByLabel("Year level", { exact: true }).selectOption("year");
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create college profile" }).click();
+  await expect(page).toHaveURL(/\/onboarding$/);
+  await expect(page.getByRole("heading", { name: /Welcome to KnoxHub/ })).toBeVisible();
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await page.getByRole("button", { name: "Continue to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.reload();
   await expect(page).toHaveURL(/\/dashboard$/);
   expect(f.calls.find((c) => c.path.endsWith("/onboard"))?.body).toMatchObject({
     programId: "program",
@@ -429,6 +435,12 @@ test("signup Google alternative needs no Knoxite password and preserves first-ye
   expect(f.calls.some((c) => c.path.endsWith("/onboard"))).toBe(false);
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create college profile", exact: true }).click();
+  await expect(page).toHaveURL(/\/onboarding$/);
+  await expect(page.getByRole("heading", { name: /Welcome to KnoxHub/ })).toBeVisible();
+  await page.getByRole("button", { name: "Skip for now" }).click();
+  await page.getByRole("button", { name: "Continue to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.reload();
   await expect(page).toHaveURL(/\/dashboard$/);
   const body = f.calls.find((c) => c.path.endsWith("/onboard"))!.body;
   expect(body).toMatchObject({ programId: "BSIHM-HACLO", yearLevelId: "year", termsAccepted: true });

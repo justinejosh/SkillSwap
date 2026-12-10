@@ -1,3 +1,4 @@
+import { queueSkillOnboarding } from "@/app/lib/skillOnboarding";
 import { suspensionNotice, type SuspensionNotice } from "@/app/lib/suspensionNotice";
 import { ApiError } from "@/app/lib/api";
 import { googleCooldown, recordGoogleCooldown } from "@/app/lib/googleCooldown";
@@ -338,6 +339,7 @@ export default function GoogleSignIn({
         }),
       });
       setOnboarding(null);
+      queueSkillOnboarding(onboarding.email);
       navigate(saveSession(result));
     } catch (e: any) {
       setError(e.message);

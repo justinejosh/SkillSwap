@@ -16,6 +16,7 @@ import PreviewPage from "@/app/pages/PreviewPage";
 import LoginPage from "@/app/pages/LoginPage";
 import SignupPage from "@/app/pages/SignupPage";
 import DashboardPage from "@/app/pages/DashboardPage";
+import OnboardingPage from "@/app/pages/OnboardingPage";
 import ProfilePage from "@/app/pages/ProfilePage";
 import ChatPage from "@/app/pages/ChatPage";
 import SwapAgreementPage from "@/app/pages/SwapAgreementPage";
@@ -101,6 +102,14 @@ const routes = [
     Component: SignupPage,
   },
   // Protected Student Routes (Admins are blocked from swap workflows)
+  {
+    path: "/onboarding",
+    element: (
+      <StudentRoute>
+        <OnboardingPage />
+      </StudentRoute>
+    ),
+  },
   {
     path: "/dashboard",
     element: (

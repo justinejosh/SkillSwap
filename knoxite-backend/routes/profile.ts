@@ -2,7 +2,7 @@ import { validateAcademicSelection } from "../services/academics";
 import express from "express";
 import { AssessmentAccess, publishedReviewedVersion } from "../services/assessmentService";
 import { allowance, RETAKE_POLICY } from "../services/assessmentRules";
-import { PrismaClient } from "@prisma/client";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { actor } from "../middleware/authMiddleware";
 import { HttpError, onlyKeys, text } from "../lib/http";
 import { portfolioSelect, publicPortfolio } from "../services/portfolios";
@@ -11,7 +11,22 @@ import { lockLiveStudent } from "../services/deletedAccounts";
 import { transaction } from "../lib/transaction";
 import { authAttemptLimit, minute } from "../lib/authLimits";
 import { PROFILE_PHOTO_MAX_BYTES, sanitizeProfilePhoto } from "../services/profilePhoto";
-import { listSkillCatalog, resolveSkill, resolveStudentPreset } from "../services/skillCatalog";
+import { listSkillCatalog, presetSkills, resolveSkill, resolveStudentPreset } from "../services/skillCatalog";
+
+async function connectSkill(tx: Prisma.TransactionClient, userId: string, skillId: string, type: "offer" | "want") {
+  await tx.user.update({
+    where: { id: userId },
+    data: { [type === "offer" ? "offeredSkills" : "wantedSkills"]: { connect: { id: skillId } } },
+  });
+}
+
+function saveOffering(tx: Prisma.TransactionClient, userId: string, skillId: string) {
+  return tx.userOfferedSkill.upsert({
+    where: { userId_skillId: { userId, skillId } },
+    create: { userId, skillId },
+    update: { isActive: true },
+  });
+}
 
 export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
   const router = express.Router();
@@ -172,6 +187,28 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
     });
     res.json({ message: "Profile updated.", avatarUrl: data.avatarUrl });
   });
+  router.post("/skills/onboarding", async (req, res) => {
+    if (req.userRole !== "USER") throw new HttpError(403, "Skill setup is available to students.");
+    onlyKeys(req.body, ["teach", "learn"]);
+    const { teach, learn } = req.body;
+    if (!Array.isArray(teach) || !Array.isArray(learn) || !teach.length || !learn.length ||
+        teach.length + learn.length > presetSkills.length)
+      throw new HttpError(422, "Choose at least one teaching skill and one learning skill.");
+    const keys = [...teach, ...learn];
+    if (new Set(keys).size !== keys.length || keys.some(key => !presetSkills.some(preset => preset.key === key)))
+      throw new HttpError(422, "Choose different skills from the predefined catalog.");
+    const userId = actor(req);
+    await transaction(db, async tx => {
+      await lockLiveStudent(tx, userId);
+      for (const presetKey of [...keys].sort()) {
+        const skill = await resolveStudentPreset(tx, { presetKey });
+        const type = teach.includes(presetKey) ? "offer" : "want";
+        await connectSkill(tx, userId, skill.id, type);
+        if (type === "offer") await saveOffering(tx, userId, skill.id);
+      }
+    });
+    res.status(201).json({ message: "Skills saved." });
+  });
   for (const type of ["offer", "want"] as const) {
     router.post(`/skills/${type}`, async (req, res) => {
       const student = req.userRole !== "ADMIN";
@@ -183,23 +220,12 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
         const skill = student || req.body.skillId !== undefined
           ? await resolveStudentPreset(tx, req.body)
           : await resolveSkill(tx, req.body);
-        await tx.user.update({
-          where: { id: actor(req) },
-          data: {
-            [type === "offer" ? "offeredSkills" : "wantedSkills"]: {
-              connect: { id: skill.id },
-            },
-          },
-        });
+        await connectSkill(tx, actor(req), skill.id, type);
         if (type === "want") return { skill };
         const old = await tx.userOfferedSkill.findUnique({
           where: { userId_skillId: { userId: actor(req), skillId: skill.id } },
         });
-        const offering = await tx.userOfferedSkill.upsert({
-          where: { userId_skillId: { userId: actor(req), skillId: skill.id } },
-          create: { userId: actor(req), skillId: skill.id },
-          update: { isActive: true },
-        });
+        const offering = await saveOffering(tx, actor(req), skill.id);
         const basicAvailable = !!(await tx.assessmentBank.findFirst({
           where: {
             skillId: skill.id,

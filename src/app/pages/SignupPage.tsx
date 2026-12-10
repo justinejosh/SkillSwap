@@ -1,3 +1,4 @@
+import { queueSkillOnboarding } from "@/app/lib/skillOnboarding";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { VerifyEmailDialog } from "@/app/components/VerifyEmailDialog";
 import { passwordMismatch, passwordPolicyError } from "@/app/lib/passwordPolicy";
@@ -153,6 +154,7 @@ export default function SignupPage() {
         throw new Error(data.error || "Registration failed.");
       }
 
+      queueSkillOnboarding(email);
       setVerification({ email: email.trim().toLowerCase(), sent: data.verificationSent === true });
     } catch (err: any) {
       setError(err.message);
@@ -355,7 +357,7 @@ export default function SignupPage() {
                 </div>
 
                 <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                  Use your OLFU Santa Rosa student email. We’ll send you a link to verify it.
+                  Use your OLFU Santa Rosa student email. Weâ€™ll send you a link to verify it.
                 </p>
 
                 {/* Terms of Service & Privacy Policy Checkbox */}

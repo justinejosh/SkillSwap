@@ -1,17 +1,26 @@
 import { RoutePageSkeleton } from "./PageSkeleton";
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import { api } from "@/app/lib/api";
 import { SessionGuardian } from "./SessionGuardian";
 import { clearAssessmentDrafts } from "@/app/lib/assessmentDraft";
 import { applyStoredTheme } from "@/app/lib/theme";
+import { needsSkillOnboarding } from "@/app/lib/skillOnboarding";
 
 type User = { id: string; role: "USER" | "ADMIN"; name: string; email: string; avatarUrl: string | null };
 const VerifiedIdentity = createContext<User | null>(null);
 export function useVerifiedUser() { return useContext(VerifiedIdentity); }
 function Authorized({ user, role, children }: { user: User; role?: User["role"]; children: ReactNode }) {
+  const location = useLocation();
   if (role && user.role !== role)
     return <Navigate to={user.role === "ADMIN" ? "/admin-dashboard" : "/dashboard"} replace />;
+  if (user.role === "USER") {
+    const pending = needsSkillOnboarding(user);
+    if (location.pathname === "/dashboard" && pending)
+      return <Navigate to="/onboarding" replace />;
+    if (location.pathname === "/onboarding" && !pending && new URLSearchParams(location.search).get("preview") !== "1")
+      return <Navigate to="/dashboard" replace />;
+  }
   return <>{children}</>;
 }
 export function AuthGuard({ children, role }: { children: ReactNode; role?: User["role"] }) {

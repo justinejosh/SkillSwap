@@ -34,6 +34,7 @@ const assessmentLayouts = {
 } as const;
 
 const routes: ReadonlyArray<readonly [string, RouteLoading]> = [
+  ["/onboarding", { layout: "form", width: "profile", shell: "plain" }],
   ["/dashboard", { layout: "dashboard", shell: "dashboard" }],
   ["/knox-hub", { layout: "hub" }],
   ["/my-skills", { layout: "skills", width: "leaderboard", tight: true }],
