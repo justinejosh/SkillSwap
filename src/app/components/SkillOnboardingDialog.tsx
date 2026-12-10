@@ -46,14 +46,12 @@ const STEPS = [
 type StepNumber = 1 | 2 | 3 | 4;
 
 export interface SkillOnboardingContentProps {
-  active?: boolean;
   user?: { id: string; email: string };
   userName?: string;
   onComplete: () => void;
 }
 
 export function SkillOnboardingContent({
-  active = true,
   user,
   userName,
   onComplete,
@@ -62,6 +60,7 @@ export function SkillOnboardingContent({
   const [presets, setPresets] = useState<SkillPreset[]>([]);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogError, setCatalogError] = useState("");
+  const [catalogAttempt, setCatalogAttempt] = useState(0);
 
   const [teachCategory, setTeachCategory] = useState<string>("all");
   const [teachSearch, setTeachSearch] = useState("");
@@ -82,7 +81,6 @@ export function SkillOnboardingContent({
   }, [userName]);
 
   useEffect(() => {
-    if (!active) return;
     const controller = new AbortController();
     setCatalogLoading(true);
     setCatalogError("");
@@ -110,7 +108,7 @@ export function SkillOnboardingContent({
       });
 
     return () => controller.abort();
-  }, [active]);
+  }, [catalogAttempt]);
 
   const presetByKey = useMemo(() => {
     const map = new Map<string, SkillPreset>();
@@ -281,16 +279,15 @@ export function SkillOnboardingContent({
         </div>
 
         <div
-          role="tablist"
+          role="group"
           aria-label="Skill categories"
           className="flex flex-wrap gap-1.5"
         >
           <button
             type="button"
-            role="tab"
-            aria-selected={activeCategory === "all"}
+            aria-pressed={activeCategory === "all"}
             onClick={() => setActiveCategory("all")}
-            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-blue-600 ${
+            className={`min-h-11 rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-blue-600 ${
               activeCategory === "all"
                 ? "bg-blue-600 text-white"
                 : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
@@ -302,10 +299,9 @@ export function SkillOnboardingContent({
             <button
               key={category}
               type="button"
-              role="tab"
-              aria-selected={activeCategory === category}
+                aria-pressed={activeCategory === category}
               onClick={() => setActiveCategory(category)}
-              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-blue-600 ${
+              className={`min-h-11 rounded-full px-3 py-1 text-xs font-medium transition-colors focus-visible:outline-2 focus-visible:outline-blue-600 ${
                 activeCategory === category
                   ? "bg-blue-600 text-white"
                   : "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
@@ -323,9 +319,12 @@ export function SkillOnboardingContent({
               <span>Loading skills...</span>
             </div>
           ) : catalogError ? (
-            <p role="alert" className="py-6 text-center text-sm text-red-700 dark:text-red-300">
-              {catalogError}
-            </p>
+            <div className="space-y-2 py-4 text-center">
+              <p role="alert" className="text-sm text-red-700 dark:text-red-300">{catalogError}</p>
+              <Button type="button" variant="outline" className="min-h-11" onClick={() => setCatalogAttempt(count => count + 1)}>
+                Retry loading skills
+              </Button>
+            </div>
           ) : grouped.length === 0 ? (
             <p className="py-6 text-center text-sm text-slate-500 dark:text-slate-400">
               No matching skills found.
@@ -666,40 +665,5 @@ export function SkillOnboardingContent({
         </div>
       )}
     </div>
-  );
-}
-
-interface SkillOnboardingDialogProps {
-  open: boolean;
-  user?: { id: string; email: string };
-  userName?: string;
-  onComplete: () => void;
-}
-
-export function SkillOnboardingDialog({
-  open,
-  user,
-  userName,
-  onComplete,
-}: SkillOnboardingDialogProps) {
-  return (
-    <Dialog open={open}>
-      <DialogContent
-        onInteractOutside={(e) => e.preventDefault()}
-        onEscapeKeyDown={(e) => e.preventDefault()}
-        className="w-full max-w-[calc(100%-2rem)] sm:max-w-2xl rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-100 [&>[data-slot=dialog-close]]:hidden"
-      >
-        <DialogTitle className="sr-only">Knoxite Skill Onboarding</DialogTitle>
-        <DialogDescription className="sr-only">
-          Select skills you can teach and skills you want to learn before entering Knoxite.
-        </DialogDescription>
-        <SkillOnboardingContent
-          active={open}
-          user={user}
-          userName={userName}
-          onComplete={onComplete}
-        />
-      </DialogContent>
-    </Dialog>
   );
 }

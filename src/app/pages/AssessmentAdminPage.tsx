@@ -25,7 +25,7 @@ const blank = {
   durationMinutes: 20,
   items: [],
 };
-type Panel = "option" | "mappings" | "department" | "years" | "guide" | "advanced";
+type Panel = "option" | "department" | "years" | "guide" | "advanced";
 
 function ProgramActionMenu({ label, onEdit }: {
   label: string;
@@ -55,13 +55,13 @@ function ProgramActionMenu({ label, onEdit }: {
 }
 
 export default function AssessmentAdminPage() {
-  const [panels,setPanels]=useState<Record<Panel,boolean>>({option:false,mappings:false,department:false,years:false,guide:false,advanced:false});
+  const [panels,setPanels]=useState<Record<Panel,boolean>>({option:false,department:false,years:false,guide:false,advanced:false});
   const panelRefs=useRef<Partial<Record<Panel,HTMLButtonElement|null>>>({});
   const rowActions = useRef<Partial<Record<Panel, HTMLElement>>>({});
   function toggle(name:Panel){delete rowActions.current[name];setPanels(old=>({...old,[name]:!old[name]}));}
-  function close(name:Panel){setPanels(old=>({...old,[name]:false}));if (name === "mappings" || name === "guide" || name === "advanced") panelRefs.current[name]?.focus();}
+  function close(name:Panel){setPanels(old=>({...old,[name]:false}));if (name === "guide" || name === "advanced") panelRefs.current[name]?.focus();}
   function panelButton(name:Panel,label:string,primary=false){return <Button type="button" size="sm" variant={primary?"default":"outline"} ref={node=>{panelRefs.current[name]=node;}} aria-expanded={panels[name]} aria-controls={`admin-${name}-panel`} className={`h-auto min-h-9 w-fit max-w-full whitespace-normal text-left ${primary?"bg-blue-600 text-white hover:bg-blue-700":""}`} onClick={()=>toggle(name)}>{name==="option"?<Plus className="size-4" aria-hidden="true"/>:name==="guide"?<BookOpen className="size-4" aria-hidden="true"/>:name==="advanced"?<ChevronDown className="size-4" aria-hidden="true"/>:null}{label}</Button>;}
-  function closeButton(name:Panel,label:string){return <Button type="button" size="sm" variant="ghost" aria-label={`Close ${label}`} onClick={()=>close(name)}>{name === "mappings" ? "Close" : "Cancel"}</Button>;}
+  function closeButton(name:Panel,label:string){return <Button type="button" size="sm" variant="ghost" aria-label={`Close ${label}`} onClick={()=>close(name)}>Cancel</Button>;}
   const [params]=useSearchParams();
   const section = resolveSection(params, adminAssessmentSections, "directory");
   const [loading,setLoading]=useState(true),[ready,setReady]=useState(false),[importCandidate,setImportCandidate]=useState<any>(null),[programSearch,setProgramSearch]=useState("");
@@ -77,10 +77,6 @@ export default function AssessmentAdminPage() {
     programs: any[];
     departments: any[];
     yearLevels: any[];
-    provisionalDraft?: {
-      source: string;
-      departments: { code: string; name: string; programCodes: string[] }[];
-    };
   }>({ programs: [], departments: [], yearLevels: [] });
   const selectedProgram=academicData.programs.find(p=>p.id===selectedProgramId);
   const [mapping, setMapping] = useState({
@@ -376,62 +372,6 @@ export default function AssessmentAdminPage() {
             </table>
           </div></TabsContent>
           </Tabs>
-          <details><summary>Academic maintenance</summary><div className="space-y-3">          {academicData.provisionalDraft && (
-            <div className="space-y-2">{panelButton("mappings","Review Mappings")}<div id="admin-mappings-panel" role="region" aria-label="Proposed Mappings" hidden={!panels.mappings} className="space-y-3 pt-4">
-              <p className="my-2 text-sm">
-                {academicData.provisionalDraft.source}
-              </p>
-              <ul className="space-y-2 text-sm">
-                {academicData.provisionalDraft.departments.map((d) => (
-                  <li key={d.code}>
-                    {d.name}:{" "}
-                    {d.programCodes
-                      .map(
-                        (code) =>
-                          academicData.programs.find((p) => p.code === code)
-                            ?.label ?? code,
-                      )
-                      .join(", ")}
-                  </li>
-                ))}
-              </ul>
-              <Button
-                type="button"
-                disabled={busy}
-                className="mt-3"
-                onClick={() =>
-                  void action(
-                    () =>
-                      api("/admin/academic-programs/provisional-mapping", {
-                        method: "POST",
-                        body: "{}",
-                      }),
-                    "Provisional mapping imported for unassigned programs. Existing mappings were retained; no official validation was assigned.",
-                  )
-                }
-              >
-                Import Provisional Mapping
-              </Button>
-            {closeButton("mappings","Proposed Mappings")}</div></div>
-          )}
-          <Button
-            disabled={busy}
-            variant="outline"
-            className="h-auto min-h-11 w-fit max-w-full whitespace-normal break-words border-blue-300 bg-blue-50 px-4 py-2 text-center text-blue-800 dark:border-blue-800 dark:bg-blue-950 dark:text-blue-200"
-            onClick={() =>
-              void action(
-                () =>
-                  api("/admin/academic-options/initialize", {
-                    method: "POST",
-                    body: "{}",
-                  }),
-                "College program catalogue initialized. Existing records and department mappings were preserved.",
-              )
-            }
-          >
-            Initialize Team-Approved Programs
-          </Button>
-</div></details>
           <AdminDetailPanel compact open={!!selectedProgram} close={programDetail.close} restoreFocus={programDetail.restoreFocus} title="Program mapping details" description="Department, eligible years and recorded review">{selectedProgram&&<section aria-label="Program mapping details" className="space-y-3 rounded-xl border border-slate-200 p-4 dark:border-slate-700"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">{selectedProgram.label}</h3></div><dl className="grid gap-3 text-sm sm:grid-cols-2"><div><dt>College / department</dt><dd>{selectedProgram.department?.name||"Not assigned"}</dd></div><div><dt>Eligible year levels</dt><dd>{descendingAcademicYears(selectedProgram.yearLevels).reverse().map((y:any)=>y.name).join(", ")||"Not configured"}</dd></div><div><dt>Mapping status</dt><dd>{selectedProgram.mappingValidatedAt?"Validation recorded":selectedProgram.department?"Provisional":"Not recorded"}</dd></div><div><dt>Validation date</dt><dd>{selectedProgram.mappingValidatedAt?<AdminDate value={selectedProgram.mappingValidatedAt}/>:"Not recorded"}</dd></div></dl><p className="text-sm">Recorded evidence is shown as stored; this view does not establish university approval.</p><pre className="whitespace-pre-wrap break-words text-sm">{selectedProgram.mappingNotes||"No mapping evidence supplied."}</pre><p className="text-sm">Reviewed by {selectedProgram.mappingValidatedByName || (selectedProgram.mappingValidatedAt ? "Administrator name unavailable" : "—")}</p><AuditDetails references={[{label:"Program ID",value:selectedProgram.id},{label:"Mapping version",value:String(selectedProgram.mappingVersion ?? "")},{label:"Reviewer ID",value:selectedProgram.mappingValidatedById}]} /></section>}</AdminDetailPanel>
           <h3 className="text-lg font-semibold">Departments and year levels</h3>
           <div className="flex flex-wrap gap-3">{panelButton("department","Change Department")}{panelButton("years","Manage Year Levels")}</div>

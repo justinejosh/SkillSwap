@@ -84,7 +84,7 @@ export const faqCategories: { title: string; questions: Faq[] }[] = [
       aliases: ["photo evidence", "screenshot attachment", "i report", "ireport", "magsumbong", "ulat", "ebidensya", "larawan"],
       related: ["safety"] },
     { id: "safety", question: "How do I leave an unsafe exchange?",
-      answer: "In Swap Tracking, choose Cancel Exchange and use the safety concern option. You can leave immediately without waiting for approval. The report is private and the partner receives a cancellation notice without the report details. If an attachment fails, you can still cancel with a text-only report.",
+      answer: "In Swap Tracking, use the safety concern option under Cancel Exchange. After all sessions are confirmed, use Report a safety concern. You can leave immediately without waiting for approval. The report is private and the partner receives a cancellation notice without the report details. If an attachment fails, you can still cancel with a text-only report.",
       aliases: ["protected cancellation", "harassment", "cancel swap", "kanselahin", "hindi ligtas", "panliligalig", "unsafe partner"],
       links: [{ label: "Open Dashboard", to: "/dashboard" }], related: ["report"] },
     { id: "security", question: "Where do I manage account security?",

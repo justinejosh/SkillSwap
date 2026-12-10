@@ -330,6 +330,10 @@ export function swapRouters(db: PrismaClient, config: AppConfig) {
         if (s.status === "CANCELLED") return;
         if (!["PENDING_AGREEMENT", "CONFIRMED"].includes(s.status))
           throw new HttpError(409, "This exchange cannot be cancelled.");
+        // Session confirmations use the same swap row lock.
+        if (s.status === "CONFIRMED" && s.sessions > 0 &&
+            s.requesterSessions >= s.sessions && s.receiverSessions >= s.sessions)
+          throw new HttpError(409, "All sessions are confirmed. Submit your review or report a safety concern.");
         await tx.swap.update({
           where: { id },
           data: { status: "CANCELLED", cancelledAt: new Date(), cancelledById: actor(req) },

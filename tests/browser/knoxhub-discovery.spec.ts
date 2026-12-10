@@ -550,3 +550,39 @@ for (const theme of ["light", "dark"]) test(`recommendation pairs align long and
   await expect(card(ranked.name).getByRole("button", { name: "Hide recommendation details" })).toHaveAttribute("aria-expanded", "true");
   expect((await partner.boundingBox())!.height).toBeCloseTo(collapsedHeight, 0);
 });
+for (const theme of ["light", "dark"]) test("KnoxHub sticky header shields the top gap in " + theme, async ({ page }, info) => {
+  const discoveries = await mockDiscovery(page, theme);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/knox-hub");
+  const header = page.locator(".knoxite-student-header");
+  await expect(header).toBeVisible();
+  const widths = info.project.name === "mobile" ? [320, 360, 390, 430, 768] : [768, 1024, 1280, 1440, 1920];
+  for (const width of widths) {
+    await page.setViewportSize({ width, height: 620 });
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = "110%";
+      window.scrollTo(0, 240);
+    });
+    const layout = await header.evaluate(node => {
+      const shell = node.parentElement!;
+      return {
+        width: document.documentElement.scrollWidth,
+        top: node.getBoundingClientRect().top,
+        gap: parseFloat(getComputedStyle(shell, "::before").height),
+        blur: getComputedStyle(shell, "::before").backdropFilter,
+      };
+    });
+    expect(layout.width).toBeLessThanOrEqual(width);
+    expect(layout.top).toBeGreaterThanOrEqual(0);
+    expect(layout.gap).toBeGreaterThanOrEqual(layout.top - 1);
+    expect(layout.blur).toMatch(/blur\(/);
+  }
+  await page.screenshot({ path: info.outputPath("knoxhub-sticky-" + theme + ".png"), animations: "disabled" });
+  await page.setViewportSize({ width: 667, height: 375 });
+  expect(await header.evaluate(node => getComputedStyle(node.parentElement!).position)).toBe("relative");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(667);
+  expect(discoveries()).toBe(1);
+  expect(errors).toEqual([]);
+});

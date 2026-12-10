@@ -112,11 +112,11 @@ test("forgot-password opens recovery and preserves the typed email", async ({
     page.getByRole("heading", { name: "Recover your account" }),
   ).toBeVisible();
   await expect(
-    page.getByLabel("Institutional email", { exact: true }),
+    page.getByLabel("Email or administrator login ID", { exact: true }),
   ).toHaveValue("syntheticlag@fixture.example");
   await page.getByRole("button", { name: "Send password reset link" }).click();
   await expect(page.getByRole("status")).toContainText(
-    "If an eligible account exists",
+    "If your account is eligible, a password reset link will be sent to your email. The link expires in 15 minutes.",
   );
   expect(calls).toEqual([
     {

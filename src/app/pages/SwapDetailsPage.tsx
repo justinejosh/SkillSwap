@@ -171,6 +171,8 @@ export default function SwapDetailsPage() {
   const ownReview = swap.reviewSummary?.myReview;
 
   const active = ["PENDING_AGREEMENT", "CONFIRMED"].includes(swap.status);
+  const awaitingReviews = swap.status === "CONFIRMED" && swap.sessions > 0 && iAmDone && partnerIsDone;
+  const ordinaryCancellation = active && !awaitingReviews;
   const statusTitle = isCompleted
     ? "Exchange completed"
     : swap.status === "CANCELLED"
@@ -451,7 +453,8 @@ export default function SwapDetailsPage() {
         {active && (
           <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-slate-50/80 p-4 dark:bg-slate-800/50">
             <p className="text-sm text-slate-600 dark:text-slate-300">
-              Need to end this exchange? You can cancel or confidentially report a safety concern.
+              {awaitingReviews ? "You can still report a safety concern confidentially."
+                : "Need to end this exchange? You can cancel or confidentially report a safety concern."}
             </p>
             <Button
               variant="outline"
@@ -460,14 +463,14 @@ export default function SwapDetailsPage() {
               ref={cancelTriggerRef}
               onClick={() => {
                 setError("");
-                setSafety(false);
+                setSafety(awaitingReviews);
                 setSafetyDetails("");
                 setSafetyReportId(undefined);
                 evidence.remove();
                 setCancelOpen(true);
               }}
             >
-              Cancel Exchange
+              {awaitingReviews ? "Report a safety concern" : "Cancel Exchange"}
             </Button>
           </section>
         )}
@@ -475,7 +478,7 @@ export default function SwapDetailsPage() {
       </main>
 
       <AlertDialog
-        open={cancelOpen}
+        open={cancelOpen && (ordinaryCancellation || safety || !!safetyReportId)}
         onOpenChange={(open) => {
           if (!isUpdating && !safetyReportId) setCancelOpen(open);
         }}
@@ -488,7 +491,7 @@ export default function SwapDetailsPage() {
           }}
         >
           <AlertDialogHeader>
-            <AlertDialogTitle>{safetyReportId ? "Exchange cancelled" : "Cancel this exchange?"}</AlertDialogTitle>
+            <AlertDialogTitle>{safetyReportId ? "Exchange cancelled" : awaitingReviews ? "Report a safety concern" : "Cancel this exchange?"}</AlertDialogTitle>
             <AlertDialogDescription>
               {safetyReportId ? "Your confidential report was saved. You can retry the image upload or finish without it." :
                 `Your exchange with ${swap.partner?.name || "your partner"} will end. Its agreement, sessions and reviews will remain in your history.`}
@@ -499,7 +502,7 @@ export default function SwapDetailsPage() {
               {error}
             </p>
           )}
-          {!safetyReportId && <label className="flex items-start gap-2 text-sm">
+          {!safetyReportId && ordinaryCancellation && <label className="flex items-start gap-2 text-sm">
             <input type="checkbox" checked={safety} disabled={isUpdating} onChange={event => setSafety(event.target.checked)} />
             <span>Cancel for safety and send a confidential report</span>
           </label>}
@@ -528,10 +531,10 @@ export default function SwapDetailsPage() {
             </AlertDialogCancel>
             <AlertDialogAction
               className="bg-red-600 text-white hover:bg-red-700"
-              disabled={isUpdating || !!syncError || !active}
+              disabled={isUpdating || !!syncError || !active || (!safety && !ordinaryCancellation)}
               onClick={async (event) => {
                 event.preventDefault();
-                if (isUpdating || syncError || !active) return;
+                if (isUpdating || syncError || !active || (!safety && !ordinaryCancellation)) return;
                 setIsUpdating(true);
                 setError("");
                 try {

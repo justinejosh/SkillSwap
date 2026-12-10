@@ -46,3 +46,29 @@ test("skill setup is account-scoped, retains choices on failure and saves both s
   await page.goto("/onboarding");
   await expect(page).toHaveURL(/\/dashboard$/);
 });
+test("direct onboarding enforces the verified account and its role", async ({ page }) => {
+  let role: "USER" | "ADMIN" = "USER";
+  await page.route("**/api/**", route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === "/api/profile") return route.fulfill({ json: {
+      id: "existing", name: "Existing Synthetic Account", role, email: "existing@example.invalid", offeredSkills: [], wantedSkills: [],
+    } });
+    if (path === "/api/auth/session-status") return route.fulfill({ json: { enabled: false } });
+    return route.fulfill({ json: [] });
+  });
+  await page.goto("/onboarding?preview=1");
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("heading", { name: /Welcome to KnoxHub/ })).toHaveCount(0);
+  await page.evaluate(() => {
+    localStorage.setItem("knoxite_token", "synthetic-existing");
+    localStorage.setItem("knoxite:skill-onboarding-pending:v1:someone-else%40example.invalid", "true");
+  });
+  await page.goto("/onboarding");
+  await expect(page).toHaveURL(/\/dashboard$/);
+  await page.goto("/knox-hub");
+  await expect(page).toHaveURL(/\/knox-hub$/);
+  role = "ADMIN";
+  await page.goto("/onboarding?preview=1");
+  await expect(page).toHaveURL(/\/admin-dashboard$/);
+  await expect(page.getByRole("heading", { name: /Welcome to KnoxHub/ })).toHaveCount(0);
+});

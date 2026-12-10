@@ -822,7 +822,7 @@ test("public portfolios identify provisional colleges without presenting validat
   ).toBeVisible();
 });
 
-test("administrators import the provisional mapping without assigning official validation", async ({
+test("academic directory renders stored provisional mapping without exposing bulk maintenance", async ({
   page,
 }) => {
   await fixture(page);
@@ -831,13 +831,11 @@ test("administrators import the provisional mapping without assigning official v
       json: { id: "owner", name: "Synthetic Admin", role: "ADMIN" },
     }),
   );
-  let imported = false;
   const mutations: string[] = [];
   await page.route("**/api/admin/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
     if (route.request().method() === "POST") {
       mutations.push(path);
-      imported = true;
     }
     const programs = catalog.programs.map((p: any) => {
       const department = draftDepartments.departments.find((d: any) =>
@@ -847,9 +845,9 @@ test("administrators import the provisional mapping without assigning official v
         ...p,
         id: p.code,
         yearLevels: [],
-        mappingVersion: imported ? 1 : 0,
+        mappingVersion: 1,
         mappingValidatedAt: null,
-        department: imported ? department : null,
+        department,
       };
     });
     await route.fulfill({
@@ -867,21 +865,8 @@ test("administrators import the provisional mapping without assigning official v
     });
   });
   await page.goto("/admin/assessments?section=academic");
-  await page.getByText("Academic maintenance", { exact: true }).click();
-  await page
-    .getByRole("button", { name: "Review Mappings", exact: true })
-    .click();
-  await expect(
-    page.getByText("College of Computer Studies: BSCS, BSIT", { exact: true }),
-  ).toBeVisible();
-  await page
-    .getByRole("button", { name: "Import Provisional Mapping", exact: true })
-    .click();
-  await expect(
-  page.getByRole("status").filter({
-    hasText: "Provisional mapping imported",
-  }),
-).toContainText("no official validation");
+  await expect(page.getByText("Academic maintenance", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Import Provisional Mapping" })).toHaveCount(0);
   const nursingRow = page
   .getByRole("table", { name: "Academic program directory" })
   .getByRole("row")
@@ -890,9 +875,7 @@ test("administrators import the provisional mapping without assigning official v
 await expect(nursingRow).toContainText("College of Nursing");
 await expect(nursingRow).toContainText("Provisional");
 await expect(nursingRow).toContainText("Excluded from WRMR");
-  expect(mutations).toEqual([
-    "/api/admin/academic-programs/provisional-mapping",
-  ]);
+  expect(mutations).toEqual([]);
 });
 
 test("archived duplicate colleges are excluded from the official department selector", async ({ page }) => {

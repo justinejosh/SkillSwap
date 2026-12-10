@@ -118,7 +118,8 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
     const yearLevelId = text(req.query.yearLevelId ?? "", "Year level", 191, true);
     if (role && role !== "USER" && role !== "ADMIN") throw new HttpError(422, "Unsupported account role.");
     if (status && status !== "ACTIVE" && status !== "SUSPENDED") throw new HttpError(422, "Unsupported account status.");
-    let tracking = await presenceAvailable(db);
+    const includePresence = req.query.includePresence !== "false" || !!activity;
+    let tracking = includePresence && await presenceAvailable(db);
     if (!tracking && (activity === "ONLINE" || activity === "OFFLINE"))
       throw new HttpError(503, "Student activity is unavailable.");
     const online = activity === "ONLINE" || activity === "OFFLINE"
@@ -148,7 +149,7 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
       ...user, hasAvatar: pictured.has(user.id),
       accountStatus: isDeletedAccountEmail(user.email) ? "Deleted" : user.isSuspended || user.activeSuspensionId ? "Suspended"
         : config?.verificationRequired && !emailVerifiedAt && !isInternalAdministrator(user) ? "Verification pending" : "Not suspended",
-      ...(activities?.get(user.id) ?? { activity: "UNAVAILABLE", lastSeenAt: null }),
+      ...(includePresence ? activities?.get(user.id) ?? { activity: "UNAVAILABLE", lastSeenAt: null } : {}),
     })), total, page, pageSize, presenceAvailable: tracking,
       suspensionCreationEnabled: config?.suspensionCreationEnabled === true });
   });

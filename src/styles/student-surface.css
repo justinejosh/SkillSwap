@@ -6,7 +6,35 @@
   background-color: #020617;
 }
 .knoxite-student-header {
-  @apply flex min-h-[62px] items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white/85 px-3 py-2 shadow-xs backdrop-blur-md sm:px-5 dark:border-slate-800 dark:bg-slate-900/85;
+  @apply flex min-h-[62px] items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white px-3 py-2 shadow-xs sm:px-5 dark:border-slate-800 dark:bg-slate-900;
+}
+
+/* The top gap belongs to the sticky shell. Its backdrop sits behind the
+   header contents and does not intercept focus, taps or scrolling. */
+@media (min-height: 561px), (orientation: portrait) {
+  .sticky:has(> .knoxite-student-header)::before {
+    content: "";
+    position: absolute;
+    inset: -1rem 0 auto;
+    height: 1rem;
+    pointer-events: none;
+    background: #f8fafc;
+  }
+  .dark .sticky:has(> .knoxite-student-header)::before { background: #020617; }
+}
+
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .knoxite-student-header {
+    @apply bg-white/90 dark:bg-slate-900/90;
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  .sticky:has(> .knoxite-student-header)::before {
+    background: rgb(248 250 252 / 94%);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+  }
+  .dark .sticky:has(> .knoxite-student-header)::before { background: rgb(2 6 23 / 94%); }
 }
 
 .knoxite-student-back {

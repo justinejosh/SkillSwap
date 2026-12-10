@@ -329,3 +329,23 @@ test("swap request history keeps the original exchange and short inbox panels ke
   await chats.click();
   await expect(page.getByRole("button", { name: "Past Exchanges" })).toBeVisible();
 });
+test("review-ready exchanges offer a rating and an independent confidential safety action", async ({ page }, info) => {
+  await fixture(page);
+  let ordinaryCalls = 0;
+  await page.route("**/api/swaps/cancel/swap/review", route => {
+    ordinaryCalls++;
+    return route.fulfill({ status: 409, json: { error: "All sessions are confirmed." } });
+  });
+  await page.goto("/swap-details/review");
+  await expect(page.getByRole("button", { name: "Rate Your Swap Partner" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Cancel Exchange", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Report a safety concern" }).click();
+  const safety = page.getByRole("alertdialog", { name: "Report a safety concern" });
+  await expect(safety).toBeVisible();
+  await expect(safety.getByRole("button", { name: /^Cancel and Report/ })).toBeEnabled();
+  await expect(safety.getByLabel(/What happened/)).toBeEditable();
+  await page.screenshot({ path: info.outputPath("review-safety.png"), animations: "disabled" });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Report a safety concern" })).toBeFocused();
+  expect(ordinaryCalls).toBe(0);
+});

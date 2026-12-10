@@ -49,10 +49,7 @@ async function fixture(page:Page,{role="ADMIN",theme="light",empty=false}={}) {
     return route.fulfill({json:[]});
   });return state;
 }
-async function expectUnavailableActivity(cell: Locator) {
-  await expect(cell.getByText("Unavailable", { exact: true })).toBeVisible();
-  await expect(cell).toHaveAccessibleName(/^(?:Activity\s*)?Unavailable$/);
-}
+
 async function openAdministratorAccount(page: Page) {
   await expect(page.locator("#admin-page-title")).toBeVisible();
   const menu = page.getByRole("button", { name: "Administrator navigation", exact: true });
@@ -180,10 +177,8 @@ test("compact academic controls retain values, evidence and validation when clos
   await option.getByRole("button",{name:"Add Official Option",exact:true}).click();
   await expect.poll(()=>state.mutations.length).toBe(1);expect(state.mutations[0]).toMatchObject({path:"/api/admin/academic-options",body:{code:"SYNTHETIC",name:"Synthetic option"}}); await expect(option.getByRole("status")).toContainText("Academic option added.");
   await page.getByRole("button",{name:"Close Academic Option",exact:true}).click();await expect(add).toBeFocused();
-  await page.getByText("Academic maintenance",{exact:true}).click();
-  const review=page.getByRole("button",{name:"Review Mappings",exact:true});await review.click();
-  await expect(page.getByRole("region",{name:"Proposed Mappings",exact:true})).toContainText("College of Computer Studies");
-  await page.getByRole("button",{name:"Close Proposed Mappings",exact:true}).click();await expect(review).toBeFocused();
+  await expect(page.getByText("Academic maintenance", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Review Mappings", exact: true })).toHaveCount(0);
   const change=page.getByRole("button",{name:"Change Department",exact:true});await change.click();
   const mapping=page.getByRole("region",{name:"Change Department",exact:true});
   await mapping.getByRole("combobox",{name:/^Program/}).selectOption("BSIT");
@@ -305,7 +300,6 @@ test("account management distinguishes admins, limits result pages and confirms 
   const table=page.getByRole("table",{name:"Registered account directory"});
   await expect(table.locator("tbody tr")).toHaveCount(20);
   await expect(table).not.toContainText("Synthetic Account 0");
-  await expectUnavailableActivity(table.locator('td[data-label="Activity"]').first());
   await expect(page.getByText("Live activity data is unavailable. Account status describes access.")).toBeVisible();
   await page.getByRole("combobox",{name:"Program",exact:true}).selectOption(state.programs[0].id);
   await expect(table.locator("tbody tr")).toHaveCount(1);
@@ -458,11 +452,11 @@ test("narrow-screen admin UI review",async({page},info)=>{
       await expect(addOption).toBeFocused();
       await expect(addOption).toHaveAttribute("aria-expanded", "false");
 
-      await page.getByText("Academic maintenance",{exact:true}).click();
-      const initialize=page.getByRole("button",{name:"Initialize Team-Approved Programs",exact:true});
-      // Exercise wider platform/font metrics without shrinking or hiding text.
-      await initialize.evaluate(el=>{el.style.transition="none";el.style.fontSize="16px";});
-      await initialize.scrollIntoViewIfNeeded();await expect(initialize).toBeInViewport();
+      const manageYears = page.getByRole("button", { name: "Manage Year Levels", exact: true });
+      await manageYears.evaluate(element => { element.style.fontSize = "16px"; });
+      await manageYears.scrollIntoViewIfNeeded();
+      await expect(manageYears).toBeInViewport();
+      await expect(page.getByRole("button", { name: "Initialize Team-Approved Programs" })).toHaveCount(0);
     }
     await page.screenshot({path:info.outputPath(path.replace(/[^a-z0-9]/gi,"_")+".png")});
     const result=await page.evaluate(()=>({width:document.documentElement.scrollWidth,viewport:innerWidth,controls:[...document.querySelectorAll<HTMLElement>("button,a,input,select")].filter(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&(r.left<0||r.right>innerWidth+1)&&!el.closest(".admin-scroll")}).map(el=>({text:el.textContent?.trim().slice(0,70),tag:el.tagName,x:el.getBoundingClientRect().x,width:el.getBoundingClientRect().width}))}));
@@ -704,7 +698,6 @@ for (const theme of ["light", "dark"]) {
     for(const [index,status,disabled]of [[1,"Active",false],[2,"Suspended",true],[3,"Suspended",true]] as const){
       const account=accounts.locator("tbody tr").filter({hasText:`synthetic-account-${index}-long-address@fixture.test`});
       await expect(account.locator(".admin-status")).toHaveText(status);
-      await expectUnavailableActivity(account.locator('td[data-label="Activity"]'));
       const detail=account.getByRole("button",{name:/View details/});
       await detail.click();
       const suspend=page.getByRole("button",{name:"Suspend account",exact:true});
@@ -722,68 +715,41 @@ for (const theme of ["light", "dark"]) {
   });
 }
 
-test("student activity updates an open detail view and remains separate from access status", async ({ page }, info) => {
+test("student directory shows account access without requesting activity or polling", async ({ page }, info) => {
   const state = await fixture(page);
-  const student = state.users.find((row: { id: string }) => row.id === "u-1");
-  const now = new Date("2026-12-08T09:00:00Z");
-  await page.clock.install({ time: now });
-  let activity = "ONLINE";
-  let lastSeenAt = new Date(now.getTime() - 10_000).toISOString();
-  const activityFilters: string[] = [];
+  await page.clock.install();
   let polls = 0;
-  let tracking = true;
+  const requests: URLSearchParams[] = [];
   await page.route("**/api/admin/users?*", route => {
-    const filter = new URL(route.request().url()).searchParams.get("activity") ?? "";
-    activityFilters.push(filter);
-    const users = !filter || filter === activity ? [{ ...student, activity, lastSeenAt }] : [];
-    return route.fulfill({ json: { users, page: 1, pageSize: 20, total: users.length, presenceAvailable: true } });
+    requests.push(new URL(route.request().url()).searchParams);
+    return route.fulfill({ json: { users: state.users.slice(0, 3), page: 1, pageSize: 20, total: 3, presenceAvailable: true } });
   });
   await page.route("**/api/admin/student-presence?*", route => {
     polls++;
-    if (!tracking) return route.fulfill({ json: { presenceAvailable: false, activities: {} } });
-    return route.fulfill({ json: { presenceAvailable: true, activities: { [student.id]: { activity, lastSeenAt } } } });
+    return route.fulfill({ json: { presenceAvailable: true, activities: {} } });
   });
   await page.goto("/admin-dashboard?section=students");
   const directory = page.getByRole("region", { name: "Account directory" });
-  await expect(directory.getByRole("cell", { name: /^(?:Activity\s*)?Online$/ })).toBeVisible();
-  await directory.getByRole("button", { name: "View details for Synthetic Account 1" }).click();
-  const panel = page.getByRole("dialog", { name: "Synthetic Account 1" });
-  await expect(panel.getByText("Active", { exact: true })).toBeVisible();
-  tracking = false;
-  await page.clock.fastForward(30_000);
-  await expect(panel.getByText("Unavailable", { exact: true })).toBeVisible();
-  await expect(panel.getByText("Active", { exact: true })).toBeVisible();
-  tracking = true;
-  activity = "OFFLINE";
-  lastSeenAt = new Date(now.getTime() - 2 * 60_000).toISOString();
-  await page.clock.fastForward(30_000);
-  await expect.poll(() => polls).toBe(2);
-  await expect(panel.getByText("Offline", { exact: true })).toBeVisible();
-  await expect(panel.getByText(/Last seen/)).toBeVisible();
-  await page.screenshot({ path: info.outputPath("student-activity.png"), fullPage: true });
-  await expect(panel.getByText("Active", { exact: true })).toBeVisible();
-  await panel.getByRole("button", { name: "Close", exact: true }).click();
-  await expect(directory.getByRole("button", { name: "View details for Synthetic Account 1" })).toBeFocused();
-  await directory.getByRole("combobox", { name: "Activity", exact: true }).selectOption("ONLINE");
-  await expect(directory.getByText("No accounts match these filters.")).toBeVisible();
-  expect(activityFilters.at(-1)).toBe("ONLINE");
-  activity = "ONLINE";
-  lastSeenAt = new Date(now.getTime() + 90_000).toISOString();
-  await page.clock.fastForward(30_000);
-  await expect(directory.getByRole("cell", { name: /^(?:Activity\s*)?Online$/ })).toBeVisible();
-  await expect(directory.getByRole("combobox", { name: "Activity", exact: true })).toHaveValue("ONLINE");
+  await expect(directory.getByRole("columnheader", { name: "Activity", exact: true })).toHaveCount(0);
+  await expect(directory.getByRole("combobox", { name: "Activity", exact: true })).toHaveCount(0);
   const trigger = directory.getByRole("button", { name: "View details for Synthetic Account 1" });
   await trigger.click();
-  const searchesBeforePoll = activityFilters.length;
-  activity = "OFFLINE";
-  await page.clock.fastForward(30_000);
-  await expect(panel.getByText("Offline", { exact: true })).toBeVisible();
-  expect(activityFilters).toHaveLength(searchesBeforePoll);
+  const panel = page.getByRole("dialog", { name: "Synthetic Account 1" });
+  await expect(panel.getByText("Active", { exact: true })).toBeVisible();
+  await expect(panel.getByText("Activity", { exact: true })).toHaveCount(0);
+  await page.clock.fastForward(65_000);
+  await expect(panel.getByText("Active", { exact: true })).toBeVisible();
+  expect(polls).toBe(0);
+  expect(requests).toHaveLength(1);
+  expect(requests[0].get("includePresence")).toBe("false");
+  expect(requests[0].has("activity")).toBe(false);
   await page.keyboard.press("Escape");
   await expect(trigger).toBeFocused();
-  await page.clock.fastForward(30_000);
-  await expect(directory.getByText("No accounts match these filters.")).toBeVisible();
   expect(state.mutations).toHaveLength(0);
+  for (const dark of [false, true]) {
+    await page.evaluate(value => document.documentElement.classList.toggle("dark", value), dark);
+    await page.screenshot({ path: info.outputPath("student-directory-" + (dark ? "dark" : "light") + ".png"), animations: "disabled" });
+  }
 });
 
 test("administrator title bar stays useful while scrolling and yields in short viewports", async ({ page }, info) => {

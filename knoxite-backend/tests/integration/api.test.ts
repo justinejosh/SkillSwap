@@ -1270,6 +1270,59 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
         );
       },
     );
+    await t.test("final confirmation serializes with ordinary cancellation and preserves confidential safety reports", async () => {
+      const createExchange = async () => {
+        const approvedAt = new Date(Date.now() - 60_000);
+        return db.swap.create({ data: {
+          status: "CONFIRMED", integrityVerified: true, sessions: 1,
+          requesterId: a.id, receiverId: b.id, offeredSkillId: skillA.id, wantedSkillId: skillB.id,
+          requesterApprovedAt: approvedAt, receiverApprovedAt: approvedAt,
+        } });
+      };
+      const confirm = (id: string, token: string) =>
+        call("POST", "/swaps/" + id + "/log-session", token, { sessionNumber: 1, completedNow: true });
+      const cancel = (id: string, token = ta) => call("DELETE", "/swaps/cancel/swap/" + id, token);
+
+      const race = await createExchange();
+      assert.equal((await confirm(race.id, ta)).status, 200);
+      const [confirmation, cancellation] = await Promise.all([confirm(race.id, tb), cancel(race.id)]);
+      const persisted = await db.swap.findUniqueOrThrow({ where: { id: race.id } });
+      assert.deepEqual(
+        [confirmation.status, cancellation.status, persisted.receiverSessions, persisted.status],
+        confirmation.status === 200 ? [200, 409, 1, "CONFIRMED"] : [409, 200, 0, "CANCELLED"],
+      );
+      assert.equal(await db.sessionConfirmation.count({ where: { swapId: race.id } }), confirmation.status === 200 ? 2 : 1);
+
+      const ready = await createExchange();
+      assert.equal((await confirm(ready.id, ta)).status, 200);
+      assert.equal((await confirm(ready.id, tb)).status, 200);
+      assert.equal((await cancel(ready.id, tad)).status, 403);
+      assert.equal((await cancel(ready.id)).status, 409);
+      assert.equal((await cancel(ready.id, tb)).status, 409);
+      assert.equal((await call("GET", "/swaps/" + ready.id, tb)).data.canReview, true);
+      assert.equal(await db.review.count({ where: { swapId: ready.id } }), 0);
+      const safety = await call("POST", "/swaps/" + ready.id + "/safety-cancellation", tb, { description: "Synthetic safety concern" });
+      assert.equal(safety.status, 200);
+      const report = await db.userReport.findUniqueOrThrow({ where: { id: safety.data.reportId } });
+      assert.equal(report.reporterId, b.id);
+      assert.equal(report.targetId, a.id);
+      assert.equal((await db.swap.findUniqueOrThrow({ where: { id: ready.id } })).status, "CANCELLED");
+    });
+    await t.test("student skill setup persists and retries both sides with preset authorization", async () => {
+      const student = await db.user.create({ data: { name: "Synthetic new student", email: prefix + "-setup-lag@fixture.example", emailVerifiedAt: new Date() } });
+      const studentToken = await tokenFor(student.id);
+      const body = { teach: ["java-programming-fundamentals"], learn: ["microsoft-excel-fundamentals"] };
+      const path = "/profile/skills/onboarding";
+      assert.equal((await call("POST", path, tad, body)).status, 403);
+      assert.equal((await call("POST", path, studentToken, { ...body, learn: ["missing-preset"] })).status, 422);
+      assert.equal(await db.userOfferedSkill.count({ where: { userId: student.id } }), 0);
+      assert.equal((await call("POST", path, studentToken, body)).status, 201);
+      assert.equal((await call("POST", path, studentToken, body)).status, 201);
+      const saved = (await call("GET", "/profile", studentToken)).data;
+      assert.deepEqual(saved.offeredSkills.map((skill: { name: string }) => skill.name), ["Java Programming Fundamentals"]);
+      assert.deepEqual(saved.wantedSkills.map((skill: { name: string }) => skill.name), ["Microsoft Excel Fundamentals"]);
+      assert.equal(await db.userOfferedSkill.count({ where: { userId: student.id } }), 1);
+    });
   } finally {
     server.close();
     await once(server, "close");

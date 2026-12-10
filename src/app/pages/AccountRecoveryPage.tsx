@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 import { ArrowLeft } from "lucide-react";
-import { RecoveryCard, recoveryAction, recoveryAlert, recoveryHint, recoveryInput, recoveryLabel, recoveryLink, recoveryStatus } from "@/app/components/RecoveryCard";
+import { RecoveryCard, recoveryAction, recoveryAlert, recoveryHint, recoveryInput, recoveryLabel, recoveryLink } from "@/app/components/RecoveryCard";
 import { api } from "@/app/lib/api";
 import { Button } from "@/app/components/ui/button";
 import { Input } from "@/app/components/ui/input";
@@ -26,31 +26,31 @@ export default function AccountRecoveryPage() {
     event.preventDefault();
     setBusy(true); setError(""); setMessage("");
     try {
-      const result = await api<{ message: string }>("/auth/request-password-reset", {
+      await api("/auth/request-password-reset", {
         method: "POST", body: JSON.stringify({ email }),
       });
-      setMessage(result.message);
+      setMessage("If your account is eligible, a password reset link will be sent to your email. The link expires in 15 minutes.");
     } catch (err: any) { setError(err.message); }
     finally { setBusy(false); }
   }
   return (
     <RecoveryCard title="Recover your account">
-        <p className={recoveryHint}>Use your institutional email to reset or set up a Knoxite password. For a named administrator account, enter your Admin login ID so the reset reaches its verified recovery contact. Google remains available for connected student accounts.</p>
+        <p className={recoveryHint}>Enter your institutional email or administrator login ID.</p>
         {available === false && <div role="status" className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-          <p>Email delivery is unavailable. A reset link cannot be sent right now. Ask your Knoxite administrator to restore email delivery and assist with account recovery.</p>
+          <p>Email delivery is unavailable. A reset link cannot be sent right now. Try again when email delivery is available.</p>
           <button type="button" className="rounded underline underline-offset-2 focus-visible:outline-2" onClick={() => void checkDelivery()}>Check email availability again</button>
         </div>}
         {error && <p role="alert" className={recoveryAlert}>{error}</p>}
-        {message && <p role="status" className={recoveryStatus}>{message}</p>}
+        {message && <p role="status" className="rounded-xl bg-slate-100 p-3 text-sm leading-relaxed text-slate-800 dark:bg-slate-800 dark:text-slate-100">{message}</p>}
         <form className="space-y-4" onSubmit={requestReset}>
           <div className="space-y-2">
-            <Label htmlFor="recovery-email" className={recoveryLabel}>Institutional email</Label>
+            <Label htmlFor="recovery-email" className={recoveryLabel}>Email or administrator login ID</Label>
             <Input 
               id="recovery-email" 
               className={recoveryInput} 
               type="email" 
               autoComplete="username" 
-              placeholder="e.g. jbestrada1234lag@student.fatima.edu.ph"
+              placeholder="name@student.fatima.edu.ph"
               value={email} onChange={(event) => 
               setEmail(event.target.value)} 
               required 

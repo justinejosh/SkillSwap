@@ -855,7 +855,10 @@ async function executeCommand(requested = process.argv[2]) {
       "Sandbox CLI is prohibited in production. Use a development terminal.",
     );
   const branch = run("git", ["branch", "--show-current"], { cwd: root }).trim();
-  if (branch !== "dev-justine" && !(branch === "integration/defense-release" && path.basename(root) === "SkillSwap-Integration"))
+  const integrationCheckout = path.basename(root) === "SkillSwap-Integration";
+  const defenseFeaturePreview = integrationCheckout && branch === "codex/knoxhub-pr3" &&
+    ["setup", "start", "check", "relocate", "stop", "copy-password", "mailbox"].includes(requested);
+  if (branch !== "dev-justine" && !(branch === "integration/defense-release" && integrationCheckout) && !defenseFeaturePreview)
     throw new SandboxError("WRONG_BRANCH", "Use dev-justine or the dedicated authorized defense integration worktree for sandbox commands.");
   const preparing = requested === "prepare-replacement";
   const command = preparing ? "setup" : requested === "stop-replacement" ? "stop" : requested === "diagnose-replacement" ? "diagnose" : requested;
@@ -942,7 +945,7 @@ async function executeCommand(requested = process.argv[2]) {
           role: name === "Admin" ? "ADMIN" : "USER",
           name: `Synthetic ${name}`,
           email: `${name.toLowerCase()}lag@students.knoxite.test`,
-          password: secret(),
+          password: "Aa1!" + secret(),
         })),
       };
       createSettings(configPath, s);

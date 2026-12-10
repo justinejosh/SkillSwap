@@ -45,8 +45,8 @@ test("Active Swaps reports agreement, planning, confirmation and review phases i
   for(const width of [320,390,1280]){await page.setViewportSize({width,height:900});for(const dark of [false,true]){await page.evaluate(d=>document.documentElement.classList.toggle("dark",d),dark);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);}}
 });
 
-test("report form explains unavailable private image storage and still submits text only",async({page})=>{
-  const state=await fixture(page);await page.goto("/report?userId=peer");await expect(page.getByLabel("Supporting Evidence (Optional)",{exact:true})).toHaveCount(0);await expect(page.getByText("Photo attachments are turned off. You can still submit a text-only report.",{exact:true})).toBeVisible();
+test("report form hides disabled image storage and still submits text only",async({page})=>{
+  const state=await fixture(page);await page.goto("/report?userId=peer");await expect(page.getByLabel("Supporting Evidence (Optional)",{exact:true})).toHaveCount(0);await expect(page.getByText("Photo attachments are turned off. You can still submit a text-only report.",{exact:true})).toHaveCount(0);
   const target = page.getByRole("region", { name: "Reported student" });
   await expect(target).toContainText("Synthetic Reported Student");
   await expect(target).toContainText("Computer Science · Second Year · College of Computing");

@@ -27,7 +27,6 @@ export default function OnboardingPage() {
           className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-8 dark:border-slate-800 dark:bg-slate-900"
         >
           <SkillOnboardingContent
-            active
             user={user ?? undefined}
             userName={user?.name}
             onComplete={handleComplete}

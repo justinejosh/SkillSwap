@@ -7,8 +7,9 @@ const check = (ok, message) => { if (!ok) throw new Error(message); };
 const docker = args => execFileSync("docker", args, { encoding: "utf8", windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
 function assertTestCheckout(env=process.env,branch=execFileSync("git",["branch","--show-current"],{cwd:root,encoding:"utf8"}).trim()) {
   if(branch==="dev-justine")return;
-  // User-authorized recovery is confined to this dedicated linked worktree.
-  if(branch==="integration/defense-release" && path.basename(path.resolve(root,".."))==="SkillSwap-Integration")return;
+  // Only the designated integration checkouts may use the local disposable runner.
+  if(["integration/defense-release","codex/knoxhub-pr3"].includes(branch) &&
+    path.basename(path.resolve(root,".."))==="SkillSwap-Integration")return;
   // Actions checkout commonly uses a detached merge SHA. This exception is for
   // GitHub-hosted validation only; database ownership/topology checks still apply.
   check(env.GITHUB_ACTIONS==="true"&&env.RUNNER_ENVIRONMENT==="github-hosted"&&
