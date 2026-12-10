@@ -573,6 +573,7 @@ export default function ChatPage({ floating }: { floating?: { swapId: string; pa
               </span> : <Button
                 variant="outline"
                 size="sm"
+                aria-label="View Agreement"
                 title="View Agreement"
                 onClick={() => {
                   if (fromAgreement && location.state.agreementChatSwap === selectedPartner.swapId) leaveChat();
@@ -581,10 +582,10 @@ export default function ChatPage({ floating }: { floating?: { swapId: string; pa
                     { state: { savedAgreement: selectedPartner.status === "CONFIRMED", chatAgreementIndex: historyIndex } },
                   );
                 }}
-                className={`text-[10px] md:text-xs gap-1.5 rounded-xl min-h-9 px-2 min-[390px]:px-3.5 shrink-0 font-bold ${secondaryButtonClass}`}
+                className={`knoxite-chat-agreement-link text-[10px] md:text-xs gap-1.5 rounded-xl min-h-9 px-2 min-[390px]:px-3.5 shrink-0 font-bold ${secondaryButtonClass}`}
               >
                 <FileCheck className="size-3.5" aria-hidden="true" />
-                <span className="sr-only min-[390px]:not-sr-only">View Agreement</span>
+                <span className="knoxite-chat-agreement-label sr-only min-[390px]:not-sr-only">View Agreement</span>
               </Button>}
             </div>
           </CardHeader>}

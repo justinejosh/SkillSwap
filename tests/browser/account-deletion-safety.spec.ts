@@ -77,8 +77,14 @@ test("account deletion requires explicit password proof and clears local session
   const deletion = page.getByRole("region", { name: "Delete Account", exact: true });
   await expect(deletion.getByRole("heading", { name: "Delete Account", exact: true })).toBeVisible();
   await expect(deletion.locator("h2 svg")).toHaveCount(0);
-  const border = await page.getByRole("region", { name: "Active sessions", exact: true }).evaluate(section => getComputedStyle(section).borderColor);
-  await expect(deletion).toHaveCSS("border-color", border);
+  const sessions = page.getByRole("region", { name: "Active sessions", exact: true });
+  const settingsPanel = deletion.locator("..");
+  await expect(settingsPanel.getByRole("region", { name: "Active sessions", exact: true })).toBeVisible();
+  await expect(settingsPanel).toHaveCSS("border-top-width", "1px");
+  await expect(deletion).toHaveCSS("border-width", "0px");
+  await expect(sessions).toHaveCSS("border-bottom-width", "1px");
+  await expect(sessions).toHaveCSS("border-bottom-color", await settingsPanel.evaluate(panel => getComputedStyle(panel).borderBottomColor));
+  await expect(deletion).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
   await page.getByRole("button", { name: "Delete Account", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Permanently delete your account?" });
   const submit = dialog.getByRole("button", { name: "Permanently Delete Account" });
@@ -160,14 +166,17 @@ test("account security opens from the dark Dashboard menu using the keyboard and
   await expect(page.getByRole("button", { name: "Delete Account", exact: true })).toHaveCount(0);
 });
 
-test("Profile links to the only deletion workflow and Security describes sessions without raw user agents", async ({ page }) => {
+test("Account menu leads to the only deletion workflow and Security describes sessions without raw user agents", async ({ page }) => {
   await fixture(page);
   await page.setViewportSize({ width: 320, height: 760 });
   await page.goto("/profile");
-  const securityLink = page.getByRole("link", { name: "Account Security", exact: true });
-  await expect(securityLink).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Profile Configuration" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Account Security", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Delete Account", exact: true })).toHaveCount(0);
-  await securityLink.click();
+  await page.getByRole("link", { name: "Knoxite dashboard" }).click();
+  await page.getByRole("button", { name: "Account Menu", exact: true }).click();
+  await page.getByRole("button", { name: "Account Security", exact: true }).click();
+  await expect(page).toHaveURL(/\/security$/);
   const sessions = page.getByRole("region", { name: "Active sessions" });
   await expect(sessions.getByText("Microsoft Edge on Windows")).toBeVisible();
   await expect(sessions.getByText("Firefox on Linux")).toBeVisible();
@@ -194,8 +203,8 @@ test("Profile links to the only deletion workflow and Security describes session
   await expect(sound).toHaveAttribute("aria-checked", checked === "true" ? "false" : "true");
   await expect(page.getByRole("button", { name: "Delete Account", exact: true })).toHaveCount(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
-  await page.getByRole("link", { name: "Back to Profile" }).click();
-  await expect(page).toHaveURL(/\/profile$/);
+  await page.getByRole("link", { name: "Back to Dashboard" }).click();
+  await expect(page).toHaveURL(/\/dashboard$/);
 });
 
 test("safety photo upload can be retried after cancellation without cancelling twice", async ({ page }) => {

@@ -100,10 +100,12 @@
   .knoxite-chat-viewport { --chat-composer-max-padding: 1rem; }
 }
 
-@container knoxite-chat (max-width: 24rem) and (max-height: 29rem) {
+@container knoxite-chat (max-width: 26rem) and (max-height: 29rem) {
   .knoxite-chat-partner > div { flex-wrap: nowrap; }
   .knoxite-chat-partner-identity { flex-basis: auto; }
   .knoxite-chat-partner-avatar { display: none; }
+  .knoxite-chat-agreement-link { inline-size: 2.75rem; min-block-size: 2.75rem; padding-inline: 0; }
+  .knoxite-chat-agreement-label { @apply sr-only; }
 }
 
 /* The landscape Android keyboard can leave less than 80 CSS pixels. */

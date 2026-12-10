@@ -310,6 +310,10 @@ test("chat composer stays inside an offset visible viewport while retaining focu
   await expect(input).toHaveValue("Synthetic keyboard draft");
   await expect(page.locator("html")).toHaveCSS("--visible-height", "360px");
   await expect(page.locator("html")).toHaveCSS("--visible-top", "56px");
+  const agreement = page.getByRole("button", { name: "View Agreement", exact: true });
+  await expect(agreement).toBeVisible();
+  await expect(agreement).toHaveCSS("width", "44px");
+  await expect(page.getByRole("heading", { name: "Synthetic Peer With A Long Responsive Name", exact: true })).toBeVisible();
   await expect.poll(() => send.evaluate(button => {
     const bounds = button.getBoundingClientRect();
     const viewport = window.visualViewport!;
