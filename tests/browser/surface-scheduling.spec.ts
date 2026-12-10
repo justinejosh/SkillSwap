@@ -60,7 +60,11 @@ for(const theme of ["light","dark"] as const){
         await expect(page.getByRole("progressbar", { name: "Sessions confirmed by both students" }))
           .toHaveAttribute("aria-valuenow", String(Math.min(item.mine, item.theirs) / 4 * 100));
       }
-      const closed=["COMPLETED","CANCELLED"].includes(item.status);await expect(page.getByRole("button",{name:"Cancel Exchange",exact:true})).toHaveCount(closed?0:1);await expect(page.getByRole("button",{name:"Schedule Sessions",exact:true})).toHaveCount(0);await expect(page.getByRole("link",{name:"View saved session history",exact:true})).toHaveCount(0);if(closed)await expect(page.getByText("Confirmations still pending",{exact:true})).toHaveCount(0);
+      const closed=["COMPLETED","CANCELLED"].includes(item.status);
+      const awaitingReviews = item.status === "CONFIRMED" && item.mine === 4 && item.theirs === 4;
+      await expect(page.getByRole("button",{name:"Cancel Exchange",exact:true})).toHaveCount(closed || awaitingReviews ? 0 : 1);
+      await expect(page.getByRole("button",{name:"Report a safety concern",exact:true})).toHaveCount(awaitingReviews ? 1 : 0);
+      await expect(page.getByRole("button",{name:"Schedule Sessions",exact:true})).toHaveCount(0);await expect(page.getByRole("link",{name:"View saved session history",exact:true})).toHaveCount(0);if(closed)await expect(page.getByText("Confirmations still pending",{exact:true})).toHaveCount(0);
       await expect(page.getByRole("button",{name:/^Confirm Session \d/})).toHaveCount(item.status==="CONFIRMED"&&item.mine<4?1:0);await expect(page.getByRole("button",{name:"Rate Your Swap Partner",exact:true})).toHaveCount(item.status==="CONFIRMED"&&item.mine===4&&item.theirs===4&&!state.ownReview?1:0);
       const width=await page.locator("main").evaluate(el=>el.getBoundingClientRect().width);expect(width).toBeLessThanOrEqual(850);if(info.project.name==="desktop")expect(width).toBeGreaterThanOrEqual(700);else{const summaryBox=(await summary.boundingBox())!,nameBox=(await summary.getByText("Synthetic Partner With A Very Long Name That Must Wrap Inside The Exchange Summary",{exact:true}).boundingBox())!;expect(nameBox.width).toBeGreaterThan(summaryBox.width*.8);}expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
       if (item.status === "CONFIRMED" && item.mine === 4 && item.theirs === 4 && !item.ownReview) {

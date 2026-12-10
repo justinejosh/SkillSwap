@@ -75,7 +75,8 @@ for (const theme of ["light", "dark"]) {
     const scroll = await page.evaluate(() => scrollY);
     await page.keyboard.press("Enter");
     const panel = page.getByRole("dialog", { name: "Synthetic Account 1", exact: true });
-    await expect(panel.getByText("Unavailable", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Account access", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Activity", { exact: true })).toHaveCount(0);
     await expect(panel).toContainText(state.programs[0].department.name);
     expect(await table.evaluate(el => ({ width: el.clientWidth, x: el.getBoundingClientRect().x }))).toEqual(original);
     await page.screenshot({ path: info.outputPath("student-detail.png"), animations: "disabled" });
@@ -300,7 +301,8 @@ test("account management distinguishes admins, limits result pages and confirms 
   const table=page.getByRole("table",{name:"Registered account directory"});
   await expect(table.locator("tbody tr")).toHaveCount(20);
   await expect(table).not.toContainText("Synthetic Account 0");
-  await expect(page.getByText("Live activity data is unavailable. Account status describes access.")).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "Account status", exact: true })).toBeVisible();
+  await expect(table.getByRole("columnheader", { name: "Activity", exact: true })).toHaveCount(0);
   await page.getByRole("combobox",{name:"Program",exact:true}).selectOption(state.programs[0].id);
   await expect(table.locator("tbody tr")).toHaveCount(1);
   await expect(table).toContainText(state.programs[0].code);
