@@ -1,17 +1,41 @@
 import { RoutePageSkeleton } from "./PageSkeleton";
 import { createContext, useContext, useEffect, useState, ReactNode } from "react";
-import { Link, Navigate } from "react-router";
+import { Link, Navigate, useLocation } from "react-router";
 import { api } from "@/app/lib/api";
 import { SessionGuardian } from "./SessionGuardian";
 import { clearAssessmentDrafts } from "@/app/lib/assessmentDraft";
 import { applyStoredTheme } from "@/app/lib/theme";
 
-type User = { id: string; role: "USER" | "ADMIN"; name: string; email: string; avatarUrl: string | null };
+type User = { id: string; role: "USER" | "ADMIN"; name: string; email: string; avatarUrl: string | null; needsSkillOnboarding?: boolean };
 const VerifiedIdentity = createContext<User | null>(null);
 export function useVerifiedUser() { return useContext(VerifiedIdentity); }
+function hasCompletedSkillOnboarding(userId: string) {
+  try {
+    return (
+      localStorage.getItem("knoxite_onboarding_completed") === "true" ||
+      localStorage.getItem(`knoxite:skill-onboarding:v1:${encodeURIComponent(userId)}`) === "true"
+    );
+  } catch {
+    return false;
+  }
+}
 function Authorized({ user, role, children }: { user: User; role?: User["role"]; children: ReactNode }) {
+  const location = useLocation();
   if (role && user.role !== role)
     return <Navigate to={user.role === "ADMIN" ? "/admin-dashboard" : "/dashboard"} replace />;
+  if (user.role === "USER") {
+    const completed = hasCompletedSkillOnboarding(user.id);
+    const isOnboardingRoute = location.pathname === "/onboarding";
+    if (!isOnboardingRoute && user.needsSkillOnboarding && !completed) {
+      return <Navigate to="/onboarding" replace />;
+    }
+    if (isOnboardingRoute) {
+      const isPreview = new URLSearchParams(location.search).get("preview") === "1";
+      if (!isPreview && (!user.needsSkillOnboarding || completed)) {
+        return <Navigate to="/dashboard" replace />;
+      }
+    }
+  }
   return <>{children}</>;
 }
 export function AuthGuard({ children, role }: { children: ReactNode; role?: User["role"] }) {
@@ -46,11 +70,14 @@ function AuthenticatedSession({ children, role }: { children: ReactNode; role?: 
     let live = true;
     const controller = new AbortController();
     const deadline = window.setTimeout(() => controller.abort(), 15000);
-    api<User>("/profile", { signal: controller.signal }).then(user => {
+    api<User & { offeredSkills?: unknown[]; wantedSkills?: unknown[] }>("/profile", { signal: controller.signal }).then(user => {
       if (!live || localStorage.getItem("knoxite_token") !== token) return;
       if (!user.id || !["USER", "ADMIN"].includes(user.role)) throw new Error("Unable to verify your account. Please sign in again.");
-      const identity = { id: user.id, role: user.role, name: user.name, email: user.email, avatarUrl: user.avatarUrl };
-      localStorage.setItem("knoxite_user", JSON.stringify(identity));
+      const hasOffered = Array.isArray(user.offeredSkills) && user.offeredSkills.length > 0;
+      const hasWanted = Array.isArray(user.wantedSkills) && user.wantedSkills.length > 0;
+      const needsSkillOnboarding = user.role === "USER" && !hasOffered && !hasWanted;
+      const identity = { id: user.id, role: user.role, name: user.name, email: user.email, avatarUrl: user.avatarUrl, needsSkillOnboarding };
+      localStorage.setItem("knoxite_user", JSON.stringify({ id: user.id, role: user.role, name: user.name, email: user.email, avatarUrl: user.avatarUrl }));
       applyStoredTheme();
       setState({ token, user: identity });
     }).catch(error => {
