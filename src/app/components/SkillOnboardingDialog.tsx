@@ -8,6 +8,8 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
+  DialogHeader,
   DialogTitle,
 } from "@/app/components/ui/dialog";
 
@@ -70,6 +72,7 @@ export function SkillOnboardingContent({
 
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const [skipConfirmOpen, setSkipConfirmOpen] = useState(false);
 
   const firstName = useMemo(() => {
     const trimmed = (userName || "").trim();
@@ -156,6 +159,24 @@ export function SkillOnboardingContent({
     );
   };
 
+  const markOnboardingCompleted = () => {
+    if (!userId) return;
+    try {
+      localStorage.setItem(
+        `knoxite:skill-onboarding:v1:${encodeURIComponent(userId)}`,
+        "true",
+      );
+    } catch {
+      // Ignore storage restrictions.
+    }
+  };
+
+  const handleSkipConfirm = () => {
+    markOnboardingCompleted();
+    setSkipConfirmOpen(false);
+    onComplete();
+  };
+
   const handleConfirm = async () => {
     if (saving || selectedTeachKeys.length === 0 || selectedLearnKeys.length === 0) {
       return;
@@ -175,16 +196,7 @@ export function SkillOnboardingContent({
           body: JSON.stringify({ presetKey }),
         });
       }
-      if (userId) {
-        try {
-          localStorage.setItem(
-            `knoxite:skill-onboarding:v1:${encodeURIComponent(userId)}`,
-            "true",
-          );
-        } catch {
-          // Ignore storage restrictions; profile now has saved skills.
-        }
-      }
+      markOnboardingCompleted();
       onComplete();
     } catch (err: unknown) {
       setSaveError(
@@ -230,8 +242,8 @@ export function SkillOnboardingContent({
 
       const selectedClasses =
         mode === "teach"
-          ? "bg-[#CFE8B6]/70 border-emerald-600 text-emerald-950 font-semibold dark:bg-emerald-950/70 dark:border-emerald-500 dark:text-emerald-100"
-          : "bg-[#D1E8FC]/80 border-blue-600 text-blue-950 font-semibold dark:bg-blue-950/70 dark:border-blue-500 dark:text-blue-100";
+          ? "bg-[#D1E8FC]/80 border-blue-600 text-blue-950 font-semibold dark:bg-blue-950/70 dark:border-blue-500 dark:text-blue-100"
+          : "bg-[#CFE8B6]/70 border-emerald-600 text-emerald-950 font-semibold dark:bg-emerald-950/70 dark:border-emerald-500 dark:text-emerald-100";
 
       const unselectedClasses =
         "border-[#BDE0FE]/80 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800";
@@ -421,7 +433,7 @@ export function SkillOnboardingContent({
       </nav>
 
       {step === 1 && (
-        <div className="space-y-5">
+        <div className="space-y-6">
           <div className="space-y-2 text-left">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
               Welcome to KnoxHub, {firstName}!
@@ -433,23 +445,82 @@ export function SkillOnboardingContent({
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-4 text-sm text-slate-600 dark:border-slate-800 dark:bg-slate-900/50 dark:text-slate-300">
-            <ul className="space-y-1.5">
-              <li>1. Choose at least one skill you can teach.</li>
-              <li>2. Choose at least one skill you want to learn.</li>
-              <li>3. Review your selections and hop into your dashboard.</li>
-            </ul>
-          </div>
+          <ol className="space-y-3 text-base font-medium text-slate-800 dark:text-slate-100">
+            <li>
+              <span className="font-bold text-slate-900 dark:text-white">1.</span>{" "}
+              Choose at least one skill you{" "}
+              <span className="font-bold text-slate-900 dark:text-white">can teach</span>.
+            </li>
+            <li>
+              <span className="font-bold text-slate-900 dark:text-white">2.</span>{" "}
+              Choose at least one skill you{" "}
+              <span className="font-bold text-slate-900 dark:text-white">want to learn</span>.
+            </li>
+            <li>
+              <span className="font-bold text-slate-900 dark:text-white">3.</span>{" "}
+              Review your selections and{" "}
+              <span className="font-bold text-slate-900 dark:text-white">
+                hop into your dashboard
+              </span>
+              .
+            </li>
+          </ol>
 
-          <div className="flex justify-end">
+          <div className="flex flex-col items-center gap-2.5 pt-1">
             <Button
               type="button"
               onClick={() => setStep(2)}
-              className="h-11 rounded-xl bg-blue-600 px-6 font-semibold text-white hover:bg-blue-700"
+              className="h-11 w-full sm:w-auto rounded-xl bg-blue-600 px-8 font-semibold text-white hover:bg-blue-700"
             >
               Get Started
             </Button>
+            <button
+              type="button"
+              onClick={() => setSkipConfirmOpen(true)}
+              className="text-sm font-medium text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200 underline-offset-4 hover:underline"
+            >
+              Skip for now
+            </button>
           </div>
+
+          <Dialog open={skipConfirmOpen} onOpenChange={setSkipConfirmOpen}>
+            <DialogContent className="sm:max-w-md rounded-2xl border border-slate-200 bg-white p-6 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100">
+              <DialogHeader className="space-y-2 text-left">
+                <DialogTitle className="text-lg font-bold text-slate-900 dark:text-white">
+                  Skip skill setup for now?
+                </DialogTitle>
+                <DialogDescription className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                  You can browse Knoxite first, though you won't receive skill
+                  partner matches until you add at least one skill you can teach
+                  and one you want to learn in{" "}
+                  <strong className="font-semibold text-slate-900 dark:text-white">
+                    My Skills
+                  </strong>
+                  .
+                </DialogDescription>
+              </DialogHeader>
+              <DialogFooter className="mt-2 gap-2 sm:justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setSkipConfirmOpen(false);
+                    setStep(2);
+                  }}
+                  className="h-10 rounded-xl"
+                >
+                  Add Skills
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleSkipConfirm}
+                  className="h-10 rounded-xl bg-blue-600 px-5 font-semibold text-white hover:bg-blue-700"
+                >
+                  Continue to Dashboard
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </div>
       )}
 
@@ -461,7 +532,7 @@ export function SkillOnboardingContent({
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-300">
               Select at least 1 skill you’re confident sharing with peers.{" "}
-              <span className="font-medium text-emerald-700 dark:text-emerald-400">
+              <span className="font-medium text-blue-600 dark:text-blue-400">
                 ({selectedTeachKeys.length} selected)
               </span>
             </p>
@@ -498,7 +569,7 @@ export function SkillOnboardingContent({
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-300">
               Select at least 1 skill you’d like to learn from peers.{" "}
-              <span className="font-medium text-blue-600 dark:text-blue-400">
+              <span className="font-medium text-emerald-700 dark:text-emerald-400">
                 ({selectedLearnKeys.length} selected)
               </span>
             </p>
@@ -540,14 +611,14 @@ export function SkillOnboardingContent({
 
           <div className="space-y-4">
             <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 dark:border-slate-800 dark:bg-slate-900/40">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
                 Can Teach ({selectedTeachSkills.length})
               </h2>
               <div className="flex flex-wrap gap-2">
                 {selectedTeachSkills.map((skill) => (
                   <span
                     key={skill.key}
-                    className="inline-flex items-center rounded-full border border-emerald-600 bg-[#CFE8B6]/70 px-3 py-1.5 text-xs font-semibold text-emerald-950 dark:border-emerald-500 dark:bg-emerald-950/70 dark:text-emerald-100"
+                    className="inline-flex items-center rounded-full border border-blue-600 bg-[#D1E8FC]/80 px-3 py-1.5 text-xs font-semibold text-blue-950 dark:border-blue-500 dark:bg-blue-950/70 dark:text-blue-100"
                   >
                     {skill.name}
                   </span>
@@ -556,14 +627,14 @@ export function SkillOnboardingContent({
             </div>
 
             <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 dark:border-slate-800 dark:bg-slate-900/40">
-              <h2 className="text-xs font-semibold uppercase tracking-wider text-blue-700 dark:text-blue-400">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
                 Wants to Learn ({selectedLearnSkills.length})
               </h2>
               <div className="flex flex-wrap gap-2">
                 {selectedLearnSkills.map((skill) => (
                   <span
                     key={skill.key}
-                    className="inline-flex items-center rounded-full border border-blue-600 bg-[#D1E8FC]/80 px-3 py-1.5 text-xs font-semibold text-blue-950 dark:border-blue-500 dark:bg-blue-950/70 dark:text-blue-100"
+                    className="inline-flex items-center rounded-full border border-emerald-600 bg-[#CFE8B6]/70 px-3 py-1.5 text-xs font-semibold text-emerald-950 dark:border-emerald-500 dark:bg-emerald-950/70 dark:text-emerald-100"
                   >
                     {skill.name}
                   </span>

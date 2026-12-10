@@ -10,10 +10,13 @@ type User = { id: string; role: "USER" | "ADMIN"; name: string; email: string; a
 const VerifiedIdentity = createContext<User | null>(null);
 export function useVerifiedUser() { return useContext(VerifiedIdentity); }
 function hasCompletedSkillOnboarding(userId: string) {
+  const encodedId = encodeURIComponent(userId);
   try {
     return (
       localStorage.getItem("knoxite_onboarding_completed") === "true" ||
-      localStorage.getItem(`knoxite:skill-onboarding:v1:${encodeURIComponent(userId)}`) === "true"
+      localStorage.getItem(`knoxite:skill-onboarding:v1:${encodedId}`) === "true" ||
+      localStorage.getItem(`knoxite:onboarding:v1:${encodedId}`) === "true" ||
+      Boolean(localStorage.getItem(`knoxite:practice-invitation:v1:${encodedId}`))
     );
   } catch {
     return false;
@@ -70,12 +73,35 @@ function AuthenticatedSession({ children, role }: { children: ReactNode; role?: 
     let live = true;
     const controller = new AbortController();
     const deadline = window.setTimeout(() => controller.abort(), 15000);
-    api<User & { offeredSkills?: unknown[]; wantedSkills?: unknown[] }>("/profile", { signal: controller.signal }).then(user => {
+    api<User & {
+      offeredSkills?: unknown[];
+      wantedSkills?: unknown[];
+      swapsCount?: number | null;
+      metrics?: {
+        completedSwaps?: number | null;
+        validatedCompletedSwaps?: number | null;
+        eligibleConcludedSwaps?: number | null;
+        legacyConcludedSwaps?: number | null;
+        ratingCount?: number | null;
+        uniqueConcludedPartners?: number | null;
+      } | null;
+    }>("/profile", { signal: controller.signal }).then(user => {
       if (!live || localStorage.getItem("knoxite_token") !== token) return;
       if (!user.id || !["USER", "ADMIN"].includes(user.role)) throw new Error("Unable to verify your account. Please sign in again.");
       const hasOffered = Array.isArray(user.offeredSkills) && user.offeredSkills.length > 0;
       const hasWanted = Array.isArray(user.wantedSkills) && user.wantedSkills.length > 0;
-      const needsSkillOnboarding = user.role === "USER" && !hasOffered && !hasWanted;
+      const hasActivityHistory = Boolean(
+        (typeof user.swapsCount === "number" && user.swapsCount > 0) ||
+        (user.metrics && (
+          (user.metrics.completedSwaps ?? 0) > 0 ||
+          (user.metrics.validatedCompletedSwaps ?? 0) > 0 ||
+          (user.metrics.eligibleConcludedSwaps ?? 0) > 0 ||
+          (user.metrics.legacyConcludedSwaps ?? 0) > 0 ||
+          (user.metrics.ratingCount ?? 0) > 0 ||
+          (user.metrics.uniqueConcludedPartners ?? 0) > 0
+        ))
+      );
+      const needsSkillOnboarding = user.role === "USER" && !hasOffered && !hasWanted && !hasActivityHistory;
       const identity = { id: user.id, role: user.role, name: user.name, email: user.email, avatarUrl: user.avatarUrl, needsSkillOnboarding };
       localStorage.setItem("knoxite_user", JSON.stringify({ id: user.id, role: user.role, name: user.name, email: user.email, avatarUrl: user.avatarUrl }));
       applyStoredTheme();
