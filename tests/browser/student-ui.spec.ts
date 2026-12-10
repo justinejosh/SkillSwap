@@ -7,7 +7,7 @@ async function fixture(page: Page, status="COMPLETED", theme?: "light"|"dark") {
   const partner={id:"student-b",name:"Synthetic Partner With A Very Long Name For Responsive Testing",bio:"",avatarUrl:null};
   const state:any={status,version:1,myReview:null,partnerReviewSubmitted:false,posts:0,agreementPosts:0,activeUser:me,requestPosts:0};
   const profile={...me,email:"fixturelag@fixture.test",program:null,yearLevel:null,department:null,offeredSkills:[],wantedSkills:[],metrics:{averageRating:null,ratingCount:0,completedSwaps:0}};
-  const swap=()=>({id:"swap-a",requesterId:me.id,receiverId:partner.id,me,partner,requester:me,receiver:partner,offeredSkill:{id:"python",name:"Python Programming Fundamentals"},wantedSkill:{id:"java",name:"Java Programming Fundamentals"},status:state.status,integrityVerified:true,agreementVersion:state.version,duration:1,sessions:2,requesterSessions:2,receiverSessions:2,requesterApprovedAt:state.status==="PENDING_AGREEMENT"?null:"2026-11-14T01:00:00Z",receiverApprovedAt:state.status==="PENDING_AGREEMENT"?null:"2026-11-14T01:01:00Z",canReview:state.status==="CONFIRMED"&&!state.myReview,reviewSummary:{myReview:state.myReview,partnerSubmitted:state.partnerReviewSubmitted}});
+  const swap=()=>({id:"swap-a",requesterId:me.id,receiverId:partner.id,me,partner,requester:me,receiver:partner,offeredSkill:{id:"python",name:"Python Programming Fundamentals"},wantedSkill:{id:"java",name:"Java Programming Fundamentals"},status:state.status,integrityVerified:true,agreementVersion:state.version,duration:1,sessions:2,requesterSessions:2,receiverSessions:state.receiverSessions??2,requesterApprovedAt:state.status==="PENDING_AGREEMENT"?null:"2026-11-14T01:00:00Z",receiverApprovedAt:state.status==="PENDING_AGREEMENT"?null:"2026-11-14T01:01:00Z",canReview:state.status==="CONFIRMED"&&!state.myReview,reviewSummary:{myReview:state.myReview,partnerSubmitted:state.partnerReviewSubmitted}});
   await page.addInitScript(({theme})=>{if(!localStorage.getItem("knoxite_token")){localStorage.setItem("knoxite_token","synthetic-session");localStorage.setItem("knoxite_user",JSON.stringify({id:"student-a",role:"USER"}));}if(theme&&!localStorage.getItem("theme_student-a"))localStorage.setItem("theme_student-a",theme);(localStorage.setItem("knoxite:onboarding:v1:student-a", "true"), localStorage.setItem("knoxite:onboarding:v1:student-b", "true"));},{theme});
   await page.route("**/*",async route=>{
     const u=new URL(route.request().url()),method=route.request().method();
@@ -52,6 +52,7 @@ test("dashboard exchange links and account dropdown support keyboard navigation"
 
 test("exchange cancellation requires explicit confirmation and retains actionable errors",async({page})=>{
   const state=await fixture(page,"CONFIRMED","dark");
+  state.receiverSessions=1;
   let nativeDialogs=0;page.on("dialog",async dialog=>{nativeDialogs++;await dialog.dismiss();});
   await page.goto("/swap-details/swap-a");
   await page.getByRole("button",{name:"Cancel Exchange",exact:true}).click();

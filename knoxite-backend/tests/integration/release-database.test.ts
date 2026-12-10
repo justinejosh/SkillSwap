@@ -157,17 +157,31 @@ test("release MySQL concurrency, notification isolation and submission retries",
       }
     });
     await t.test("only the partner receives one committed cancellation with the recorded actor and timestamp", async () => {
-      const path = "/swaps/cancel/swap/" + swap.id;
+      const blocked = await call("/swaps/cancel/swap/" + swap.id, tokens[0], undefined, "DELETE");
+      assert.equal(blocked.status, 409);
+      const unfinished = await db.swap.create({ data: {
+        requesterId: users[0].id, receiverId: users[1].id, offeredSkillId: skill.id, wantedSkillId: skill.id,
+        status: "CONFIRMED", integrityVerified: true, sessions: 3, requesterApprovedAt: new Date(), receiverApprovedAt: new Date(),
+      } });
+      for (const sessionNumber of [1, 2]) {
+        for (const token of [tokens[0], tokens[1]]) {
+          assert.equal((await call("/swaps/" + unfinished.id + "/log-session", token, { sessionNumber, completedNow: true })).status, 200);
+        }
+      }
+      assert.equal((await call("/chat/send", tokens[0], {
+        swapId: unfinished.id, receiverId: users[1].id, content: "Synthetic message before cancellation", submissionId: randomUUID(),
+      })).status, 201);
+      const path = "/swaps/cancel/swap/" + unfinished.id;
       const cancellation = async (token: string) => {
         const feed = await call("/notifications", token);
         assert.equal(feed.status, 200);
-        return feed.data.events.filter((event: any) => event.id === "cancelled:" + swap.id);
+        return feed.data.events.filter((event: any) => event.id === "cancelled:" + unfinished.id);
       };
       assert.equal((await call(path, tokens[2], undefined, "DELETE")).status, 403);
       assert.deepEqual(await cancellation(tokens[1]), []);
       const results = await Promise.all([0, 0, 0].map(i => call(path, tokens[i], undefined, "DELETE")));
       assert.deepEqual(results.map(result => result.status), [200, 200, 200]);
-      const saved = await db.swap.findUniqueOrThrow({ where: { id: swap.id } });
+      const saved = await db.swap.findUniqueOrThrow({ where: { id: unfinished.id } });
       assert.equal(saved.cancelledById, users[0].id);
       assert.equal(saved.status, "CANCELLED");
       assert.equal(saved.requesterSessions, 2);
@@ -175,18 +189,18 @@ test("release MySQL concurrency, notification isolation and submission retries",
       const notice = await cancellation(tokens[1]);
       assert.equal(notice.length, 1);
       assert.equal(notice[0].at, saved.cancelledAt?.toISOString());
-      assert.equal(notice[0].href, "/swap-details/" + swap.id);
+      assert.equal(notice[0].href, "/swap-details/" + unfinished.id);
       assert.equal((await call(path, tokens[1], undefined, "DELETE")).status, 200);
       assert.deepEqual(await cancellation(tokens[1]), notice);
       assert.deepEqual(await cancellation(tokens[0]), []);
       assert.deepEqual(await cancellation(tokens[2]), []);
-      const history = "/chat/conversation/" + users[0].id + "?swapId=" + swap.id;
+      const history = "/chat/conversation/" + users[0].id + "?swapId=" + unfinished.id;
       const opened = await call(history, tokens[1]);
       assert.equal(opened.status, 200);
-      assert.ok(opened.data.length > 0 && opened.data.every((entry: any) => entry.swapId === swap.id));
+      assert.ok(opened.data.length > 0 && opened.data.every((entry: any) => entry.swapId === unfinished.id));
       assert.equal((await call(history, tokens[2])).status, 403);
       assert.equal((await call("/chat/send", tokens[0], {
-        swapId: swap.id, receiverId: users[1].id, content: "Late message", submissionId: randomUUID(),
+        swapId: unfinished.id, receiverId: users[1].id, content: "Late message", submissionId: randomUUID(),
       })).status, 409);
     });
     await t.test("accepted partners can negotiate in Chat, propose one current version, and approve it independently", async () => {
