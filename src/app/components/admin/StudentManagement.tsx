@@ -1,3 +1,5 @@
+import { normalizePersonalName } from "@/app/lib/personalName";
+import { PersonalName } from "@/app/components/PersonalName";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { api } from "@/app/lib/api";
@@ -17,7 +19,7 @@ type Account = {
 };
 type Directory = { users: Account[]; total: number; page: number; pageSize: number; suspensionCreationEnabled?: boolean };
 type Options = { programs: { id: string; label: string; code: string }[]; yearLevels: { id: string; name: string }[] };
-const defaults = { search: "", role: "USER", status: "", programId: "", yearLevelId: "" };
+const defaults = { search: "", role: "USER", status: "", programId: "", yearLevelId: "", nameReview: "" };
 const statusOf = (user: Account) => user.accountStatus === "Not suspended" ? "Active" : user.accountStatus ?? (user.isSuspended ? "Suspended" : "Active");
 
 export function StudentManagement({ refreshKey }: { refreshKey: number }) {
@@ -39,7 +41,7 @@ export function StudentManagement({ refreshKey }: { refreshKey: number }) {
   useEffect(() => { setFilters({ ...defaults, role: initialRole }); setPage(1); }, [initialRole]);
 
   function filter(key: keyof typeof filters, value: string) {
-    setFilters(previous => ({ ...previous, [key]: value, ...(key === "role" ? { programId: "", yearLevelId: "" } : {}) }));
+    setFilters(previous => ({ ...previous, [key]: value, ...(key === "role" ? { programId: "", yearLevelId: "", nameReview: "" } : {}) }));
     setPage(1);
   }
 
@@ -91,6 +93,9 @@ export function StudentManagement({ refreshKey }: { refreshKey: number }) {
     </div>
     <details><summary>More filters</summary><div className="admin-filters">
       <label>Account role<select value={filters.role} onChange={e => filter("role", e.target.value)}><option value="USER">STUDENT</option><option value="ADMIN">ADMIN</option><option value="">All roles</option></select></label>
+      <label>Name formatting<select disabled={filters.role === "ADMIN"} value={filters.nameReview} onChange={e => filter("nameReview", e.target.value)}>
+        <option value="">All names</option><option value="true">Needs review</option>
+      </select></label>
       <label>Year level<select disabled={filters.role === "ADMIN" || !options} value={filters.yearLevelId} onChange={e => filter("yearLevelId", e.target.value)}>
         <option value="">All years</option>{options?.yearLevels.map(y => <option key={y.id} value={y.id}>{y.name}</option>)}
       </select></label>
@@ -112,15 +117,17 @@ export function StudentManagement({ refreshKey }: { refreshKey: number }) {
             return <tr key={row.id} data-selected={user?.id === row.id}>
               <td><div className="flex min-w-0 items-center gap-3">
                 <StudentAvatarReview student={row} onRemoved={() => changed("Profile picture removed.")} />
-                <div className="min-w-0 [overflow-wrap:anywhere]"><strong>{row.name}</strong><p className="admin-record-caption">{row.email}</p>
+                <div className="min-w-0 [overflow-wrap:anywhere]"><strong><PersonalName>{row.name}</PersonalName></strong><p className="admin-record-caption">{row.email}</p>
                   {row.role === "ADMIN" && <p className="admin-record-caption">ADMIN</p>}
+                  {row.role === "USER" && statusOf(row) !== "Deleted" && normalizePersonalName(row.name) !== row.name &&
+                    <p className="admin-record-caption">Name format needs review</p>}
                 </div>
               </div></td>
               <td data-label="Program / Year"><strong>{row.program?.code ?? missing}</strong>{row.role !== "ADMIN" && <p className="admin-record-caption">{row.yearLevel?.name ?? missing}</p>}</td>
               <td data-label="Account status"><AdminStatus status={statusOf(row)} />
                 {row.activeSuspension?.expiresAt && <p className="admin-record-caption">Until <AdminDate value={row.activeSuspension.expiresAt} /></p>}
               </td>
-              <td><Button size="sm" variant="outline" onClick={e => { setTab("profile"); detail.inspect(row, e.currentTarget); }}>View details<span className="sr-only"> for {row.name}</span></Button></td>
+              <td><Button size="sm" variant="outline" onClick={e => { setTab("profile"); detail.inspect(row, e.currentTarget); }}>View details<span className="sr-only"> for <PersonalName>{row.name}</PersonalName></span></Button></td>
             </tr>;
           })}</tbody>
         </table>
@@ -128,7 +135,7 @@ export function StudentManagement({ refreshKey }: { refreshKey: number }) {
       {!data.users.length && !error && !loading && <p>No accounts match these filters.</p>}
       <AdminPager page={data.page} total={data.total} pageSize={data.pageSize} onPage={setPage} />
     </div>}
-    <AdminDetailPanel open={!!user} close={detail.close} restoreFocus={detail.restoreFocus} title={user?.name ?? "Account details"}
+    <AdminDetailPanel open={!!user} close={detail.close} restoreFocus={detail.restoreFocus} title={user ? <PersonalName>{user.name}</PersonalName> : "Account details"}
       description={user?.role === "ADMIN" ? "Administrator account" : "Student details"}>
       {notice && <p role="status">{notice}</p>}
       {user && <Tabs value={tab} onValueChange={setTab}>

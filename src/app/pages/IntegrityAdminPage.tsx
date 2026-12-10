@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { AdminDate, AdminDetailPanel, AdminStatus, AuditDetails, countLabel, useAdminDetail } from "@/app/components/admin/AdminUI";
 import { AdminShell } from "@/app/components/admin/AdminShell";
@@ -88,10 +89,13 @@ export default function IntegrityAdminPage() {
       setBusy(false);
     }
   }
+  const participantNames = (ids: string[], recorded?: (string | null)[]) =>
+    ids.map((id, index) => recorded?.[index] ?? data.users.find((u: any) => u.id === id)?.name);
   const names = (ids: string[], recorded?: (string | null)[]) =>
-    ids
-      .map((id, index) => recorded?.[index] ?? data.users.find((u: any) => u.id === id)?.name ?? "Student name unavailable")
-      .join(" and ");
+    participantNames(ids, recorded).map(name => name ?? "Student name unavailable").join(" and ");
+  const displayedNames = (ids: string[], recorded?: (string | null)[]) =>
+    participantNames(ids, recorded).map((name, index) =>
+      <span key={ids[index]}>{index > 0 && " and "}{name ? <PersonalName>{name}</PersonalName> : "Student name unavailable"}</span>);
   const signal = data.signals.find((row: any) => JSON.stringify(row.userIds) === evidence.selected);
   const pending = reviews.find(review => review.status === "PENDING" && JSON.stringify(review.details?.userIds) === evidence.selected);
   function switchToCase(id: string) {
@@ -141,7 +145,7 @@ export default function IntegrityAdminPage() {
                 key={key}
                 className="admin-panel space-y-3"
               >
-                <h3 className="font-semibold">{names(signal.userIds)}</h3>
+                <h3 className="font-semibold">{displayedNames(signal.userIds)}</h3>
                 <p className="text-sm">
                   {signal.completedExchanges} completed exchanges;{" "}
                   {signal.reciprocalFiveStarExchanges} with reciprocal five-star
@@ -152,7 +156,7 @@ export default function IntegrityAdminPage() {
             );
           })}
         </section>
-        <AdminDetailPanel open={!!signal} close={evidence.close} restoreFocus={restoreAfterEvidence} title="Observed evidence" description={signal ? names(signal.userIds) : "Exchange timing and review context"}>
+        <AdminDetailPanel open={!!signal} close={evidence.close} restoreFocus={restoreAfterEvidence} title="Observed evidence" description={signal ? displayedNames(signal.userIds) : "Exchange timing and review context"}>
           {error && <p className="admin-error" role="alert">{error}</p>}
           {notice && <p role="status">{notice}</p>}
           {signal && <div className="space-y-3">
@@ -200,7 +204,7 @@ export default function IntegrityAdminPage() {
             >
               <h3 className="font-semibold">
                 {review.details
-                  ? names(review.details.userIds, review.details.participants)
+                  ? displayedNames(review.details.userIds, review.details.participants)
                   : "Review record"}{" "}
                 · <AdminStatus status={review.status}/>
               </h3>
@@ -210,7 +214,7 @@ export default function IntegrityAdminPage() {
               {!!review.details?.events.length && <ol aria-label="Case timeline" className="space-y-3 border-l border-[var(--admin-line)] pl-4">
               {review.details.events.map((event: any, index: number) => (
                 <li key={index} className="space-y-1 text-sm [overflow-wrap:anywhere]">
-                  <p><strong>{({ OPENED: "Review opened", FOLLOW_UP: "Follow-up recorded", NO_ACTION: "Closed with no action", REVIEWED: "Closed after review" } as Record<string, string>)[event.action] ?? "Review event"}</strong> · {event.administratorName || "Administrator name unavailable"}</p>
+                  <p><strong>{({ OPENED: "Review opened", FOLLOW_UP: "Follow-up recorded", NO_ACTION: "Closed with no action", REVIEWED: "Closed after review" } as Record<string, string>)[event.action] ?? "Review event"}</strong> · {event.administratorName ? <PersonalName>{event.administratorName}</PersonalName> : "Administrator name unavailable"}</p>
                   <p className="admin-record-caption"><AdminDate value={event.at}/></p>
                   {event.notes && <p className="whitespace-pre-wrap">{event.notes}</p>}
                 </li>

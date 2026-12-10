@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { chatHistoryIndex } from "@/app/lib/chatNavigation";
 import { useChatWorkspace } from "@/app/components/ChatWorkspaceContext";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
@@ -559,7 +560,7 @@ export default function ChatPage({ floating }: { floating?: { swapId: string; pa
                 <PersonAvatar className="knoxite-chat-partner-avatar size-10 shrink-0 ring-1 ring-slate-200 dark:ring-slate-700" name={selectedPartner.user} src={selectedPartner.avatarUrl} />
                 <div className="min-w-0">
                   <CardTitle className="text-sm md:text-base text-slate-900 dark:text-white font-bold leading-tight [overflow-wrap:anywhere]">
-                    {selectedPartner.user}
+                    <PersonalName>{selectedPartner.user}</PersonalName>
                   </CardTitle>
                   <p className="text-[10px] md:text-xs text-blue-600 dark:text-blue-400 font-semibold [overflow-wrap:anywhere]">
                     {selectedPartner.fullSwapInfo || selectedPartner.swapInfo}
@@ -783,7 +784,7 @@ export default function ChatPage({ floating }: { floating?: { swapId: string; pa
                                   : "text-slate-900 dark:text-white"
                               }`}
                             >
-                              {conv.user}
+                              <PersonalName>{conv.user}</PersonalName>
                             </h3>
                             <p
                               className={`mt-0.5 text-xs font-medium [overflow-wrap:anywhere] ${

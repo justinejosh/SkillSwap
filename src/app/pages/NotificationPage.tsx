@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { studentMessage } from "@/app/lib/studentCopy";
 import { ExchangePartner, ExchangeSkills } from "@/app/components/ExchangeSummary";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
@@ -381,7 +382,7 @@ function SwapRequestItem({
 
       {swap.status === "ACCEPTED" && swap.linkedSwap?.status === "PENDING_AGREEMENT" && (
         <p className="rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-200">
-          {isReceiver ? "You accepted this request." : `${partner?.name || "Your partner"} accepted your request.`} You can now review your skill swap agreement.
+          {isReceiver ? "You accepted this request." : <>{partner?.name ? <PersonalName>{partner.name}</PersonalName> : "Your partner"} accepted your request.</>} You can now review your skill swap agreement.
         </p>
       )}
 

@@ -119,7 +119,7 @@ test("registered student journey and authorization review on isolated MySQL", as
             201,
             undefined,
             {
-              name: `${prefix}-${name}`,
+              name: name === "a" ? "Synthetic Student Ayala" : "Synthetic Student Bautista",
               email,
               password,
               programId,

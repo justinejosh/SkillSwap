@@ -12,7 +12,8 @@ import {
   matchesHubSkill,
   SkillTrendItem,
 } from "@/app/components/KnoxHubSupplyDemand";
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from "react";
+import { PersonalName } from "@/app/components/PersonalName";
 import { Link, useNavigate, useNavigationType, useSearchParams } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import { Badge } from "@/app/components/ui/badge";
@@ -160,7 +161,7 @@ export default function KnoxHubPage() {
     "Hi! I saw your listing on KnoxHub. Would you be interested in a skill swap?",
   );
   const [isRequesting, setIsRequesting] = useState(false);
-  const [successMessage, setSuccessMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState<ReactNode>("");
   const [requestError, setRequestError] = useState("");
 
   const fetchHubListings = useCallback(async () => {
@@ -251,7 +252,7 @@ export default function KnoxHubPage() {
         throw new Error(data.error || "Failed to send request.");
       }
 
-      setSuccessMessage(`Swap request sent to ${selectedMatch.name}!`);
+      setSuccessMessage(<>Swap request sent to <PersonalName>{selectedMatch.name}</PersonalName>!</>);
       setTimeout(() => setSuccessMessage(""), 4000);
       setSelectedMatch(null);
       fetchHubListings();

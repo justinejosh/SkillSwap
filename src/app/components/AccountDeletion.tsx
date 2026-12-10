@@ -9,7 +9,7 @@ import { Label } from "@/app/components/ui/label";
 
 type Availability = { enabled: boolean; method?: "password" | "google" | "unavailable"; clientId?: string };
 
-export function AccountDeletion() {
+export function AccountDeletion({ className }: { className?: string }) {
   const navigate = useNavigate();
   const id = useId();
   const googleButton = useRef<HTMLDivElement>(null);
@@ -84,7 +84,7 @@ export function AccountDeletion() {
       submitting.current = false; setBusy(false);
     }
   }
-  return <section aria-labelledby="account-deletion-heading" className="space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900">
+  return <section aria-labelledby="account-deletion-heading" className={className ?? "space-y-3"}>
     <h2 id="account-deletion-heading" className="text-base font-bold sm:text-lg">Delete Account</h2>
     <p className="text-sm text-slate-600 dark:text-slate-300">
       Deleting your account is permanent and ends active exchanges. Some exchange history and moderation records are retained.

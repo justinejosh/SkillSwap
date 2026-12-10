@@ -33,7 +33,7 @@ export function useAdminDetail<T>() {
 
 export function AdminDetailPanel({ open, close, restoreFocus, title, description, children, compact = false }: {
   open: boolean; close: () => void; restoreFocus: (event: Event) => void;
-  title: string; description: string; children: ReactNode; compact?: boolean;
+  title: ReactNode; description: ReactNode; children: ReactNode; compact?: boolean;
 }) {
   if (compact) return <Dialog open={open} onOpenChange={next => { if (!next) close(); }}>
     <DialogContent className="admin-dialog" onCloseAutoFocus={restoreFocus}>
@@ -85,7 +85,7 @@ export function adminStatusLabel(status: string) {
 }
 
 export const countLabel=(value:unknown)=>typeof value==="number"&&Number.isFinite(value)?value.toLocaleString():"Unavailable";
-export function AdminConfirm({label,title,description,onConfirm,disabled=false,icon,beforeOpen,preview,confirmLabel="Confirm"}:{label:string;confirmLabel?:string;title:string;description:string;preview?:ReactNode;onConfirm:()=>Promise<unknown>;disabled?:boolean;icon?:ReactNode;beforeOpen?:()=>boolean}) {
+export function AdminConfirm({label,title,description,onConfirm,disabled=false,icon,beforeOpen,preview,confirmLabel="Confirm"}:{label:string;confirmLabel?:string;title:ReactNode;description:ReactNode;preview?:ReactNode;onConfirm:()=>Promise<unknown>;disabled?:boolean;icon?:ReactNode;beforeOpen?:()=>boolean}) {
   const [open,setOpen]=useState(false),[busy,setBusy]=useState(false);const lock=useRef(false);const trigger=useRef<HTMLButtonElement>(null);
   return <><Button ref={trigger} type="button" variant="outline" size="sm" disabled={disabled||busy} onClick={()=>{if(!beforeOpen||beforeOpen())setOpen(true);}}>{icon}{label}</Button><AlertDialog open={open} onOpenChange={v=>{if(!lock.current)setOpen(v);}}><AlertDialogContent className="admin-dialog" onCloseAutoFocus={event=>{if(trigger.current?.isConnected){event.preventDefault();trigger.current.focus({preventScroll:true});}}}><AlertDialogHeader><AlertDialogTitle>{title}</AlertDialogTitle><AlertDialogDescription>{description}</AlertDialogDescription></AlertDialogHeader>{preview}<AlertDialogFooter><AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel><Button disabled={busy} onClick={async()=>{if(lock.current)return;lock.current=true;setBusy(true);try{await onConfirm();setOpen(false);}finally{lock.current=false;setBusy(false);}}}>{busy?"Working...":confirmLabel}</Button></AlertDialogFooter></AlertDialogContent></AlertDialog></>;
 }

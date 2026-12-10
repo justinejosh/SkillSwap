@@ -1,3 +1,4 @@
+import { normalizePersonalName, personalNameError } from "../lib/personalName";
 import { assertIdentityNotRestricted, lockLiveStudent } from "../services/deletedAccounts";
 import express, { Request } from "express";
 import { requireRegistrationConsent, recordRegistrationConsent } from "../services/registrationConsent";
@@ -347,7 +348,8 @@ export function googleRouter(
       );
     const consentVersion = requireRegistrationConsent(req.body.termsAccepted, req.body.noticeVersion, config);
     const id = text(req.body.onboardingId, "Onboarding", 100);
-    const name = text(req.body.name, "Display name", 100);
+    const name = normalizePersonalName(req.body.name);
+    if (!name) throw new HttpError(422, personalNameError);
     const programId = text(req.body.programId, "College program");
     const yearLevelId = text(req.body.yearLevelId, "Year level");
     let verifiedPhoto: { subject: string; email: string; hostedDomain: string; picture: string } | undefined;

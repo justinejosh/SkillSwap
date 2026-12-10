@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { useChatWorkspace } from "@/app/components/ChatWorkspaceContext";
 import { ReportImageInput, submitReportImage, useReportImage } from "@/app/components/ReportImageInput";
 import { RoutePageSkeleton } from "@/app/components/PageSkeleton";
@@ -314,7 +315,7 @@ export default function SwapDetailsPage() {
                 >
                   <h3 className="text-sm font-semibold">{title}</h3>
                   <p className="break-words text-sm">
-                    {name}
+                    <PersonalName>{name}</PersonalName>
                   </p>
                   <p className="text-xl font-bold">
                     {count}
@@ -433,7 +434,7 @@ export default function SwapDetailsPage() {
                             <Clock3 className="mt-0.5 size-4 shrink-0 text-slate-500 dark:text-slate-400" aria-hidden="true" />
                           )}
                           <div className="min-w-0">
-                            <strong>{participant.name}</strong>
+                            <strong><PersonalName>{participant.name}</PersonalName></strong>
                             <p className="text-xs text-slate-600 dark:text-slate-300">
                               {confirmedAt && Number.isFinite(Date.parse(confirmedAt)) ? (
                                 <>Confirmed <time dateTime={confirmedAt}>{new Date(confirmedAt).toLocaleString()}</time></>
@@ -494,7 +495,7 @@ export default function SwapDetailsPage() {
             <AlertDialogTitle>{safetyReportId ? "Exchange cancelled" : awaitingReviews ? "Report a safety concern" : "Cancel this exchange?"}</AlertDialogTitle>
             <AlertDialogDescription>
               {safetyReportId ? "Your confidential report was saved. You can retry the image upload or finish without it." :
-                `Your exchange with ${swap.partner?.name || "your partner"} will end. Its agreement, sessions and reviews will remain in your history.`}
+                <>Your exchange with {swap.partner?.name ? <PersonalName>{swap.partner.name}</PersonalName> : "your partner"} will end. Its agreement, sessions and reviews will remain in your history.</>}
             </AlertDialogDescription>
           </AlertDialogHeader>
           {error && (
@@ -594,7 +595,7 @@ export default function SwapDetailsPage() {
             <DialogDescription className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               Confirm that you have completed Session {mySessions + 1} with{" "}
               <span className="font-semibold text-slate-900 dark:text-white">
-                {swap.partner?.name || "your partner"}
+                {swap.partner?.name ? <PersonalName>{swap.partner?.name}</PersonalName> : "your partner"}
               </span>
               . Your partner must confirm separately.
             </DialogDescription>

@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { Link } from "react-router";
 import { useId, useState } from "react";
 import { CheckCircle2, ChevronDown, GraduationCap, Star } from "lucide-react";
@@ -113,8 +114,8 @@ function getSkillLines(
 function getSkillTextClass(prefix: string) {
   const isLearning = prefix === "You learn" || prefix === "Wants to learn";
   return isLearning
-    ? "text-blue-700 dark:text-blue-300"
-    : "text-emerald-800 dark:text-emerald-300";
+    ? "text-emerald-800 dark:text-emerald-300"
+    : "text-blue-700 dark:text-blue-300";
 }
 
 const formatPoints = new Intl.NumberFormat("en", { maximumFractionDigits: 1 }).format;
@@ -286,7 +287,7 @@ export function MatchCard({
       <div className="flex min-w-0 items-start gap-3">
         <PersonAvatar name={peer.name} src={peer.avatarUrl} className="size-11 shrink-0 text-sm" />
         <div className="min-w-0 flex-1">
-          <h3 className="[overflow-wrap:anywhere] text-base font-semibold text-slate-900 dark:text-white sm:min-h-[var(--match-name-height,0px)]"><span data-match-name={isReciprocal || undefined} className="block">{peer.name}</span></h3>
+          <h3 className="[overflow-wrap:anywhere] text-base font-semibold text-slate-900 dark:text-white sm:min-h-[var(--match-name-height,0px)]"><span data-match-name={isReciprocal || undefined} className="block"><PersonalName>{peer.name}</PersonalName></span></h3>
           {isReciprocal && (
             <p className="mt-0.5 text-xs font-medium text-slate-600 dark:text-slate-400">
               {peer.matchScore === null ? "Not yet ranked" : <>

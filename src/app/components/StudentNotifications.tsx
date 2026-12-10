@@ -1,3 +1,4 @@
+import { NoticeTitle } from "@/app/components/PersonalName";
 import { useOpenNotificationChat } from "./ChatWorkspaceContext";
 import { useChatEntryState } from "@/app/lib/chatNavigation";
 import { Bell, MessageSquare, X } from "lucide-react";
@@ -206,7 +207,7 @@ export function StudentNotificationToast() {
     <div className="flex items-start gap-2">
       <Icon className="mt-1 size-4 shrink-0 text-blue-600 dark:text-blue-300" aria-hidden="true" />
       <div className="min-w-0 flex-1">
-        <div role="status"><p className="text-sm font-semibold">{toast.title}</p><p className="text-xs">{toast.description}</p></div>
+        <div role="status"><p className="text-sm font-semibold"><NoticeTitle kind={toast.kind} title={toast.title} /></p><p className="text-xs">{toast.description}</p></div>
         <Link to={toast.href} state={toast.kind === "message" || toast.floatingChat ? chatEntryState : undefined} onClick={event => {
           openNotificationChat(toast, event);
           if (toast.kind !== "message") void manage("read", [toast.id]).catch(() => {});

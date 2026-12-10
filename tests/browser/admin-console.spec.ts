@@ -84,6 +84,17 @@ for (const theme of ["light", "dark"]) {
     await expect(trigger).toBeFocused();
     await expect(search).toHaveValue(selectedEmail);
     expect(await page.evaluate(() => scrollY)).toBe(scroll);
+    await page.getByText("More filters", { exact: true }).click();
+    const [auditRequest] = await Promise.all([
+      page.waitForRequest(request => {
+        const url = new URL(request.url());
+        return url.pathname === "/api/admin/users" && url.searchParams.get("nameReview") === "true";
+      }),
+      page.getByRole("combobox", { name: "Name formatting", exact: true }).selectOption("true"),
+    ]);
+    expect(new URL(auditRequest.url()).searchParams.get("search")).toBe(selectedEmail);
+    await expect(table.getByText("Name format needs review", { exact: true })).toBeVisible();
+    await page.getByText("More filters", { exact: true }).click();
     state.failure = "/api/admin/users";
     await page.getByRole("button", { name: "Refresh", exact: true }).click();
     await expect(page.getByRole("alert")).toContainText("Showing previously loaded accounts");
@@ -102,7 +113,7 @@ for (const theme of ["light", "dark"]) {
 }
 
 for (const theme of ["light", "dark"]) {
-  test(`${theme} student evaluations link matches Overview and supports server filters and pagination`, async ({page},info) => {
+  test(`${theme} student evaluations count matches Overview and supports server filters and pagination`, async ({page},info) => {
     const state=await fixture(page,{theme});
     const exemplar=state.evaluations[0];
     state.evaluations=Array.from({length:25},(_,i)=>({...exemplar,id:`review-${i}`,rating:i%5+1,createdAt:`2026-11-${String(i+1).padStart(2,"0")}T12:00:00Z`,comment:i===0?null:`Synthetic feedback ${i}`}));
@@ -110,7 +121,9 @@ for (const theme of ["light", "dark"]) {
     await page.goto("/admin-dashboard");
     const metric=page.locator(".admin-metric").filter({has:page.getByRole("heading",{name:"Student Evaluations",exact:true})});
     await expect(metric.locator(".admin-metric-value")).toHaveText("25");
-    await metric.getByRole("link",{name:"Student Evaluations",exact:true}).click();
+    await expect(metric.getByRole("link")).toHaveCount(0);
+    await expect(metric.getByRole("button")).toHaveCount(0);
+    await nav(page, "Student Evaluations");
     await expect(page).toHaveURL(/section=evaluations/);
     const table=page.getByRole("table",{name:"Student evaluations",exact:true});
     await expect(table.locator("tbody tr")).toHaveCount(20);
@@ -506,7 +519,9 @@ for (const widths of [[320, 360, 390, 430], [768, 820, 1024, 1440]]) test(`admin
     }
     await signout.click();
     const confirm = page.getByRole("alertdialog", { name: "Sign out of Knoxite?" });
-    await expect(confirm).toContainText("Your current session will be revoked by the server.");
+    await expect(confirm).toContainText("Are you sure you want to sign out of your account?");
+    const confirmButton = confirm.getByRole("button", { name: "Sign out", exact: true });
+    await expect(confirmButton).toHaveClass(/knoxite-sign-out.*bg-red-50/);
     await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
     await expect(mobile ? toggle : signout).toBeFocused();
   }

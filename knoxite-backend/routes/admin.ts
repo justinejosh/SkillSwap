@@ -1,3 +1,4 @@
+import { normalizePersonalName } from "../lib/personalName";
 import { onlineStudentIds, presenceAvailable, studentActivities, type StudentActivity } from "../services/studentPresence";
 import { AppConfig } from "../lib/config";
 import { RETAKE_POLICY } from "../services/assessmentRules";
@@ -132,8 +133,36 @@ export function adminRouter(db: PrismaClient, evidence?: ReportEvidenceService, 
     const where: Prisma.UserWhereInput = { ...(selectedActivity ? { AND: [selectedActivity] } : {}), ...(search ? { OR: [{ name: { contains: search } }, { email: { contains: search } }] } : {}),
       ...(role ? { role: role as "USER" | "ADMIN" } : {}), ...(status ? { isSuspended: status === "SUSPENDED" } : {}),
       ...(programId ? { programId } : {}), ...(yearLevelId ? { yearLevelId } : {}) };
-    const [total, users] = await Promise.all([db.user.count({ where }), db.user.findMany({ where, skip: (page - 1) * pageSize, take: pageSize,
-      orderBy: [{ createdAt: "desc" }, { id: "asc" }], select: directorySelect })]);
+    const orderBy: Prisma.UserOrderByWithRelationInput[] = [{ createdAt: "desc" }, { id: "asc" }];
+    let total: number;
+    let users;
+    if (req.query.nameReview === "true") {
+      // Restrict the read-only audit to students and fetch only names and IDs during classification.
+      const auditWhere: Prisma.UserWhereInput = { AND: [where, { role: "USER" }, excludeDeletedAccounts] };
+      const ids: string[] = [];
+      const offset = (page - 1) * pageSize;
+      let cursor: string | undefined;
+      total = 0;
+      for (;;) {
+        const batch: { id: string; name: string }[] = await db.user.findMany({
+          where: auditWhere, orderBy, take: 250, select: { id: true, name: true },
+          ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        });
+        for (const row of batch) {
+          if (normalizePersonalName(row.name) === row.name) continue;
+          if (total >= offset && ids.length < pageSize) ids.push(row.id);
+          total++;
+        }
+        if (batch.length < 250) break;
+        cursor = batch.at(-1)!.id;
+      }
+      users = await db.user.findMany({ where: { AND: [auditWhere, { id: { in: ids } }] }, orderBy, select: directorySelect });
+    } else {
+      [total, users] = await Promise.all([
+        db.user.count({ where }),
+        db.user.findMany({ where, skip: (page - 1) * pageSize, take: pageSize, orderBy, select: directorySelect }),
+      ]);
+    }
     const pictured = await picturedStudents(db, users.map(({ id }) => id));
     let activities: Map<string, StudentActivity> | undefined;
     if (tracking) {

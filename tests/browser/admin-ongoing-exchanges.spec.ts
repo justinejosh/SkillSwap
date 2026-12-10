@@ -92,9 +92,13 @@ for (const theme of ["light", "dark"]) {
     const gate = Promise.withResolvers<void>();
     state.directoryPending = gate.promise;
     await page.goto("/admin-dashboard");
-    const metric = page.getByRole("link", { name: "Ongoing swaps", exact: true });
-    await expect(metric.locator("xpath=../..").getByText("12", { exact: true })).toBeVisible();
-    await metric.press("Enter");
+    const metric = page.locator(".admin-metric").filter({ has: page.getByRole("heading", { name: "Ongoing Swaps", exact: true }) });
+    await expect(metric.getByText("12", { exact: true })).toBeVisible();
+    await expect(metric.getByRole("link")).toHaveCount(0);
+    await expect(metric.getByRole("button")).toHaveCount(0);
+    const menu = page.getByRole("button", { name: "Administrator navigation", exact: true });
+    if (await menu.isVisible()) await menu.click();
+    await page.getByRole("navigation", { name: "Admin navigation" }).getByRole("link", { name: "Ongoing Exchanges", exact: true }).press("Enter");
     await expect(page).toHaveURL(/section=ongoing/);
     const loading = page.getByRole("status", { name: "Loading ongoing exchanges..." });
     try {

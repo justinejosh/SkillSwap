@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowLeftRight, CalendarDays, RefreshCw, Search } from "lucide-react";
 import { useNavigationType, useSearchParams } from "react-router";
@@ -46,7 +47,7 @@ function ExchangeDetails({ exchange }: { exchange: Exchange }) {
   return <div className="min-w-0 space-y-5 text-sm">
     <dl className="grid gap-3 rounded-xl bg-[var(--admin-soft)] p-3 sm:grid-cols-2">
       {exchange.participants.map((participant, index) => <div key={index} className="min-w-0 [overflow-wrap:anywhere]">
-        <dt className="font-semibold">{participant.name} offers</dt><dd>{participant.skill}</dd>
+        <dt className="font-semibold"><PersonalName>{participant.name}</PersonalName> offers</dt><dd>{participant.skill}</dd>
       </div>)}
       <div className="sm:col-span-2">
         <dt className="text-[var(--admin-muted)]">Agreement confirmed</dt>
@@ -65,7 +66,7 @@ function ExchangeDetails({ exchange }: { exchange: Exchange }) {
             </span>
           </div>
           {[session.requesterConfirmedAt, session.receiverConfirmedAt].map((date, i) => <p key={i} className="text-xs [overflow-wrap:anywhere]">
-            <strong>{exchange.participants[i].name}</strong>{date ? <> · <ExchangeDate value={date} /></> : " · Confirmation pending"}
+            <strong><PersonalName>{exchange.participants[i].name}</PersonalName></strong>{date ? <> · <ExchangeDate value={date} /></> : " · Confirmation pending"}
           </p>)}
         </li>)}
       </ul> : <p className="mt-1 text-[var(--admin-muted)]">No session confirmations recorded.</p>}
@@ -190,7 +191,7 @@ export function OngoingExchanges() {
                 <PersonAvatar name={receiver.name} src={receiver.avatarUrl} className="size-8 shrink-0" />
                 <span className="ml-2 rounded-full bg-blue-100 px-2.5 py-0.5 text-xs font-semibold text-blue-900 dark:bg-blue-950 dark:text-blue-200">{exchange.status}</span>
               </div>
-              <h2 className="!text-base">{name}</h2>
+              <h2 className="!text-base"><PersonalName>{name}</PersonalName></h2>
               <p className="text-sm text-[var(--admin-muted)]">{requester.skill} <span aria-hidden="true">↔</span><span className="sr-only"> exchanged for </span> {receiver.skill}</p>
             </div>
             <div className="space-y-2">
@@ -217,7 +218,7 @@ export function OngoingExchanges() {
       <AdminPager page={data.page} pageSize={data.pageSize} total={data.total} onPage={next => apply(search, next)} />
     </>}
     <AdminDetailPanel compact open={!!detail.selected} close={detail.close} restoreFocus={detail.restoreFocus}
-      title={detail.selected ? detail.selected.participants.map(person => person.name).join(" & ") : "Exchange details"}
+      title={detail.selected ? <PersonalName>{detail.selected.participants.map(person => person.name).join(" & ")}</PersonalName> : "Exchange details"}
       description="Ongoing exchange · Agreement, session confirmations and schedule">
       {detail.selected && <ExchangeDetails exchange={detail.selected} />}
     </AdminDetailPanel>

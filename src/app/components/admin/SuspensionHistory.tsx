@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/lib/api";
 import { suspensionDate, suspensionDuration } from "@/app/lib/suspensionNotice";
@@ -24,7 +25,7 @@ export function SuspensionHistory({ student, onClose, refreshKey }: { student: {
       {data.suspensions.map((s: any) => <article key={s.id} className="space-y-3 border-t border-slate-200 pt-4 text-sm dark:border-slate-700">
         <div className="flex flex-wrap items-center gap-3"><h4 className="font-semibold">{suspensionReasons.find(([value]) => value === s.reason)?.[1] || s.reason}</h4><AdminStatus status={s.status === "ACTIVE" ? "Active temporary suspension" : "Expired temporary suspension"} /></div>
         {s.reasonExplanation && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{s.reasonExplanation}</p>}
-        <dl className="grid gap-3 sm:grid-cols-2"><div><dt className="font-semibold">Administrator</dt><dd className="break-words">{s.administrator.name}</dd></div><div><dt className="font-semibold">Duration</dt><dd>{suspensionDuration(s)}</dd></div><div><dt className="font-semibold">Start</dt><dd>{suspensionDate(s.startsAt)}</dd></div><div><dt className="font-semibold">Expiration</dt><dd>{suspensionDate(s.expiresAt)}</dd></div></dl>
+        <dl className="grid gap-3 sm:grid-cols-2"><div><dt className="font-semibold">Administrator</dt><dd className="break-words"><PersonalName>{s.administrator.name}</PersonalName></dd></div><div><dt className="font-semibold">Duration</dt><dd>{suspensionDuration(s)}</dd></div><div><dt className="font-semibold">Start</dt><dd>{suspensionDate(s.startsAt)}</dd></div><div><dt className="font-semibold">Expiration</dt><dd>{suspensionDate(s.expiresAt)}</dd></div></dl>
         <div><h5 className="font-semibold">Explanation shown to the student</h5><p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{s.studentExplanation}</p></div>
         <div><h5 className="font-semibold">Private administrator notes</h5><p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{s.privateNotes || "No private notes."}</p></div>
         {s.expiredAt && <p>Expiry recorded {suspensionDate(s.expiredAt)}. {s.reactivatedAt ? "Login eligibility restored; previous sessions remain revoked." : "Another restriction remains; automatic reactivation was withheld."}</p>}

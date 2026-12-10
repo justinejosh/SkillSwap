@@ -176,7 +176,7 @@
 .admin-dialog { background: var(--card); border: 1px solid var(--admin-line); border-radius: 1rem; padding: 1.6rem; box-shadow: 0 20px 65px rgb(0 0 0 / 18%); }
 .admin-dialog [data-slot="alert-dialog-title"] { font-size: 1.125rem; font-weight: 650; line-height: 1.4; }
 .admin-dialog [data-slot="alert-dialog-description"] { color: var(--admin-muted); font-size: .875rem; line-height: 1.75; }
-.admin-dialog [data-slot="alert-dialog-footer"] > button:last-child { background: var(--primary); color: var(--primary-foreground); }
+.admin-dialog [data-slot="alert-dialog-footer"] > button:last-child:not(.knoxite-sign-out) { background: var(--primary); color: var(--primary-foreground); }
 @media (max-width: 767px) {
   .admin-console .admin-metric { padding: 1.15rem; }
   .admin-console .admin-scope-grid { grid-template-columns: 1fr; gap: .5rem; }
@@ -217,10 +217,7 @@
   align-items: start;
   grid-template-columns: minmax(0, 1fr);
 }
-.admin-console .admin-metric:has(.admin-ongoing-link):is(:hover, :focus-within) {
-  border-color: var(--primary);
-  background: var(--admin-soft);
-}
+
 @media (min-width: 640px) {
   .admin-console .admin-exchange-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));

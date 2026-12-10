@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { useEffect, useId, useState } from "react";
 import { Star } from "lucide-react";
 import { api } from "@/app/lib/api";
@@ -43,16 +44,16 @@ export function PeerEvaluations({ refreshKey }: { refreshKey: number }) {
     {data && <>
       {loading && <p className="admin-record-caption">Updating evaluations…</p>}<p role="status" className="text-sm text-slate-600 dark:text-slate-300">Showing {data.reviews.length} of {data.total} matching evaluations.</p>
       {!data.reviews.length ? <p>No student evaluations match this view.</p> : <div className="admin-scroll" tabIndex={0} aria-label="Scrollable student evaluations"><table className="admin-table admin-responsive-table"><caption className="sr-only">Student evaluations</caption><thead><tr><th scope="col">Reviewer / Reviewed student</th><th scope="col">Rating</th><th scope="col">Feedback</th><th scope="col">Submitted</th><th scope="col">Validation</th><th scope="col">Action</th></tr></thead><tbody>{data.reviews.map(review => <tr key={review.id} data-selected={review.id===detail.selected?.id}>
-        <td className="min-w-32 [overflow-wrap:anywhere]"><strong>{review.reviewer.name}</strong><p className="admin-record-caption">Reviewed: {review.reviewee.name}</p></td>
+        <td className="min-w-32 [overflow-wrap:anywhere]"><strong><PersonalName>{review.reviewer.name}</PersonalName></strong><p className="admin-record-caption">Reviewed: <PersonalName>{review.reviewee.name}</PersonalName></p></td>
         <td data-label="Rating" className="admin-evaluation-cell">{Number.isInteger(review.rating) && review.rating >= 1 && review.rating <= 5 ? <span className="inline-flex items-center gap-1.5 whitespace-nowrap" aria-label={`${review.rating} out of 5 stars`}><Star className="size-4 fill-amber-500 text-amber-700 dark:text-amber-300" aria-hidden="true" />{review.rating} / 5</span> : <span>Stored rating {review.rating} (outside 1–5)</span>}</td>
         <td data-label="Feedback"><p className="line-clamp-2 max-w-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{review.comment?.trim() || "No written feedback."}</p></td>
         <td data-label="Submitted"><AdminDate value={review.createdAt} /></td><td data-label="Validation" className="admin-evaluation-cell"><AdminStatus plain indicator={review.isValidated ? "check" : "dot"} status={review.isValidated ? "Validated" : "Not validated"} />{!review.countedInOverview && <p className="mt-2 text-xs text-slate-600 dark:text-slate-300">Excluded from Overview</p>}</td>
-        <td><Button size="sm" variant="outline" onClick={event=>detail.inspect(review,event.currentTarget)}>View details<span className="sr-only"> for {review.reviewer.name}</span></Button></td>
+        <td><Button size="sm" variant="outline" onClick={event=>detail.inspect(review,event.currentTarget)}>View details<span className="sr-only"> for <PersonalName>{review.reviewer.name}</PersonalName></span></Button></td>
       </tr>)}</tbody></table></div>}
       <AdminPager page={data.page} total={data.total} pageSize={data.pageSize} onPage={setPage} />
     </>}
     <AdminDetailPanel open={!!review} close={detail.close} restoreFocus={detail.restoreFocus} title="Evaluation details" description="Read the feedback and exchange context.">
-      {review && <div className="space-y-3 [overflow-wrap:anywhere]"><p><strong>{review.reviewer.name}</strong> reviewed <strong>{review.reviewee.name}</strong></p><p>Rating: {review.rating} / 5 · <AdminDate value={review.createdAt} /></p><p className="whitespace-pre-wrap">{review.comment?.trim() ? review.comment : "No written feedback."}</p><section><h3 className="font-semibold">Skill exchange</h3><p>{review.swap.offeredSkill.name} ⇄ {review.swap.wantedSkill.name}</p><p className="text-sm text-slate-600 dark:text-slate-300">{adminStatusLabel(review.swap.status)}</p></section><AuditDetails references={[{label:"Exchange ID",value:review.swap.id}]}/></div>}
+      {review && <div className="space-y-3 [overflow-wrap:anywhere]"><p><strong><PersonalName>{review.reviewer.name}</PersonalName></strong> reviewed <strong><PersonalName>{review.reviewee.name}</PersonalName></strong></p><p>Rating: {review.rating} / 5 · <AdminDate value={review.createdAt} /></p><p className="whitespace-pre-wrap">{review.comment?.trim() ? review.comment : "No written feedback."}</p><section><h3 className="font-semibold">Skill exchange</h3><p>{review.swap.offeredSkill.name} ⇄ {review.swap.wantedSkill.name}</p><p className="text-sm text-slate-600 dark:text-slate-300">{adminStatusLabel(review.swap.status)}</p></section><AuditDetails references={[{label:"Exchange ID",value:review.swap.id}]}/></div>}
     </AdminDetailPanel>
   </section>;
 }

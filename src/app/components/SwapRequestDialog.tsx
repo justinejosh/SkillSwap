@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { useId, type ComponentProps } from "react";
 import { ExchangeSkills } from "./ExchangeSummary";
 import { Button } from "./ui/button";
@@ -31,7 +32,7 @@ export function SwapRequestDialog({
       <DialogHeader className="space-y-1 pr-8 text-left">
         {practiceStep && <p className="text-xs font-medium text-slate-600 dark:text-slate-300">{practiceStep}</p>}
         <DialogTitle className="text-xl font-black">Send a Swap Request</DialogTitle>
-        <DialogDescription>Send {practiceNotice ? "a practice" : "a"} skill swap request to <strong>{recipient}</strong>.</DialogDescription>
+        <DialogDescription>Send {practiceNotice ? "a practice" : "a"} skill swap request to <strong><PersonalName>{recipient}</PersonalName></strong>.</DialogDescription>
       </DialogHeader>
       {error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">{error}</p>}
       <ExchangeSkills teach={teach} learn={learn} />

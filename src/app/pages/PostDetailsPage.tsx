@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { DeleteReplyButton } from "@/app/components/DeleteReplyButton";
 import { RoutePageSkeleton } from "@/app/components/PageSkeleton";
@@ -197,7 +198,7 @@ export default function PostDetailsPage() {
                 <PersonAvatar className="size-12 ring-1 ring-slate-200 dark:ring-slate-700 shrink-0" name={post.author.name} src={post.author.avatarUrl} />
                 <div className="min-w-0">
                   <h3 className="font-bold text-slate-900 dark:text-white text-base truncate">
-                    {post.author.name}
+                    <PersonalName>{post.author.name}</PersonalName>
                   </h3>
                   <div className="flex flex-wrap items-center gap-2 mt-1">
                     <Badge className="bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200/60 dark:border-blue-800/60 text-[10px] font-bold uppercase tracking-wider rounded-md">
@@ -293,7 +294,7 @@ export default function PostDetailsPage() {
                     <div className="flex-1 min-w-0 space-y-1">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="font-bold text-slate-900 dark:text-white text-sm truncate">
-                          {comment.author?.name}
+                          <PersonalName>{comment.author?.name}</PersonalName>
                         </span>
                         <span className="text-[10px] text-slate-400 dark:text-slate-500 shrink-0">
                           {new Date(comment.createdAt).toLocaleDateString()}

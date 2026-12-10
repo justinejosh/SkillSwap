@@ -1,3 +1,6 @@
+import { PersonalName } from "@/app/components/PersonalName";
+import { normalizePersonalName, personalNameError } from "@/app/lib/personalName";
+import { NameFieldFeedback } from "@/app/components/NameFieldFeedback";
 import { previewProfilePhoto } from "@/app/lib/profilePhoto";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { LoadingContent } from "@/app/components/PageSkeleton";
@@ -40,6 +43,7 @@ export default function ProfilePage() {
   const [showTermsModal, setShowTermsModal] = useState(false);
 
   const [name, setName] = useState("");
+  const [nameError, setNameError] = useState("");
   const [bio, setBio] = useState("");
   const [gender, setGender] = useState("Prefer not to say");
   const [avatarUrl, setAvatarUrl] = useState("");
@@ -201,6 +205,10 @@ export default function ProfilePage() {
     e.preventDefault();
     setProfileError("");
     setProfileNotice("");
+    const nameChanged = name !== (profile?.name ?? "");
+    const normalizedName = nameChanged ? normalizePersonalName(name) : undefined;
+    if (nameChanged && !normalizedName) { setNameError(personalNameError); return; }
+    setNameError("");
     setIsSaving(true);
     try {
       const token = localStorage.getItem("knoxite_token");
@@ -214,7 +222,7 @@ export default function ProfilePage() {
           "bypass-tunnel-reminder": "true",
         },
         body: JSON.stringify({
-          name,
+          ...(nameChanged && { name: normalizedName }),
           bio,
           gender,
           programId,
@@ -294,7 +302,7 @@ export default function ProfilePage() {
                   </div>
 
                   <h2 className="text-xl font-black text-slate-900 dark:text-white">
-                    {profile?.name}
+                    <PersonalName>{profile?.name}</PersonalName>
                   </h2>
                   <p className="text-slate-500 dark:text-slate-400 text-xs font-medium mt-0.5 max-w-full [overflow-wrap:anywhere]">
                     {profile?.email}
@@ -507,9 +515,14 @@ export default function ProfilePage() {
                     <Input
                       id="name"
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      autoComplete="name"
+                      aria-invalid={!!nameError}
+                      aria-describedby="profile-name-feedback"
+                      onChange={(e) => { setName(e.target.value); setNameError(""); }}
+                      onBlur={() => setNameError(name !== profile?.name && !normalizePersonalName(name) ? personalNameError : "")}
                       className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-900 dark:text-white focus-visible:ring-blue-600 h-10 font-semibold rounded-xl text-xs"
                     />
+                    <NameFieldFeedback id="profile-name-feedback" error={nameError} />
                   </div>
 
                   <div className="space-y-1">
@@ -543,20 +556,16 @@ export default function ProfilePage() {
                       Save Profile Configuration
                     </Button>
 
-                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex flex-col items-center gap-2">
+                    <div className="pt-2 border-t border-slate-100 dark:border-slate-800/80 flex justify-center">
                       <button
                         type="button"
                         onClick={() => setShowTermsModal(true)}
-                        className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:text-blue-700 dark:hover:text-blue-300 hover:underline transition-colors"
+                        className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-blue-700 dark:text-blue-300 hover:underline"
                       >
                         <FileText className="size-3.5" />
                         <span>View Terms of Service & Privacy Policy</span>
                       </button>
-                      {profile?.role === "USER" && (
-                        <Link to="/security" className="rounded text-xs font-semibold text-blue-600 hover:underline dark:text-blue-400">
-                          Account Security
-                        </Link>
-                      )}
+
                     </div>
                   </div>
                 </form>

@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { PeerEvaluations } from "@/app/components/admin/PeerEvaluations";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { adminDashboardSections, resolveSection } from "@/app/lib/loadingRoutes";
@@ -43,7 +44,7 @@ export default function AdminDashboardPage() {
     });
     return()=>{live=false;};
   },[section,refresh]);
-  const cards=[{title:"Registered Students",icon:Users,summary:"Includes suspended students.",value:data?.systemHealth?.totalUsers,description:"Registered STUDENT accounts, including suspended accounts; administrators excluded."},{title:"Ongoing swaps",icon:ArrowLeftRight,summary:"Confirmed exchanges.",value:data?.swapMetrics?.activeSwaps,description:"Confirmed exchanges that are still open. This counts agreements, regardless of whether a session is scheduled."},{title:"Completed Swaps",icon:CircleCheck,summary:"Validated outcomes.",value:data?.swapMetrics?.completedSwaps,description:"Validated completed outcomes using the existing exchange-integrity gate."},{title:"Student Evaluations",icon:MessageSquareText,summary:"Validated review submissions.",value:data?.systemHealth?.totalReviews,description:"Validated review submissions on completed, integrity-marked exchanges; not unique reviewers."}];
+  const cards=[{title:"Registered Students",icon:Users,summary:"Includes suspended students.",value:data?.systemHealth?.totalUsers,description:"Registered STUDENT accounts, including suspended accounts; administrators excluded."},{title:"Ongoing Swaps",icon:ArrowLeftRight,summary:"Confirmed exchanges.",value:data?.swapMetrics?.activeSwaps,description:"Confirmed exchanges that are still open. This counts agreements, regardless of whether a session is scheduled."},{title:"Completed Swaps",icon:CircleCheck,summary:"Validated outcomes.",value:data?.swapMetrics?.completedSwaps,description:"Validated completed outcomes using the existing exchange-integrity gate."},{title:"Student Evaluations",icon:MessageSquareText,summary:"Validated review submissions.",value:data?.systemHealth?.totalReviews,description:"Validated review submissions on completed, integrity-marked exchanges; not unique reviewers."}];
   if (section === "ongoing") return <AdminShell title={titles[section]}><OngoingExchanges /></AdminShell>;
   return <AdminShell title={titles[section]}><div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-slate-600 dark:text-slate-300">{section==="overview" ? "Administrative summary and recent registrations." : section==="analytics" ? "Skill supply, demand and exchange outcomes." : ""} {["overview","analytics"].includes(section) && updated && <>Last updated <AdminDate value={updated}/>.</>}</p><Button variant="outline" disabled={loading} onClick={()=>setRefresh(n=>n+1)}><RefreshCw className="size-4" aria-hidden="true"/>Refresh</Button></div>
     {error&&<p role="alert" className="admin-error">{data && "Showing previously loaded analytics. Refresh failed. "}{error}</p>}{loading&&!data?<LoadingContent layout={section === "analytics" ? "admin-analytics" : "admin-overview"} label="Loading administrator data..." />:<>
@@ -51,9 +52,7 @@ export default function AdminDashboardPage() {
         <div className="admin-metrics grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {cards.map(c=><section key={c.title} className="admin-panel admin-metric">
             <div className="admin-metric-icon"><c.icon size={21} strokeWidth={1.8} aria-hidden="true"/></div>
-            <h2>{c.title==="Ongoing swaps"?<Link to="/admin-dashboard?section=ongoing" className="admin-ongoing-link inline-flex items-center gap-1 rounded text-blue-700 dark:text-blue-300 after:absolute after:inset-0 after:rounded-2xl">
-              {c.title}<ArrowUpRight size={14} aria-hidden="true" className="shrink-0" />
-            </Link>:c.title==="Student Evaluations"?<Link to="/admin-dashboard?section=evaluations" className="rounded focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-600 dark:focus-visible:outline-blue-300 after:absolute after:inset-0 after:rounded-2xl">{c.title}</Link>:c.title}</h2>
+            <h2>{c.title}</h2>
             <p className="admin-metric-value">{countLabel(c.value)}</p>
             <p className="admin-metric-description">{c.summary}</p>
           </section>)}
@@ -81,7 +80,7 @@ export default function AdminDashboardPage() {
           <div className="admin-section-heading"><h2><Users size={18} aria-hidden="true"/>Recent registrations</h2></div>
           {dashboard?.recentUsers?.length ? <div className="admin-scroll"><table className="admin-table admin-recent-table">
             <thead><tr><th scope="col">Student</th><th scope="col">Program / Year</th></tr></thead>
-            <tbody>{dashboard.recentUsers.map((user:any)=><tr key={user.id}><td className="[overflow-wrap:anywhere]"><strong>{user.name}</strong></td>
+            <tbody>{dashboard.recentUsers.map((user:any)=><tr key={user.id}><td className="[overflow-wrap:anywhere]"><strong><PersonalName>{user.name}</PersonalName></strong></td>
               <td data-label="Program / Year">{user.program?.code || user.yearLevel?.name ? `${user.program?.code ?? "Program not provided"} / ${user.yearLevel?.name ?? "Year not provided"}` : "Not provided"}</td></tr>)}</tbody>
           </table></div> : <p>{Array.isArray(dashboard?.recentUsers) ? "No recent student registrations." : "Recent registrations unavailable."}</p>}
           {registrationsError && <div className="flex flex-wrap items-center gap-2">

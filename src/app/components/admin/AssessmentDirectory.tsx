@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { AssessmentQuestions } from "./AssessmentQuestions";
@@ -66,9 +67,9 @@ export function AssessmentDirectory({banks,busy,action}:{banks:any[];busy:boolea
       <TabsContent value="review" className="space-y-4"><section className="space-y-3">
         <h3 className="font-semibold">Recorded review and publication</h3>
         <dl className="grid gap-3 text-sm sm:grid-cols-2">
-          <div><dt>Created by</dt><dd>{v.createdByName || "Administrator name unavailable"}</dd></div>
+          <div><dt>Created by</dt><dd>{v.createdByName ? <PersonalName>{v.createdByName}</PersonalName> : "Administrator name unavailable"}</dd></div>
           <div><dt>Created on</dt><dd><AdminDate value={v.createdAt}/></dd></div>
-          <div><dt>Reviewed by</dt><dd>{v.validatedByName || (v.validatedAt ? "Administrator name unavailable" : "Review not recorded")}</dd></div>
+          <div><dt>Reviewed by</dt><dd>{v.validatedByName ? <PersonalName>{v.validatedByName}</PersonalName> : v.validatedAt ? "Administrator name unavailable" : "Review not recorded"}</dd></div>
           <div><dt>Reviewed on</dt><dd>{v.validatedAt ? <AdminDate value={v.validatedAt}/> : "Not recorded"}</dd></div>
           <div><dt>Published on</dt><dd>{v.publishedAt ? <AdminDate value={v.publishedAt}/> : "Not recorded"}</dd></div>
         </dl>

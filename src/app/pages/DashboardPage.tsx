@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { useChatWorkspace } from "@/app/components/ChatWorkspaceContext";
 import { SwapRequestDialog } from "@/app/components/SwapRequestDialog";
 import { Progress } from "@/app/components/ui/progress";
@@ -14,7 +15,7 @@ import { MatchResults } from "@/app/components/MatchResults";
 import { HelpGuideDialog, useLaunchPractice } from "@/app/components/HelpGuideDialog";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
 import { SignOutDialog } from "@/app/components/SignOutDialog";
-import { useCallback, useState, useEffect, useRef } from "react";
+import { useCallback, useState, useEffect, useRef, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { Button } from "@/app/components/ui/button";
 import { Badge } from "@/app/components/ui/badge";
@@ -85,7 +86,7 @@ export default function DashboardPage() {
     "Hi! I saw we have matching skills. Would you be interested in swapping?",
   );
   const [isRequesting, setIsRequesting] = useState(false);
-  const [successMessage, setSuccessMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState<ReactNode>("");
 
   const fetchDashboardData = useCallback(async () => {
     dashboardLoad.current?.abort();
@@ -210,7 +211,7 @@ export default function DashboardPage() {
       });
 
       if (response.ok) {
-        setSuccessMessage(`Request sent to ${selectedMatch.name}!`);
+        setSuccessMessage(<>Request sent to <PersonalName>{selectedMatch.name}</PersonalName>!</>);
         setTimeout(() => setSuccessMessage(""), 4000);
         setSelectedMatch(null);
         fetchDashboardData();
@@ -298,7 +299,7 @@ export default function DashboardPage() {
                     <PersonAvatar className="size-11 ring-1 ring-slate-200 dark:ring-slate-700 shrink-0" name={currentUserName} src={currentUserAvatar} />
                     <div className="min-w-0">
                       <p className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                        {currentUserName}
+                        <PersonalName>{currentUserName}</PersonalName>
                       </p>
                       <p className="text-xs text-slate-400 dark:text-slate-500 truncate">
                         {currentUserEmail}

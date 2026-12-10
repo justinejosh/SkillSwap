@@ -1323,6 +1323,36 @@ test("isolated MySQL API, assessment and exchange regression suite", async (t) =
       assert.deepEqual(saved.wantedSkills.map((skill: { name: string }) => skill.name), ["Microsoft Excel Fundamentals"]);
       assert.equal(await db.userOfferedSkill.count({ where: { userId: student.id } }), 1);
     });
+    await t.test("name validation is authoritative and the administrator audit keeps legacy records readable", async () => {
+      const legacy = "Synthetic Legacy 2026 BSCS";
+      const email = prefix + "-legacy-namelag@fixture.example";
+      const legacyUser = await db.user.create({ data: { name: legacy, email, emailVerifiedAt: new Date(), passwordHash: hash } });
+      const logged = await call("POST", "/auth/login", undefined, { email, password: "Fixture-password-123!" });
+      assert.equal(logged.status, 200);
+      const token = logged.data.token;
+      for (const name of ["", "  ", "Synthetic 😀", "Synthetic 2", "Synthetic BSCS", "x".repeat(101)]) {
+        const update = await call("PUT", "/profile/update", token, { name, bio: "Must not be written" });
+        assert.equal(update.status, 422);
+        assert.equal(update.data.error, "Please enter a valid name without numbers, emojis, or unrelated information.");
+      }
+      assert.equal((await call("PUT", "/profile/update", token, { name: legacy, bio: "Updated safely" })).status, 200);
+      assert.equal((await db.user.findUniqueOrThrow({ where: { id: legacyUser.id } })).name, legacy);
+      const query = "/admin/users?includePresence=false&nameReview=true&search=" + encodeURIComponent(email);
+      assert.equal((await call("GET", query, token)).status, 403);
+      const flagged = await call("GET", query, tad);
+      assert.equal(flagged.status, 200);
+      assert.equal(flagged.data.total, 1);
+      assert.deepEqual(flagged.data.users.map((row: { name: string }) => row.name), [legacy]);
+      assert.equal((await call("PUT", "/profile/update", token, { name: "  Niño   O’Connor-Dela Peña Jr. " })).status, 200);
+      assert.equal((await db.user.findUniqueOrThrow({ where: { id: legacyUser.id } })).name, "Niño O’Connor-Dela Peña Jr.");
+      assert.equal((await call("GET", query, tad)).data.total, 0);
+
+      const registration = { name: "Student123", email: prefix + "-new-namelag@fixture.example",
+        password: "Fixture-password-123!", programId: program.id, yearLevelId: year.id,
+        noticeVersion: config.registrationConsent!.version, termsAccepted: true };
+      assert.equal((await call("POST", "/auth/register", undefined, registration)).status, 422);
+      assert.equal((await call("POST", "/auth/register", undefined, { ...registration, name: "Ma. Élena Dela Peña III" })).status, 201);
+    });
   } finally {
     server.close();
     await once(server, "close");

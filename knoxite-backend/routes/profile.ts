@@ -1,3 +1,4 @@
+import { normalizePersonalName, personalNameError } from "../lib/personalName";
 import { validateAcademicSelection } from "../services/academics";
 import express from "express";
 import { AssessmentAccess, publishedReviewedVersion } from "../services/assessmentService";
@@ -155,8 +156,6 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
       "yearLevelId",
     ]);
     const data: Record<string, string | null> = {};
-    if (req.body.name !== undefined)
-      data.name = text(req.body.name, "Display name", 100);
     if (req.body.bio !== undefined)
       data.bio = text(req.body.bio, "Biography", 2000, true);
     if (req.body.gender !== undefined) {
@@ -182,8 +181,17 @@ export function profileRouter(db: PrismaClient, access: AssessmentAccess = {}) {
       data.yearLevelId = yearLevelId;
     }
     await transaction(db, async tx => {
-      await lockLiveStudent(tx, actor(req));
-      await tx.user.update({ where: { id: actor(req) }, data });
+      const userId = actor(req);
+      await lockLiveStudent(tx, userId);
+      if (req.body.name !== undefined) {
+        const current = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true } });
+        if (current.name !== req.body.name) {
+          const normalized = normalizePersonalName(req.body.name);
+          if (!normalized) throw new HttpError(422, personalNameError);
+          data.name = normalized;
+        }
+      }
+      await tx.user.update({ where: { id: userId }, data });
     });
     res.json({ message: "Profile updated.", avatarUrl: data.avatarUrl });
   });

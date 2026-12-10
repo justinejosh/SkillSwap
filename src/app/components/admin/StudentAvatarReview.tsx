@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { useEffect, useRef, useState } from "react";
 import { api } from "@/app/lib/api";
 import { Button } from "@/app/components/ui/button";
@@ -87,7 +88,7 @@ export function StudentAvatarReview({ student, onRemoved }: {
       <DialogContent className="max-h-[85dvh] overflow-y-auto" onCloseAutoFocus={event => {
         if (!trigger.current?.isConnected) { event.preventDefault(); container.current?.focus(); }
       }}>
-        <DialogTitle>Profile picture for {student.name}</DialogTitle>
+        <DialogTitle>Profile picture for <PersonalName>{student.name}</PersonalName></DialogTitle>
         <DialogDescription>This is the student’s current profile picture. Removing it does not suspend the account.</DialogDescription>
         {url ? <img src={url} alt={`Current profile picture for ${student.name}`} referrerPolicy="no-referrer" className="mx-auto max-h-64 w-full object-contain" /> :
           <p role="status">{picture ? "No current profile picture." : "Loading profile picture…"}</p>}

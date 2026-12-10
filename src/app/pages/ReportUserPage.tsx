@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { ReportImageInput, submitReportImage, useReportImage } from "@/app/components/ReportImageInput";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
@@ -161,7 +162,7 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
             {target ? <div className="flex items-center gap-3">
               <PersonAvatar className="size-11" name={target.name} src={target.avatarUrl} />
               <div className="min-w-0 break-words">
-                <p className="text-sm font-semibold">{target.name}</p>
+                <p className="text-sm font-semibold"><PersonalName>{target.name}</PersonalName></p>
                 {targetAcademic && <p className="text-xs text-slate-600 dark:text-slate-300">{targetAcademic}</p>}
               </div>
             </div> : hasTarget && validTargetId && !isSelf && student?.role === "USER" && lookup.kind === "loading"
@@ -243,7 +244,7 @@ function ReportForm({ targetId, hasTarget }: { targetId: string; hasTarget: bool
               className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-2xs dark:border-slate-800 dark:bg-slate-900 space-y-1"
             >
               <p className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                {r.target.name} · {r.reason.replaceAll("_", " ")} · {r.status}
+                <PersonalName>{r.target.name}</PersonalName> · {r.reason.replaceAll("_", " ")} · {r.status}
               </p>
               <p className="whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-200">
                 {r.description}

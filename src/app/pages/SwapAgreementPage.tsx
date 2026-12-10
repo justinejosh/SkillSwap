@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { useChatWorkspace } from "@/app/components/ChatWorkspaceContext";
 import { chatHistoryIndex, useChatEntryState } from "@/app/lib/chatNavigation";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
@@ -509,7 +510,7 @@ export default function SwapAgreementPage() {
                           className={`min-w-0 rounded-xl border p-3 ${at ? exchangeNoticeClass.green : exchangeNoticeClass.slate}`}
                         >
                           <p className="break-words font-semibold">
-                            {person?.name || "Participant"}
+                            {person?.name ? <PersonalName>{person?.name}</PersonalName> : "Participant"}
                           </p>
                           <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
                             {at ? (
@@ -674,7 +675,7 @@ export default function SwapAgreementPage() {
                     You
                   </span>
                   <p className="font-bold text-slate-900 dark:text-white text-sm break-words mt-0.5">
-                    {participants.me.name}
+                    <PersonalName>{participants.me.name}</PersonalName>
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
                     {participants.me.headline}
@@ -695,7 +696,7 @@ export default function SwapAgreementPage() {
                     Student Partner
                   </span>
                   <p className="font-bold text-slate-900 dark:text-white text-sm break-words mt-0.5">
-                    {participants.partner.name}
+                    <PersonalName>{participants.partner.name}</PersonalName>
                   </p>
                   <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
                     {participants.partner.headline}

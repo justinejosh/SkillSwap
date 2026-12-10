@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { useChatEntryState } from "@/app/lib/chatNavigation";
 import { Bell, MessageSquare } from "lucide-react";
 import { useRef, useState } from "react";
@@ -72,7 +73,7 @@ export function DashboardInbox({ open, setOpen }: { open: InboxPanel; setOpen: (
               className="flex min-w-0 items-center gap-2 rounded-lg px-1 py-2 focus-visible:outline-2">
               <PersonAvatar className="size-9" name={entry.partner.name} src={entry.partner.avatarUrl} />
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm font-semibold">{entry.partner.name}</span>
+                <span className="block truncate text-sm font-semibold"><PersonalName>{entry.partner.name}</PersonalName></span>
                 <span className="block truncate text-xs">{entry.preview || "Start a conversation"}</span>
                 {entry.at && <time className="text-xs text-slate-600 dark:text-slate-300" dateTime={entry.at}>{activityTime(entry.at)}</time>}
               </span>

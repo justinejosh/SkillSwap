@@ -174,7 +174,7 @@ test("one campus IP completes 100 registrations, email verifications and logins 
     return results.map(result => result.response);
   }
   try {
-    await burst("register", 100, i => f.call("/auth/register", { email: students[i], name: "Synthetic Student " + i,
+    await burst("register", 100, i => f.call("/auth/register", { email: students[i], name: "Synthetic Campus Student",
       password: f.password, programId: "BSCS", yearLevelId: "YEAR_1", termsAccepted: true,
       noticeVersion: f.config.registrationConsent!.version }), 201);
     assert.equal(f.state.user.length, 100);
@@ -259,7 +259,13 @@ test("mocked Google routes require academic onboarding and terms, create no pass
     assert.equal((await f.call("/auth/google/onboard", { ...body, termsAccepted: false })).status, 422);
     assert.equal((await f.call("/auth/google/onboard", { ...body, programId: "SHS" })).status, 422);
     assert.equal((await f.call("/auth/google/onboard", { ...body, yearLevelId: "YEAR_2" })).status, 422);
-    const joined = await f.call("/auth/google/onboard", body); assert.equal(joined.status, 201);
+    const invalidName = await f.call("/auth/google/onboard", { ...body, name: "Invalid 😀 2026" });
+    assert.equal(invalidName.status, 422);
+    assert.equal(invalidName.data.error, "Please enter a valid name without numbers, emojis, or unrelated information.");
+    assert.equal(f.state.user.length, 0);
+    const joined = await f.call("/auth/google/onboard", { ...body, name: "  José   Niño Dela Peña Jr. " });
+    assert.equal(joined.status, 201);
+    assert.equal(joined.data.user.name, "José Niño Dela Peña Jr.");
     assert.ok(Math.abs(f.state.authSession[0].expiresAt.getTime() - Date.now() - 7 * 86400_000) < 5000,
       "The existing absolute lifetime must stay unchanged until migration/activation approval");
     assert.equal(f.state.user.length, 1); assert.equal(f.state.user[0].passwordHash, null); assert.ok(f.state.user[0].emailVerifiedAt);

@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { authenticatedFetch } from "@/app/lib/api";
@@ -373,7 +374,7 @@ export default function CommunityForumPage() {
                       <span className="min-w-0 flex-1 text-slate-500 dark:text-slate-400 font-medium [overflow-wrap:anywhere]">
                         Posted by{" "}
                         <span className="font-bold text-slate-800 dark:text-slate-200">
-                          {post.author?.name}
+                          <PersonalName>{post.author?.name}</PersonalName>
                         </span>
                       </span>
                       <span className="shrink-0 font-bold text-blue-600 dark:text-blue-400 bg-blue-50/70 dark:bg-blue-950/50 px-2.5 py-0.5 rounded-lg border border-transparent dark:border-blue-900/40">

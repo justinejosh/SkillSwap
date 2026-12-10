@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { type KeyboardEvent, ReactNode, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -45,7 +46,7 @@ export function AdminShell({title,children}:{title:string;children:ReactNode}) {
     <KnoxiteLogo className="size-10" />Knoxite<span className="sr-only"> administration</span>
   </Link>;
   const account = (mobile: boolean) => <section aria-label="Administrator account" className="mt-4 space-y-2 border-t border-[var(--admin-line)] pt-4">
-    <p className="text-sm [overflow-wrap:anywhere]">Signed in as <strong>{administrator?.name}</strong></p>
+    <p className="text-sm [overflow-wrap:anywhere]">Signed in as <strong><PersonalName>{administrator?.name}</PersonalName></strong></p>
     <Link to="/security" tabIndex={0} onClick={() => setOpen(false)} className="flex min-h-11 items-center gap-2 rounded-md text-sm text-blue-700 hover:underline dark:text-blue-300">
       <ShieldCheck size={16} aria-hidden="true" />Account Security
     </Link>

@@ -1,3 +1,5 @@
+import { normalizePersonalName, personalNameError } from "@/app/lib/personalName";
+import { NameFieldFeedback } from "@/app/components/NameFieldFeedback";
 import { queueSkillOnboarding } from "@/app/lib/skillOnboarding";
 import { suspensionNotice, type SuspensionNotice } from "@/app/lib/suspensionNotice";
 import { ApiError } from "@/app/lib/api";
@@ -131,6 +133,7 @@ export default function GoogleSignIn({
     const until = recordGoogleCooldown(error, linking || photoOnly);
     if (visible && until > Date.now()) { setClock(Date.now()); setRetryUntil(until); }
   }
+  const [nameError, setNameError] = useState("");
   const [onboarding, setOnboarding] = useState<{
     id: string;
     proof: string;
@@ -320,6 +323,9 @@ export default function GoogleSignIn({
   async function onboard(event: React.FormEvent) {
     event.preventDefault();
     if (!onboarding || busy) return;
+    const normalizedName = normalizePersonalName(onboarding.name);
+    if (!normalizedName) { setNameError(personalNameError); return; }
+    setNameError("");
     if (!terms) { setError("Accept the Terms of Service and Privacy Policy before creating your profile."); return; }
     if (academicLoading || academicError || !programId || !yearLevelId || !options.registrationPolicy?.available) { setError("Load the college options and choose your program and year level before continuing."); return; }
     setBusy(true);
@@ -330,7 +336,7 @@ export default function GoogleSignIn({
         body: JSON.stringify({
           onboardingId: onboarding.id,
           browserProof: onboarding.proof,
-          name: onboarding.name,
+          name: normalizedName,
           programId,
           yearLevelId,
           termsAccepted: terms,
@@ -472,10 +478,13 @@ export default function GoogleSignIn({
               required
               maxLength={100}
               value={onboarding.name}
-              onChange={(e) =>
-                setOnboarding({ ...onboarding, name: e.target.value })
-              }
+              autoComplete="name"
+              aria-invalid={!!nameError}
+              aria-describedby={formId + "-name-feedback"}
+              onBlur={() => setNameError(onboarding.name && !normalizePersonalName(onboarding.name) ? personalNameError : "")}
+              onChange={(e) => { setOnboarding({ ...onboarding, name: e.target.value }); setNameError(""); }}
             />
+            <NameFieldFeedback id={formId + "-name-feedback"} error={nameError} />
           </div>
           <div className="min-w-0 space-y-2">
             <Label htmlFor={`${formId}-program`} className={fieldLabel}>College program</Label>

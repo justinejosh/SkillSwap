@@ -191,15 +191,23 @@ test("Google onboarding requires standardized academics and terms before account
     .selectOption("program");
   await page.getByLabel("Year level", { exact: true }).selectOption("year");
   await page.getByRole("checkbox").check();
-  await page.getByRole("button", { name: "Create college profile" }).click();
+  const displayName = page.getByLabel("Display name", { exact: true });
+  await displayName.fill("Student2026");
+  const createProfile = page.getByRole("button", { name: "Create college profile" });
+  await createProfile.click();
+  await expect(page.getByText("Please enter a valid name without numbers, emojis, or unrelated information.")).toBeVisible();
+  expect(f.calls.some(c => c.path.endsWith("/onboard"))).toBe(false);
+  await displayName.fill("  Niño   Dela Peña Jr. ");
+  await createProfile.click();
   await expect(page).toHaveURL(/\/onboarding$/);
-  await expect(page.getByRole("heading", { name: /Welcome to KnoxHub/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Welcome to Knoxite/ })).toBeVisible();
   await page.getByRole("button", { name: "Skip for now" }).click();
   await page.getByRole("button", { name: "Continue to Dashboard" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
   await page.reload();
   await expect(page).toHaveURL(/\/dashboard$/);
   expect(f.calls.find((c) => c.path.endsWith("/onboard"))?.body).toMatchObject({
+    name: "Niño Dela Peña Jr.",
     programId: "program",
     yearLevelId: "year",
     termsAccepted: true,
@@ -436,7 +444,7 @@ test("signup Google alternative needs no Knoxite password and preserves first-ye
   await page.getByRole("checkbox").check();
   await page.getByRole("button", { name: "Create college profile", exact: true }).click();
   await expect(page).toHaveURL(/\/onboarding$/);
-  await expect(page.getByRole("heading", { name: /Welcome to KnoxHub/ })).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Welcome to Knoxite/ })).toBeVisible();
   await page.getByRole("button", { name: "Skip for now" }).click();
   await page.getByRole("button", { name: "Continue to Dashboard" }).click();
   await expect(page).toHaveURL(/\/dashboard$/);
@@ -476,12 +484,19 @@ test("email registration preserves existing fields and honestly reports unavaila
   await page.getByLabel("Password", { exact: true }).fill("Aa1!abcd");
   await page.getByLabel("Confirm password", { exact: true }).fill("Aa1!abcd");
   await expect(page.getByText("Passwords match.", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  const fullName = page.getByLabel("Full name", { exact: true });
+  await fullName.fill("Student @ 😀");
+  const createAccount = page.getByRole("button", { name: "Create account", exact: true });
+  await createAccount.click();
+  await expect(page.getByText("Please enter a valid name without numbers, emojis, or unrelated information.")).toBeVisible();
+  expect(f.calls.filter(call => call.path.endsWith("/register"))).toHaveLength(0);
+  await fullName.fill("  Ma.  Élena O’Connor-Dela Peña III ");
+  await createAccount.click();
   await expect(page.getByRole("dialog",{name:"Verify your email",exact:true})).toBeVisible();
   await expect(page.getByRole("status")).toContainText("verification delivery is unavailable");
   const body = f.calls.find((c) => c.path.endsWith("/register"))!.body;
   expect(Object.keys(body).sort()).toEqual(["name", "email", "password", "confirmPassword", "programId", "yearLevelId", "termsAccepted", "noticeVersion"].sort());
-  expect(body).toMatchObject({ programId: "program", yearLevelId: "year",termsAccepted:true,noticeVersion:"DRAFT_TEST_NOTICE_v1" });
+  expect(body).toMatchObject({ name: "Ma. Élena O’Connor-Dela Peña III", programId: "program", yearLevelId: "year",termsAccepted:true,noticeVersion:"DRAFT_TEST_NOTICE_v1" });
   await page.getByRole("button",{name:"Continue to Sign In",exact:true}).click();
   await expect(page).toHaveURL(/\/login$/);
 });

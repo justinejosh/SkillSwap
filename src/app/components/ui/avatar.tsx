@@ -52,7 +52,7 @@ function AvatarFallback({
 }
 
 function initialsFor(name?: string | null) {
-  const parts = (name ?? "").match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) ?? [];
+  const parts = (name ?? "").match(/\p{L}[\p{L}\p{M}]*/gu) ?? [];
   return (parts.length > 1 ? [parts[0], parts.at(-1)!] : parts)
     .map(part => part?.match(/^\P{M}\p{M}*/u)?.[0] ?? "")
     .join("").toLocaleUpperCase();

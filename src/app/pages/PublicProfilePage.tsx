@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { RecommendationFactors } from "@/app/components/MatchCard";
 import { ReciprocalExchange } from "@/app/components/ReciprocalExchange";
@@ -57,7 +58,7 @@ export function PortfolioContent({ profile, recommendation }: { profile: PublicP
         <div className="min-w-0 flex-1 space-y-2.5">
           <div>
             <h1 className="break-words text-2xl font-black tracking-tight text-slate-900 dark:text-white">
-              {profile.name}
+              <PersonalName>{profile.name}</PersonalName>
             </h1>
             <p className="mt-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               {profile.bio || "No biography provided."}

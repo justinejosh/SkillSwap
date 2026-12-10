@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { currentAccountId } from "@/app/lib/theme";
 import { Link } from "react-router";
 import type { ReactNode } from "react";
@@ -30,7 +31,7 @@ export const bilateralApproval = (swap: Terms) =>
 
 export function pendingAgreementMessage(mine: string | null | undefined, theirs: string | null | undefined, partner?: string) {
   if (mine && theirs) return "Both approvals are recorded. Waiting for the agreement status to update.";
-  if (mine) return `Waiting for ${partner || "your partner"} to approve the agreement.`;
+  if (mine) return <>Waiting for {partner ? <PersonalName>{partner}</PersonalName> : "your partner"} to approve the agreement.</>;
   if (theirs) return "Waiting for you to approve the agreement.";
   return "Waiting for both students to approve the agreement.";
 }
@@ -67,8 +68,8 @@ export function ExchangePartner({ person, label = "Your swap partner", status, l
       <PersonAvatar className="size-10 shrink-0" name={person?.name} src={person?.avatarUrl} />
       <div className="min-w-0 flex-1">
         <p className="text-xs text-slate-600 dark:text-slate-300">{label}</p>
-        {link && person?.id ? <Link to={`/students/${encodeURIComponent(person.id)}`} className="block break-words font-bold hover:underline">{name}</Link>
-          : <p className="break-words font-bold">{name}</p>}
+        {link && person?.id ? <Link to={`/students/${encodeURIComponent(person.id)}`} className="block break-words font-bold hover:underline"><PersonalName>{name}</PersonalName></Link>
+          : <p className="break-words font-bold"><PersonalName>{name}</PersonalName></p>}
       </div>
     </div>
     {status && <div className="w-full sm:w-auto"><span className={`rounded-lg border px-2 py-1 text-xs font-semibold ${exchangeNoticeClass[

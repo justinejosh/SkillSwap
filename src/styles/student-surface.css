@@ -221,3 +221,24 @@ html:has(.knoxite-chat-dock) { scroll-padding-block-end: 4rem; }
 @media (forced-colors: active) {
   .knoxite-floating-chat .knoxite-chat-quick-messages { scrollbar-color: auto; }
 }
+.knoxite-person-name {
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+}
+
+.knoxite-segment[data-state="active"] {
+  @apply border-transparent bg-primary text-primary-foreground;
+}
+.leaderboard-standing {
+  bottom: max(.75rem, env(safe-area-inset-bottom));
+  padding-inline: 1rem max(5rem, calc(env(safe-area-inset-right) + 4rem));
+  margin-block: .75rem;
+}
+@media (min-width: 72rem) {
+  .leaderboard-standing { padding-inline: 1.5rem; }
+}
+@media (min-width: 64rem) {
+  .leaderboard-standing { padding-inline-start: 1.5rem; }
+  html:has(.knoxite-chat-dock > .knoxite-floating-chat) .leaderboard-standing { padding-inline-end: 29rem; }
+  html:has(.knoxite-chat-dock > .knoxite-floating-chat + .knoxite-floating-chat) .leaderboard-standing { padding-inline-end: 53rem; }
+}

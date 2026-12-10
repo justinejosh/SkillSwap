@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { PersonalName } from "@/app/components/PersonalName";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Loader2, Search } from "lucide-react";
 import { api } from "@/app/lib/api";
 import { finishSkillOnboarding } from "@/app/lib/skillOnboarding";
@@ -71,6 +72,7 @@ export function SkillOnboardingContent({
   const [selectedLearnKeys, setSelectedLearnKeys] = useState<string[]>([]);
 
   const [saving, setSaving] = useState(false);
+  const savingNow = useRef(false);
   const [saveError, setSaveError] = useState("");
   const [skipConfirmOpen, setSkipConfirmOpen] = useState(false);
 
@@ -165,9 +167,10 @@ export function SkillOnboardingContent({
   };
 
   const handleConfirm = async () => {
-    if (saving || selectedTeachKeys.length === 0 || selectedLearnKeys.length === 0) {
+    if (savingNow.current || selectedTeachKeys.length === 0 || selectedLearnKeys.length === 0) {
       return;
     }
+    savingNow.current = true;
     setSaving(true);
     setSaveError("");
     try {
@@ -184,6 +187,7 @@ export function SkillOnboardingContent({
           : "Unable to save your skills right now. Please try again.",
       );
     } finally {
+      savingNow.current = false;
       setSaving(false);
     }
   };
@@ -221,8 +225,8 @@ export function SkillOnboardingContent({
 
       const selectedClasses =
         mode === "teach"
-          ? "bg-[#D1E8FC]/80 border-blue-600 text-blue-950 font-semibold dark:bg-blue-950/70 dark:border-blue-500 dark:text-blue-100"
-          : "bg-[#CFE8B6]/70 border-emerald-600 text-emerald-950 font-semibold dark:bg-emerald-950/70 dark:border-emerald-500 dark:text-emerald-100";
+          ? "bg-blue-100 border-blue-600 text-blue-950 font-semibold dark:bg-blue-950/70 dark:border-blue-500 dark:text-blue-100"
+          : "bg-emerald-100 border-emerald-600 text-emerald-950 font-semibold dark:bg-emerald-950/70 dark:border-emerald-500 dark:text-emerald-100";
 
       const unselectedClasses =
         "border-[#BDE0FE]/80 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800";
@@ -281,7 +285,7 @@ export function SkillOnboardingContent({
         <div
           role="group"
           aria-label="Skill categories"
-          className="flex flex-wrap gap-1.5"
+          className="flex flex-wrap items-center gap-1.5"
         >
           <button
             type="button"
@@ -312,7 +316,7 @@ export function SkillOnboardingContent({
           ))}
         </div>
 
-        <div className="max-h-[260px] overflow-y-auto rounded-xl border border-slate-200 bg-slate-50/50 p-3 dark:border-slate-800 dark:bg-slate-900/40">
+        <div className="max-h-[min(260px,42dvh)] overflow-y-auto [scrollbar-width:thin] rounded-xl border border-slate-200 bg-slate-50/50 p-3 dark:border-slate-800 dark:bg-slate-900/40">
           {catalogLoading ? (
             <div className="flex items-center justify-center gap-2 py-10 text-sm text-slate-500 dark:text-slate-400">
               <Loader2 className="size-4 animate-spin" aria-hidden="true" />
@@ -416,7 +420,7 @@ export function SkillOnboardingContent({
         <div className="space-y-6">
           <div className="space-y-2 text-left">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-              Welcome to KnoxHub, {firstName}!
+              Welcome to Knoxite, <PersonalName>{firstName}</PersonalName>!
             </h1>
             <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
               Before entering Knoxite, you’ll pick the skills you can teach and
@@ -598,7 +602,7 @@ export function SkillOnboardingContent({
                 {selectedTeachSkills.map((skill) => (
                   <span
                     key={skill.key}
-                    className="inline-flex items-center rounded-full border border-blue-600 bg-[#D1E8FC]/80 px-3 py-1.5 text-xs font-semibold text-blue-950 dark:border-blue-500 dark:bg-blue-950/70 dark:text-blue-100"
+                    className="inline-flex items-center rounded-full border border-blue-600 bg-blue-100 px-3 py-1.5 text-xs font-semibold text-blue-950 dark:border-blue-500 dark:bg-blue-950/70 dark:text-blue-100"
                   >
                     {skill.name}
                   </span>
@@ -614,7 +618,7 @@ export function SkillOnboardingContent({
                 {selectedLearnSkills.map((skill) => (
                   <span
                     key={skill.key}
-                    className="inline-flex items-center rounded-full border border-emerald-600 bg-[#CFE8B6]/70 px-3 py-1.5 text-xs font-semibold text-emerald-950 dark:border-emerald-500 dark:bg-emerald-950/70 dark:text-emerald-100"
+                    className="inline-flex items-center rounded-full border border-emerald-600 bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-950 dark:border-emerald-500 dark:bg-emerald-950/70 dark:text-emerald-100"
                   >
                     {skill.name}
                   </span>

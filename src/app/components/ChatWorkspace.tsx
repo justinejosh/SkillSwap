@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { useChatEntryState } from "@/app/lib/chatNavigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Maximize2, MessageSquare, Minus, X } from "lucide-react";
@@ -34,7 +35,7 @@ function StudentChatWorkspace({ children }: { children: ReactNode }) {
   const headings = useRef(new Map<string, HTMLDivElement>());
   const opening = useRef(false);
   const bubbles = useRef(new Map<string, HTMLButtonElement>());
-  const dockVisible = pathname !== "/chat";
+  const dockVisible = pathname !== "/chat" && pathname.replace(/\/+$/, "") !== "/onboarding";
 
   useEffect(() => {
     const query = window.matchMedia("(min-width: 64rem)");
@@ -83,7 +84,7 @@ function StudentChatWorkspace({ children }: { children: ReactNode }) {
         <div tabIndex={-1} ref={node => { if (node) headings.current.set(summary.swapId, node); else headings.current.delete(summary.swapId); }}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-sm">
           <PersonAvatar className="size-8 shrink-0" name={partner?.name || summary.partner.name} src={partner?.avatarUrl ?? summary.partner.avatarUrl} />
-          <span className="truncate font-semibold">{partner?.name || summary.partner.name}</span>
+          <span className="min-w-0 font-semibold"><PersonalName>{partner?.name || summary.partner.name}</PersonalName></span>
         </div>
         <Button type="button" variant="ghost" size="icon" aria-label="Minimize chat" onClick={() => putAway(summary.swapId, true)}><Minus /></Button>
         <Button asChild variant="ghost" size="icon">

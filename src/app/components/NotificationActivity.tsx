@@ -1,3 +1,4 @@
+import { NoticeTitle } from "@/app/components/PersonalName";
 import { useChatEntryState } from "@/app/lib/chatNavigation";
 import { Bell, CheckCircle2, ClipboardCheck, MessageSquare, MoreHorizontal, XCircle } from "lucide-react";
 import { useState } from "react";
@@ -88,7 +89,7 @@ export function NotificationActivity({ compact = false, onNavigate }: { compact?
             if (!event.read && event.kind !== "message") void change("read", [event.id]);
             onNavigate?.(click.defaultPrevented);
           }}>
-            <span className="block break-words text-sm font-semibold">{event.title}{!event.read && <span className="sr-only"> (unread)</span>}</span>
+            <span className="block break-words text-sm font-semibold"><NoticeTitle kind={event.kind} title={event.title} />{!event.read && <span className="sr-only"> (unread)</span>}</span>
             <span className="block break-words text-xs">{event.description}</span>
             <time dateTime={event.at} className="text-xs text-slate-600 dark:text-slate-300">{activityTime(event.at)}</time>
           </Link>

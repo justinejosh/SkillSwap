@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { studentMessage } from "@/app/lib/studentCopy";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { HelpGuideDialog } from "@/app/components/HelpGuideDialog";
@@ -23,7 +24,7 @@ export default function LeaderboardPage() {
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [swappers, setSwappers] = useState<any[]>([]);
-  const [activeTab, setActiveTab] = useState("mentors");
+
 
   useEffect(() => {
     const fetchRankings = async () => {
@@ -47,18 +48,18 @@ export default function LeaderboardPage() {
 
   const getRankStyles = (rank: number) => {
     if (rank === 1)
-      return "bg-amber-100 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200/80 dark:border-amber-800/60";
+      return "bg-amber-50 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 border-amber-200 dark:border-amber-800/60";
     if (rank === 2)
       return "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200/80 dark:border-slate-700";
     if (rank === 3)
-      return "bg-orange-100 dark:bg-orange-950/60 text-orange-800 dark:text-orange-300 border-orange-200/80 dark:border-orange-800/60";
+      return "bg-orange-50 dark:bg-orange-950/50 text-orange-900 dark:text-orange-200 border-orange-200 dark:border-orange-800/60";
     return "bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border-blue-100 dark:border-blue-900/40";
   };
 
   if (isLoading) return <RoutePageSkeleton label="Loading leaderboard..." />;
 
   return (
-    <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative overflow-x-hidden transition-colors duration-200">
+    <div className="min-h-screen knoxite-surface text-slate-900 dark:text-slate-100 font-sans flex flex-col relative transition-colors duration-200">
       {/* 1. FLOATING GLASS HEADER */}
       <div className="sticky top-4 z-30 px-4 sm:px-6">
         <header className="knoxite-student-header max-w-5xl mx-auto">
@@ -91,7 +92,7 @@ export default function LeaderboardPage() {
         </header>
       </div>
 
-      <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 pt-8 pb-24 space-y-6 relative z-10">
+      <main className="flex-1 max-w-5xl mx-auto w-full px-4 sm:px-6 pt-8 pb-8 space-y-6 relative z-10">
         {error && (
           <p
             role="alert"
@@ -108,42 +109,10 @@ export default function LeaderboardPage() {
             {[...new Set<string>(viewer.reasons ?? [])].map(studentMessage).join(" ")} You can still browse matches and request swaps in the meantime.
           </p>
         )}
-        <Tabs
-          value={activeTab}
-          onValueChange={(val: any) => setActiveTab(val)}
-          className="space-y-6"
-        >
-          <TabsList className="grid grid-cols-2 w-full max-w-md bg-white dark:bg-slate-900 border border-slate-200/90 dark:border-slate-800 h-12 p-1 rounded-2xl shadow-xs">
-            <TabsTrigger
-              value="mentors"
-              style={{
-                backgroundColor:
-                  activeTab === "mentors" ? "#2563EB" : "transparent",
-                color: activeTab === "mentors" ? "#ffffff" : undefined,
-              }}
-              className={`rounded-xl font-bold text-xs sm:text-sm transition-all border-0 ring-0 outline-none shadow-none ${
-                activeTab === "mentors"
-                  ? "text-white shadow-sm"
-                  : "bg-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              Top Mentors
-            </TabsTrigger>
-            <TabsTrigger
-              value="swaps"
-              style={{
-                backgroundColor:
-                  activeTab === "swaps" ? "#2563EB" : "transparent",
-                color: activeTab === "swaps" ? "#ffffff" : undefined,
-              }}
-              className={`rounded-xl font-bold text-xs sm:text-sm transition-all border-0 ring-0 outline-none shadow-none ${
-                activeTab === "swaps"
-                  ? "text-white shadow-sm"
-                  : "bg-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-              }`}
-            >
-              Most Active
-            </TabsTrigger>
+        <Tabs defaultValue="mentors" className="space-y-6">
+          <TabsList className="grid h-12 w-full max-w-md grid-cols-2 rounded-2xl border border-border bg-card p-1">
+            <TabsTrigger value="mentors" className="knoxite-segment">Top Mentors</TabsTrigger>
+            <TabsTrigger value="swaps" className="knoxite-segment">Most Active</TabsTrigger>
           </TabsList>
 
           {/* TAB 1: TOP MENTORS */}
@@ -180,23 +149,23 @@ export default function LeaderboardPage() {
 
                         <PersonAvatar className="size-11 ring-1 ring-slate-200 dark:ring-slate-700 shrink-0" name={mentor.name} src={mentor.avatarUrl} />
 
-                        <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">
-                          {mentor.name}
+                        <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base min-w-0 [overflow-wrap:anywhere]">
+                          <PersonalName>{mentor.name}</PersonalName>
                         </h3>
                       </div>
 
-                      <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1 w-full sm:w-auto border-t border-slate-200/60 dark:border-slate-800 sm:border-none pt-2.5 sm:pt-0 shrink-0">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 sm:flex-col sm:items-end sm:justify-start w-full sm:w-auto border-t border-slate-200/60 dark:border-slate-800 sm:border-none pt-2.5 sm:pt-0 shrink-0">
                         <div className="flex items-baseline gap-1">
                           <span className="text-xl font-black text-slate-900 dark:text-white">
                             {mentor.rating == null
                               ? "No reviews yet"
                               : Number(mentor.rating).toFixed(1)}
                           </span>
-                          <span className="text-xs font-bold text-slate-400 dark:text-slate-500">
+                          <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                             {mentor.rating == null ? "" : "/ 5.0"}
                           </span>
                         </div>
-                        <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
+                        <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                           {mentor.reviews} reviews from{" "}
                           {mentor.uniqueRatingPartners} different swap partners
                         </span>
@@ -242,12 +211,12 @@ export default function LeaderboardPage() {
 
                         <PersonAvatar className="size-11 ring-1 ring-slate-200 dark:ring-slate-700 shrink-0" name={swapper.name} src={swapper.avatarUrl} />
 
-                        <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base truncate">
-                          {swapper.name}
+                        <h3 className="font-bold text-slate-900 dark:text-white text-sm sm:text-base min-w-0 [overflow-wrap:anywhere]">
+                          <PersonalName>{swapper.name}</PersonalName>
                         </h3>
                       </div>
 
-                      <div className="flex flex-row sm:flex-col items-center sm:items-end justify-between sm:justify-start gap-1 w-full sm:w-auto border-t border-slate-200/60 dark:border-slate-800 sm:border-none pt-2.5 sm:pt-0 shrink-0">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 sm:flex-col sm:items-end sm:justify-start w-full sm:w-auto border-t border-slate-200/60 dark:border-slate-800 sm:border-none pt-2.5 sm:pt-0 shrink-0">
                         {swapper.totalSwaps == null ? (
                           <span className="text-sm font-bold text-slate-500 dark:text-slate-400">
                             Awaiting historical validation
@@ -258,11 +227,11 @@ export default function LeaderboardPage() {
                               <span className="text-xl font-black text-slate-900 dark:text-white">
                                 {swapper.totalSwaps}
                               </span>
-                              <span className="text-xs font-bold text-slate-400 dark:text-slate-500">
+                              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                                 {swapper.totalSwaps === 1 ? "swap" : "swaps"}
                               </span>
                             </div>
-                            <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest">
+                            <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
                               {swapper.uniqueCompletedPartners} different{" "}
                               {swapper.uniqueCompletedPartners === 1
                                 ? "student"
@@ -283,23 +252,19 @@ export default function LeaderboardPage() {
       </main>
 
       {myStats && (
-        <div className="fixed bottom-4 left-0 right-0 px-4 sm:px-6 z-30 pointer-events-none">
-          <div className="max-w-5xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between bg-slate-900/95 dark:bg-slate-900 backdrop-blur p-4 sm:px-6 rounded-2xl text-white gap-4 shadow-xl border border-slate-800 pointer-events-auto">
-            <div className="flex items-center gap-3.5">
-              <div className="bg-blue-600 text-white size-10 shrink-0 rounded-xl flex items-center justify-center font-black text-xs shadow-sm">
+        <aside aria-label="Your standing" className="leaderboard-standing sticky z-20 pointer-events-none">
+          <div className="mx-auto max-w-[61rem]">
+            <div className="leaderboard-standing-card pointer-events-auto flex min-h-16 min-w-0 items-center gap-3 rounded-2xl border border-blue-200/80 bg-blue-50 px-3 py-2 text-slate-900 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-100 sm:px-4">
+              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-sm font-bold text-primary-foreground">
                 #{mentors.findIndex((u) => u.id === myStats.id) + 1 || "?"}
               </div>
               <div className="min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
-                  Your Standing
-                </p>
-                <p className="font-bold text-sm sm:text-base truncate">
-                  {myStats.name}
-                </p>
+                <p className="text-xs font-medium text-slate-600 dark:text-slate-300">Your standing</p>
+                <p className="text-sm font-bold sm:text-base"><PersonalName>{myStats.name}</PersonalName></p>
               </div>
             </div>
           </div>
-        </div>
+        </aside>
       )}
     </div>
   );

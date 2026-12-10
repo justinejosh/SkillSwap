@@ -1,3 +1,4 @@
+import { normalizePersonalName, personalNameError } from "../lib/personalName";
 import { confirmStudentPresence, presenceAvailable } from "../services/studentPresence";
 import {
   academicOptions,
@@ -130,7 +131,8 @@ export function authRouter(
       "noticeVersion",
     ]);
     const consentVersion = requireRegistrationConsent(req.body.termsAccepted, req.body.noticeVersion, config);
-    const name = text(req.body.name, "Name", 100);
+    const name = normalizePersonalName(req.body.name);
+    if (!name) throw new HttpError(422, personalNameError);
     const email = emailAddress(req.body.email);
     const programId = text(req.body.programId, "College program");
     const yearLevelId = text(req.body.yearLevelId, "Year level");

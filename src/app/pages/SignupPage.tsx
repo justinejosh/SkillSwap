@@ -1,3 +1,5 @@
+import { normalizePersonalName, personalNameError } from "@/app/lib/personalName";
+import { NameFieldFeedback } from "@/app/components/NameFieldFeedback";
 import { queueSkillOnboarding } from "@/app/lib/skillOnboarding";
 import { KnoxiteLogo } from "@/app/components/KnoxiteLogo";
 import { VerifyEmailDialog } from "@/app/components/VerifyEmailDialog";
@@ -34,6 +36,7 @@ export default function SignupPage() {
     registrationPolicy?: { available: boolean; noticeVersion: string | null; approved: boolean };
   }>({ programs: [], yearLevels: [] });
   const [name, setName] = useState("");
+  const [nameError, setNameError] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [passwordSubmitted, setPasswordSubmitted] = useState(false);
@@ -127,6 +130,9 @@ export default function SignupPage() {
       return;
     }
 
+    const normalizedName = normalizePersonalName(name);
+    if (!normalizedName) { setNameError(personalNameError); return; }
+    setNameError("");
     setIsLoading(true);
 
     try {
@@ -137,7 +143,7 @@ export default function SignupPage() {
           "bypass-tunnel-reminder": "true",
         },
         body: JSON.stringify({
-          name,
+          name: normalizedName,
           email,
           password,
           confirmPassword,
@@ -248,10 +254,15 @@ export default function SignupPage() {
                     type="text"
                     placeholder="Enter your full name"
                     value={name}
-                    onChange={(e) => setName(e.target.value)}
+                    autoComplete="name"
+                    aria-invalid={!!nameError}
+                    aria-describedby="signup-name-feedback"
+                    onBlur={() => setNameError(name && !normalizePersonalName(name) ? personalNameError : "")}
+                    onChange={(e) => { setName(e.target.value); setNameError(""); }}
                     required
                     className={fieldClasses}
                   />
+                  <NameFieldFeedback id="signup-name-feedback" error={nameError} />
                 </div>
 
                 <div className="space-y-1.5">

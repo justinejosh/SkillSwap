@@ -1,3 +1,4 @@
+import { PersonalName } from "@/app/components/PersonalName";
 import { LoadingContent } from "@/app/components/PageSkeleton";
 import { type FormEvent, type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
@@ -18,7 +19,7 @@ import { passwordMismatch, passwordPolicyError } from "@/app/lib/passwordPolicy"
 import { AdminShell } from "@/app/components/admin/AdminShell";
 import { AdminRecoverySettings } from "@/app/components/admin/AdminRecoverySettings";
 
-const panelClass = "space-y-3 rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs sm:p-5 dark:border-slate-800 dark:bg-slate-900";
+const sectionClass = "space-y-3 py-5 first:pt-0 last:pb-0";
 const fieldClass = "h-12 rounded-xl border-slate-200 bg-white px-3.5 text-sm dark:border-slate-700 dark:bg-slate-950";
 const primaryClass = "bg-blue-600 text-white hover:bg-blue-700 dark:bg-blue-600 dark:text-white dark:hover:bg-blue-500";
 
@@ -236,10 +237,11 @@ export default function SecurityPage() {
 
       <div className="mx-auto w-full max-w-2xl space-y-4 px-4 pt-5 sm:px-6">
         {administrator && <section className="admin-panel space-y-1">
-          <h2>{user.name}</h2>
+          <h2><PersonalName>{user.name}</PersonalName></h2>
           <p className="[overflow-wrap:anywhere]"><strong>Admin login ID</strong> {user.email}</p>
         </section>}
-        <section className={panelClass} aria-labelledby="sign-in-methods">
+        <div className="divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white px-4 py-5 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-900 sm:px-6">
+        <section className={sectionClass} aria-labelledby="sign-in-methods">
           <div>
             <h2 id="sign-in-methods" ref={methodsHeading} tabIndex={-1} className="text-base font-bold sm:text-lg">Sign-in Methods</h2>
             <p className="text-sm text-slate-600 dark:text-slate-300">Manage how you sign in to your Knoxite account.</p>
@@ -343,10 +345,9 @@ export default function SecurityPage() {
             ) : <p className="text-sm">Set up a Knoxite password before disconnecting Google.</p>)}
           </DialogContent>}
         </Dialog>
-        {administrator && user.email.endsWith("@knoxite.admin") && <AdminRecoverySettings />}
 
         {user?.role === "USER" && (
-          <section id="notification-settings" className={`scroll-mt-24 ${panelClass}`} aria-labelledby="security-notifications">
+          <section id="notification-settings" className={`scroll-mt-24 ${sectionClass}`} aria-labelledby="security-notifications">
             <h2 id="security-notifications" className="flex items-center gap-2.5 text-base font-bold sm:text-lg">
               <Bell className="size-4 text-blue-600 dark:text-blue-400" aria-hidden="true" /> Notification settings
             </h2>
@@ -358,7 +359,7 @@ export default function SecurityPage() {
           </section>
         )}
 
-        <section className={panelClass} aria-labelledby="active-sessions">
+        <section className={sectionClass} aria-labelledby="active-sessions">
           <h2 id="active-sessions" className="flex items-center gap-2.5 text-base font-bold sm:text-lg">
             <MonitorSmartphone className="size-4 text-blue-600 dark:text-blue-400" aria-hidden="true" /> Active sessions
           </h2>
@@ -383,7 +384,9 @@ export default function SecurityPage() {
           )}
         </section>
 
-        {user?.role === "USER" && <AccountDeletion key={user.id} />}
+        {user?.role === "USER" && <AccountDeletion key={user.id} className={sectionClass} />}
+        </div>
+        {administrator && user.email.endsWith("@knoxite.admin") && <AdminRecoverySettings />}
       </div>
     </>;
   return administrator ? <AdminShell title="Account Security">{content}</AdminShell> :

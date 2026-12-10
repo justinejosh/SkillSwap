@@ -728,7 +728,7 @@ test("leaderboard eligibility explains two distinct partners without restricting
   expect((await page.getByRole("status").innerText()).match(/Complete exchanges/g)).toHaveLength(1);
   await expect(page.getByRole("status")).toContainText("request swaps");
   await expect(page.getByText("No mentors ranked yet.")).toBeVisible();
-  await expect(page.getByText("Your Standing", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Your standing", { exact: true })).toHaveCount(0);
 });
 
 test("activity order follows distinct partners rather than larger raw swap totals", async ({
