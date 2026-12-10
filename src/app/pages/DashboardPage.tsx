@@ -12,6 +12,7 @@ import { api, authenticatedFetch } from "@/app/lib/api";
 import { studentMessage } from "@/app/lib/studentCopy";
 import { MatchResults } from "@/app/components/MatchResults";
 import { HelpGuideDialog, useLaunchPractice } from "@/app/components/HelpGuideDialog";
+import { SkillOnboardingDialog } from "@/app/components/SkillOnboardingDialog";
 import { useVerifiedUser } from "@/app/components/AuthGuard";
 import { SignOutDialog } from "@/app/components/SignOutDialog";
 import { useCallback, useState, useEffect, useRef } from "react";
@@ -86,6 +87,7 @@ export default function DashboardPage() {
   );
   const [isRequesting, setIsRequesting] = useState(false);
   const [successMessage, setSuccessMessage] = useState("");
+  const [showSkillOnboarding, setShowSkillOnboarding] = useState(false);
 
   const fetchDashboardData = useCallback(async () => {
     dashboardLoad.current?.abort();
@@ -99,10 +101,33 @@ export default function DashboardPage() {
       if (!Array.isArray(rows)) throw new Error("Unexpected dashboard data");
       return rows;
     };
-    const [nextSwaps, nextMatches] = await Promise.allSettled([loadRows("/swaps"), loadRows("/matches")]);
+    const [nextSwaps, nextMatches, nextProfile] = await Promise.allSettled([
+      loadRows("/swaps"),
+      loadRows("/matches"),
+      api<{ id?: string; offeredSkills?: unknown[]; wantedSkills?: unknown[] }>("/profile", { signal }),
+    ]);
     if (controller.signal.aborted || token !== localStorage.getItem("knoxite_token")) return;
     if (nextSwaps.status === "fulfilled") setSwaps(nextSwaps.value);
     if (nextMatches.status === "fulfilled") setMatches(nextMatches.value);
+    if (nextProfile.status === "fulfilled") {
+      const hasOffered = Array.isArray(nextProfile.value.offeredSkills) && nextProfile.value.offeredSkills.length > 0;
+      const hasWanted = Array.isArray(nextProfile.value.wantedSkills) && nextProfile.value.wantedSkills.length > 0;
+      if (!hasOffered && !hasWanted) {
+        let dismissed = false;
+        try {
+          dismissed =
+            localStorage.getItem("knoxite_onboarding_completed") === "true" ||
+            (nextProfile.value.id
+              ? localStorage.getItem(`knoxite:skill-onboarding:v1:${encodeURIComponent(nextProfile.value.id)}`) === "true"
+              : false);
+        } catch {
+          dismissed = false;
+        }
+        if (!dismissed) {
+          setShowSkillOnboarding(true);
+        }
+      }
+    }
     setLoadErrors({ swaps: nextSwaps.status === "rejected", matches: nextMatches.status === "rejected" });
     dashboardLoad.current = null;
     setRetrying(false);
@@ -153,14 +178,20 @@ export default function DashboardPage() {
     };
   }, [currentUserId, isLoading]);
 
+  const handleSkillOnboardingComplete = useCallback(() => {
+    setShowSkillOnboarding(false);
+    void fetchDashboardData();
+    navigate("/dashboard", { replace: true });
+  }, [fetchDashboardData, navigate]);
+
   useEffect(() => {
-    if (isLoading) return;
+    if (isLoading || showSkillOnboarding) return;
     const timer = setTimeout(() => {
       startTour();
     }, 150);
 
     return () => clearTimeout(timer);
-  }, [isLoading, startTour]);
+  }, [isLoading, showSkillOnboarding, startTour]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -577,6 +608,13 @@ export default function DashboardPage() {
         onSend={handleSubmitSwapRequest}
         busy={isRequesting}
         error={dashboardError}
+      />
+
+      <SkillOnboardingDialog
+        open={showSkillOnboarding}
+        userId={currentUserId}
+        userName={currentUserName}
+        onComplete={handleSkillOnboardingComplete}
       />
     </div>
   );
