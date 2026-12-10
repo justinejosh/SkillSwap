@@ -224,8 +224,8 @@
     align-items: center;
   }
 }
-@media (min-width: 1280px) {
+@media (min-width: 768px) {
   .admin-console .admin-exchange-grid {
-    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, .85fr) auto;
+    grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr) auto;
   }
 }

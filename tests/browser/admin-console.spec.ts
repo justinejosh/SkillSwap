@@ -685,7 +685,7 @@ for (const theme of ["light", "dark"]) {
     await page.keyboard.press("Tab");
     const inactive=page.getByRole("navigation",{name:"Admin navigation",exact:true}).getByRole("link",{name:"Analytics & Trends",exact:true});await expect(inactive).toBeFocused();await inactive.hover();await expect(inactive).toHaveCSS("background-color",theme==="light"?"rgb(244, 247, 252)":"rgb(21, 34, 57)");
     await page.goto("/admin-dashboard?section=analytics");
-    const legend=page.locator(".admin-legend");await expect(legend.locator("span")).toHaveText(["■ Supply — active teaching links","■ Demand — wanted links"]);
+    const legend=page.locator(".admin-legend");await expect(legend.locator("span")).toHaveText(["■ Supply (Mentors)","■ Demand (Learners)"]);
     for(const item of await legend.locator("span").all()){await expect(item).toHaveCSS("border-top-width","0px");await expect(item).toHaveCSS("background-color","rgba(0, 0, 0, 0)");await expect(item).toHaveCSS("border-radius","0px");}
     await page.goto("/admin-dashboard?section=evaluations");
     const table=page.getByRole("table",{name:"Student evaluations",exact:true}),row=table.locator("tbody tr").filter({hasText:"Synthetic Reviewer 0"}).first();

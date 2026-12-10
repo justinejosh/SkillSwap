@@ -28,6 +28,7 @@ const waiting = {
 };
 const exchanges = [sample, waiting, ...Array.from({ length: 10 }, (_, index) => ({
   ...waiting,
+  ...(index === 0 ? { sessionCount: 2, confirmedSessions: 2, sessions: sample.sessions, latestConfirmed: sample.latestConfirmed } : {}),
   participants: [student(`Sample Student ${index + 3}`, "Business Writing"),
     student(`Sample Partner ${index + 3}`, "Spreadsheet Analysis for Enrollment and Scheduling")],
 }))];
@@ -113,8 +114,14 @@ for (const theme of ["light", "dark"]) {
     const exchange = list.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "Mika Reyes & Andrei Santos" }) });
     await expect(exchange.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "2 of 3 sessions");
     await expect(exchange).toContainText("Latest confirmed · Session 2");
-    await expect(exchange).toContainText("Next scheduled");
-    await expect(exchange.getByText("Session 3", { exact: true })).toBeVisible();
+    await expect(exchange).toContainText("Agreement confirmed");
+    await expect(exchange.getByText("In Progress", { exact: true })).toBeVisible();
+    await expect(list.getByText(/Next scheduled|Not scheduled/)).toHaveCount(0);
+    await expect(list.getByRole("listitem").nth(1).getByText("In Progress", { exact: true })).toBeVisible();
+    const awaitingReviews = list.getByRole("listitem").nth(2);
+    await expect(awaitingReviews.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "2 of 2 sessions");
+    await expect(awaitingReviews.getByText("Awaiting Reviews", { exact: true })).toBeVisible();
+    await expect(list.getByText("Completed", { exact: true })).toHaveCount(0);
     await expect(list.getByRole("listitem").nth(1)).toContainText("0 of 2");
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
     await page.screenshot({ path: info.outputPath(`directory-${theme}.png`), animations: "disabled" });
@@ -150,8 +157,8 @@ for (const theme of ["light", "dark"]) {
     await details.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Mika Reyes & Andrei Santos", exact: true });
     await expect(dialog.getByText("Both students confirmed")).toHaveCount(2);
-    await expect(dialog.getByRole("heading", { name: "Upcoming schedule" })).toBeVisible();
-    await expect(dialog.getByText("Ends", { exact: false })).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Upcoming schedule" })).toHaveCount(0);
+    await expect(dialog.getByText("In Progress", { exact: true })).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeFocused();
     expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
     await page.screenshot({ path: info.outputPath(`details-${theme}.png`), animations: "disabled" });

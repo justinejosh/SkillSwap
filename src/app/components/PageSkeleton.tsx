@@ -89,8 +89,8 @@ export function LoadingContent({ layout = "cards", label, className, phase = "da
       : layout === "security" ? <><Panel><Bar className="h-6 w-1/2" /><Rows count={2} /></Panel><Panel><Bar className="h-6 w-1/3" /><Rows count={2} /></Panel></>
       : layout === "admin-exchanges" ? <>{[0, 1, 2].map(i => <div key={i} className="admin-panel admin-exchange-grid">
         <div className="space-y-2"><div className="flex gap-2"><Bar className="size-8 rounded-full" /><Bar className="size-8 rounded-full" /></div><Bar className="w-3/4" /><Bar className="h-3 w-2/3" /></div>
-        <div className="space-y-2"><Bar className="w-2/3" /><Bar className="h-2 w-full" /><Bar className="h-3 w-3/4" /></div>
-        <div className="space-y-2"><Bar className="h-3 w-3/4" /><Bar className="h-3 w-2/3" /></div><Bar className="h-11 w-24 justify-self-end" />
+        <div className="space-y-2"><Bar className="w-2/3" /><Bar className="h-2 w-full" /><Bar className="h-3 w-3/4" /><Bar className="h-3 w-2/3" /></div>
+        <Bar className="h-11 w-24 justify-self-end" />
       </div>)}</>
       : layout === "admin-overview" ? <><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[0, 1, 2, 3].map(i => <Panel key={i} className="rounded-2xl"><Bar className="w-3/4" /><Bar className="h-9 w-14" /><Bar className="h-3 w-4/5" /></Panel>)}</div><Panel><Bar className="h-5 w-1/3" /><Rows count={3} /></Panel></>
       : layout === "admin-analytics" ? <>{[0, 1].map(i => <Panel key={i} className="rounded-2xl"><Bar className="h-6 w-1/2" /><TabsPlaceholder /><div className="flex h-40 items-end gap-2">{[7, 4, 8, 6, 5, 9].map((height, j) => <Bar key={j} className="min-w-0 flex-1" style={{ height: height * 12 }} />)}</div></Panel>)}</>
